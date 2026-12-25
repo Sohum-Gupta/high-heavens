@@ -23,6 +23,14 @@ jobs:
       - run: mac/build.sh --check
         env:
           SHOTS: ${{ runner.temp }}
+      # In the log, as smaller copies, because Claude can read only that.
+      - if: always()
+        working-directory: ${{ runner.temp }}
+        run: |
+          for shot in *.png; do
+            sips -Z 1100 -s format jpeg -s formatOptions 70 "$shot" --out small.jpg >/dev/null
+            echo "PICTURE $shot"; base64 -i small.jpg | fold -w 3000; echo "END"
+          done
       - uses: actions/upload-artifact@v4
         if: always()
         with:

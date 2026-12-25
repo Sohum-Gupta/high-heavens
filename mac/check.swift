@@ -5,6 +5,16 @@
   import AppKit
   import WebKit
 
+  // Without a graphics card one picture of the table takes seconds, and the page
+  // gets to nothing else. So it draws only when asked, just before a picture.
+  let calmly = """
+    const waiting = setInterval(() => {
+      if (!globalThis.table) return;
+      clearInterval(waiting);
+      table.scene.stop();
+    }, 20);
+    """
+
   private let steps = """
     const until = async (find, what, seconds = 90) => {
       for (let i = 0; i < seconds * 10; i++) {
@@ -35,19 +45,15 @@
       globalThis.friend = await connectTo({ server: location.origin, storage })
         .join(document.querySelector(".link").value, { name: "Ben" });
       await until3D();
-      const canvas = document.querySelector("canvas");
-      const gl = canvas.getContext("webgl2");
+      const gl = document.querySelector("canvas").getContext("webgl2");
       const about = gl?.getExtension("WEBGL_debug_renderer_info");
-      let frames = 0;
       const start = performance.now();
-      while (performance.now() - start < 4000) {
-        await new Promise(requestAnimationFrame);
-        frames++;
-      }
+      table.scene.draw(start);
+      gl?.finish();
       return { players: table.ui.state.players.map((p) => p.name).join(" and "),
         gods: table.stage.gods.size, sharp: devicePixelRatio, lost: gl?.isContextLost(),
         graphics: about ? gl.getParameter(about.UNMASKED_RENDERER_WEBGL) : "unknown",
-        framesPerSecond: Math.round(frames / (performance.now() - start) * 1000),
+        millisecondsForOnePicture: Math.round(performance.now() - start),
         broken: [...document.images].filter((x) => x.complete && !x.naturalWidth).length,
         width: innerWidth, height: innerHeight };
     }
@@ -72,6 +78,10 @@
       exit(code)
     }
     @MainActor func shot(_ name: String) async throws {
+      _ = try await app.web.callAsyncJavaScript(
+        "await new Promise(requestAnimationFrame); table.scene.draw(performance.now())",
+        contentWorld: .page)
+      try await Task.sleep(nanoseconds: 500_000_000)
       let image = try await app.web.takeSnapshot(configuration: nil)
       let bits = NSBitmapImageRep(data: image.tiffRepresentation!)!
       try bits.representation(using: .png, properties: [:])!

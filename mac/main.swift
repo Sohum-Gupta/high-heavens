@@ -256,6 +256,8 @@ final class App: NSObject, NSApplicationDelegate {
     settings.mediaTypesRequiringUserActionForPlayback = []
     #if CHECK
       settings.websiteDataStore = .nonPersistent()
+      settings.userContentController.addUserScript(
+        WKUserScript(source: calmly, injectionTime: .atDocumentStart, forMainFrameOnly: true))
     #endif
     web = WKWebView(frame: .zero, configuration: settings)
     web.navigationDelegate = self
