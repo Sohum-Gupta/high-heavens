@@ -1,0 +1,138 @@
+// Only in the app that `mac/build.sh --check` makes: opens a table as a person
+// would, prints what it found, saves pictures of the page, and quits. It keeps
+// nothing it stores, and needs its own PORT and DATA_DIR (see build.sh).
+#if CHECK
+  import AppKit
+  import WebKit
+
+  private let steps = """
+    const until = async (find, what, seconds = 90) => {
+      for (let i = 0; i < seconds * 10; i++) {
+        const found = find();
+        if (found) return found;
+        await new Promise((r) => setTimeout(r, 100));
+      }
+      throw new Error("never saw " + what);
+    };
+    const see = (selector) => until(() => document.querySelector(selector), selector);
+    const until3D = async () => {
+      await until(() => globalThis.table?.ui.state?.view, "the game");
+      await new Promise((r) => setTimeout(r, 8000)); // the figures arrive
+    };
+    if (step === "table") {
+      (await see("[data-go=online]")).click();
+      (await see("[name=name]")).value = "Ann";
+      document.querySelector("button.main").click();
+      const link = (await see(".link")).value;
+      return { link, clipboard: !!navigator.clipboard, secure: isSecureContext,
+        seats: Object.keys(JSON.parse(localStorage["high-heavens-seats"])).length };
+    }
+    if (step === "game") {
+      // The friend: another seat, with a storage of its own.
+      const { connectTo } = await import("/web/net.js");
+      const kept = new Map();
+      const storage = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v) };
+      globalThis.friend = await connectTo({ server: location.origin, storage })
+        .join(document.querySelector(".link").value, { name: "Ben" });
+      await until3D();
+      const canvas = document.querySelector("canvas");
+      const gl = canvas.getContext("webgl2");
+      const about = gl?.getExtension("WEBGL_debug_renderer_info");
+      let frames = 0;
+      const start = performance.now();
+      while (performance.now() - start < 4000) {
+        await new Promise(requestAnimationFrame);
+        frames++;
+      }
+      return { players: table.ui.state.players.map((p) => p.name).join(" and "),
+        gods: table.stage.gods.size, sharp: devicePixelRatio, lost: gl?.isContextLost(),
+        graphics: about ? gl.getParameter(about.UNMASKED_RENDERER_WEBGL) : "unknown",
+        framesPerSecond: Math.round(frames / (performance.now() - start) * 1000),
+        broken: [...document.images].filter((x) => x.complete && !x.naturalWidth).length,
+        width: innerWidth, height: innerHeight };
+    }
+    """
+
+  func startCheck(_ app: App) {
+    setvbuf(stdout, nil, _IONBF, 0)
+    // The host stops by itself when the app is gone.
+    DispatchQueue.global().asyncAfter(deadline: .now() + 300) {
+      print("FAILED: it took more than 5 minutes. This is what it was doing:")
+      let sample = Process()
+      sample.executableURL = URL(fileURLWithPath: "/usr/bin/sample")
+      sample.arguments = ["\(ProcessInfo.processInfo.processIdentifier)", "1", "-mayDie"]
+      try? sample.run()
+      sample.waitUntilExit()
+      exit(1)
+    }
+    let folder = URL(fileURLWithPath: ProcessInfo.processInfo.environment["SHOTS"] ?? "/tmp")
+    func end(_ words: String, _ code: Int32) -> Never {
+      print(words)
+      app.applicationWillTerminate(Notification(name: NSApplication.willTerminateNotification))
+      exit(code)
+    }
+    @MainActor func shot(_ name: String) async throws {
+      let image = try await app.web.takeSnapshot(configuration: nil)
+      let bits = NSBitmapImageRep(data: image.tiffRepresentation!)!
+      try bits.representation(using: .png, properties: [:])!
+        .write(to: folder.appendingPathComponent("\(name).png"))
+    }
+    /// Asks for the page the way a friend's browser would, over the internet.
+    func reach(_ link: String) async throws {
+      guard let url = URL(string: link), url.scheme == "https" else {
+        end("FAILED: the link is not a public one: \(link)", 1)
+      }
+      for wait in [1, 3, 6, 10, 15] {
+        let answer = try? await URLSession.shared.data(from: url)
+        if (answer?.1 as? HTTPURLResponse)?.statusCode == 200,
+          String(decoding: answer!.0, as: UTF8.self).contains("<title>High Heavens</title>")
+        {
+          return print("a friend can open the link")
+        }
+        try await Task.sleep(nanoseconds: UInt64(wait) * 1_000_000_000)
+      }
+      end("FAILED: a friend cannot open the link", 1)
+    }
+    print("starting")
+    Task { @MainActor in
+      print("running")
+      do {
+        let start = Date()
+        while app.web == nil || app.web.isHidden {
+          if Date().timeIntervalSince(start) > 90 { end("FAILED: the page never opened", 1) }
+          try await Task.sleep(nanoseconds: 100_000_000)
+        }
+        for (text, good) in [
+          ("https://a.example/web/#0123abcd.abcdefghijklmno-", true),
+          ("http://10.0.0.5:4747/web/#0123abcd.abcdefghijklmno-", true),
+          ("https://a.example/web/", false), ("https://a.example/web/#0123abcd.abc", false),
+          ("file:///web/#0123abcd.abcdefghijklmno-", false), ("hello", false),
+        ] where (app.tableLink(text) != nil) != good {
+          end("FAILED: the app takes the wrong links, such as \(text)", 1)
+        }
+        print("open after \(Date().timeIntervalSince(start)) s")
+        // Without a title bar, a tiling window manager leaves its size alone.
+        app.window.styleMask = .borderless
+        app.window.setFrame(NSRect(x: 100, y: 80, width: 1440, height: 900), display: true)
+        try await Task.sleep(nanoseconds: 1_000_000_000)
+        print("visible: \(app.window.occlusionState.contains(.visible)), screen: \(NSScreen.main?.frame ?? .zero)")
+        try await shot("start")
+        print("first picture taken")
+        for step in ["table", "game"] {
+          let found = try await app.web.callAsyncJavaScript(
+            steps, arguments: ["step": step], contentWorld: .page)
+          print("\(step): \(found ?? "nothing")")
+          if step == "table", let link = (found as? [String: Any])?["link"] as? String {
+            try await reach(link)
+          }
+          // Panels fade in.
+          try await Task.sleep(nanoseconds: 800_000_000)
+          try await shot(step)
+        }
+        end("PASSED", 0)
+      } catch {
+        end("FAILED: \(error)", 1)
+      }
+    }
+  }
+#endif

@@ -19,6 +19,29 @@ Closing the window stops the game.
 If macOS refuses to open the file the first time, open System Settings, Privacy
 & Security, scroll down and choose **Open Anyway**.
 
+## As a Mac app
+
+```sh
+xcode-select --install   # Apple's free command line tools, if you lack them
+mac/build.sh             # from the game's folder
+```
+
+This puts High Heavens in the `Applications` folder of your home folder, or in
+another folder if you name one: `mac/build.sh ~/Desktop`. It is the same game in a
+window of its own, without Terminal. It hosts while it is open, so the link you send
+works from anywhere, and your friend needs only a browser.
+
+- **Game, Join a Friend with a Link** opens a game that your friend hosts.
+- The title bar tells you when friends cannot reach the game.
+- The app brings the game up to date at every start. A change to the app itself
+  shows the time after.
+- It plays from this folder, so leave the folder where it is. If you move it, run
+  `mac/build.sh` again. The app and the launcher share the saved online games, but
+  only one of them can run at a time.
+- The window remembers your seats and unfinished games separately from your browser.
+
+The app is signed only for the Mac that made it, so each person builds their own.
+
 ## With a terminal
 
 You need [Node.js](https://nodejs.org/) 22 or newer.
