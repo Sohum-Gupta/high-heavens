@@ -16,7 +16,7 @@ concurrency:
 jobs:
   mac:
     if: github.event.pull_request.draft != true
-    runs-on: macos-26-intel # those with an Apple chip are often taken
+    runs-on: macos-26 # the Intel ones have no graphics that can draw the table
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
