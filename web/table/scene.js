@@ -16,7 +16,7 @@ import { paintClouds, paintSky } from "./noise.js";
 const VIEWS = {
   board: () => ({ from: [0, 13.2, 15.4], at: [0, 0.2, 0.95], wide: 1.78 }),
   above: () => ({ from: [0, 22, 1.02], at: [0, 0, 1], wide: 1.8 }),
-  behind: (side) => ({ from: [side * 20.6, 10.7, 0], at: [side * 1.75, 0.45, 0], wide: 0.82 }),
+  behind: (side) => ({ from: [side * 21.5, 11.2, 0], at: [side * 1.8, 0.62, 0], wide: 0.82 }),
 };
 
 /** `fine` is off for slow graphics: fewer pixels, no glow. */

@@ -200,7 +200,7 @@ export function createBoard(stage) {
     });
     group.add(home);
     // The painted building takes the place of the plain one once it is here.
-    const [id, turn, high] = [["asgard", 2.356, 1.5], ["olympus", -0.785, 1.3]][seat];
+    const [id, turn, high] = [["asgard", 2.356, 1.8], ["olympus", -0.785, 1.3]][seat];
     createBuilding(id).then((building) => {
       building.scale.setScalar(high / 3);
       building.rotation.y = turn;
