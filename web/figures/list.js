@@ -11,6 +11,7 @@ export const FIGURES = [
  "heimdallr",
  "hodr",
  "idunn",
+ "vidar",
  "magni",
  "ares",
  "asclepius",
