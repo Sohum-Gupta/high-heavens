@@ -218,9 +218,30 @@ export function createBoard(stage) {
   );
   scene.add(ground);
 
+  // Heavy blows make the stones jump, and all that is drawn on them.
+  const parts = [[tops, 0], [pillars, -0.2], [lines, 0.004]];
+  const spots = HEXES.map(({ id }) => ({ id, up: 0 }));
+  const signs = INVOKING.flat();
+  /** Lifts a hex by its number in HEXES. */
+  function raise(i, up) {
+    const spot = spots[i];
+    if (spot.up === up) return;
+    spot.up = up;
+    for (const [mesh, y] of parts) {
+      mesh.instanceMatrix.array[i * 16 + 13] = y + up;
+      mesh.instanceMatrix.needsUpdate = true;
+    }
+    lights.get(spot.id).mesh.position.y = 0.012 + up;
+    const sign = signs.indexOf(spot.id);
+    if (sign < 0) return;
+    seal.instanceMatrix.array[sign * 16 + 13] = 0.006 + up;
+    seal.instanceMatrix.needsUpdate = true;
+  }
+
   return {
     group,
     homes,
+    raise,
     ground,
     /** The hex under a point of the table, or null. */
     hexAt({ x, z }) {
