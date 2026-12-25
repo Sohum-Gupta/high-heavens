@@ -49,7 +49,7 @@ async function tunnelProgram() {
   const kept = join(dir, `cloudflared-${VERSION}`);
   if (existsSync(kept)) return kept;
   if (!mac) throw new Error("cloudflared is not installed");
-  console.log("Getting Cloudflare's tunnel program, once (about 20 MB)...");
+  console.log("Getting Cloudflare's tunnel program, once (about 20 MB). On slow internet this takes a minute or two...");
   const chip = process.arch === "arm64" ? "arm64" : "x64";
   const file = `cloudflared-darwin-${chip === "x64" ? "amd64" : chip}.tgz`;
   const response = await fetch(
@@ -243,10 +243,29 @@ High Heavens is running.
 
   You:          ${local()}
   Your friend:  open a table and send them its link.
-                ${atHome ? "It works on the same Wi-Fi only." : address ? `It starts with ${address}` : "It appears at the table as soon as there is an address."}
+                ${atHome ? "It works on the same Wi-Fi only." : address ? "The link to send is the one the table shows." : "The link appears at the table as soon as there is an address."}
 
 Keep this window open while you play. Closing it stops the game, and your
 tables are still there next time. The address is new each time, so send the
 table's link again then.
 `);
 show();
+if (!atHome) watch();
+
+/** Says so in this window when friends cannot reach the game, and when they can again. */
+async function watch() {
+  let missed = 0;
+  while (!closing) {
+    await pause(20_000);
+    const asked = address;
+    if (!asked) continue;
+    const fine = await fetch(`${asked}/api/health`, { signal: AbortSignal.timeout(8000) })
+      .then((x) => x.ok)
+      .catch(() => false);
+    if (closing || asked !== address) continue;
+    if (fine && missed > 1) console.log("The connection is back. Go on playing.");
+    missed = fine ? 0 : missed + 1;
+    if (missed === 2)
+      console.log("Your friend cannot reach the game right now. Check your internet connection. It goes on by itself when the connection is back.");
+  }
+}

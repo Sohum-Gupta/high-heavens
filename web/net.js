@@ -152,7 +152,7 @@ export function connectTo({
     }
     if (response?.ok && data) return data;
     throw Object.assign(
-      new Error(data?.error ?? "The server did not answer. Try again shortly."),
+      new Error(data?.error ?? "The game did not answer. Check your internet connection and try again."),
       { status: data?.error ? response.status : 0 },
     );
   }
