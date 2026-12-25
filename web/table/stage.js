@@ -501,7 +501,10 @@ export function createStage(scene3d, { sound = () => {}, say = () => {} } = {}) 
       shown = null;
     },
     /** Where the label of a god belongs, in the world. */
-    headOf: (god) => god.node.position.clone().add(new THREE.Vector3(0, god.fallen ? 0.55 : god.lift + 1.92, 0)),
+    headOf(god) {
+      const bow = god.id === "artemis" ? 0.16 : 0; // it rises above her head
+      return god.node.position.clone().add(new THREE.Vector3(0, god.fallen ? 0.55 : god.lift + 1.92 + bow, 0));
+    },
     /** The god whose figure or rings a ray hits first, or null. */
     pick(ray) {
       let best = null;
