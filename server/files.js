@@ -36,8 +36,8 @@ const PACK = {
   br: (data) =>
     brotli(data, {
       params: {
-        // The best level takes many seconds for a big model.
-        [constants.BROTLI_PARAM_QUALITY]: data.length < 500_000 ? 11 : 9,
+        // Higher levels take many seconds for a big model and save little.
+        [constants.BROTLI_PARAM_QUALITY]: data.length < 2_000_000 ? 9 : 5,
         [constants.BROTLI_PARAM_LGWIN]: 22,
         [constants.BROTLI_PARAM_SIZE_HINT]: data.length,
       },
