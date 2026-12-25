@@ -4,6 +4,7 @@
 //   by    the god or card whose moment it is
 //   key   a kind of it, such as "slash" for a swing
 //   at    where it is on the table, for left and right
+//   side  the same for a flat map, from -1 to 1
 //   n     how much damage, for how hard
 //
 // sounds/find.js says which recording that is.
@@ -130,7 +131,7 @@ export function sound(name, more = {}) {
   let end = gain;
   if (context.createStereoPanner) {
     end = context.createStereoPanner();
-    end.pan.value = sideOf(more.at);
+    end.pan.value = more.side ?? sideOf(more.at);
     gain.connect(end);
   }
   end.connect(out);

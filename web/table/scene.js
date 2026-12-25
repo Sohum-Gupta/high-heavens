@@ -189,7 +189,7 @@ export function createScene(canvas, { fine = true } = {}) {
   const offset = new THREE.Vector3();
   /** Moves everything on to `now` without drawing it. */
   function step(now) {
-    const dt = Math.min(0.05, (now - last) / 1000 || 0.016);
+    const dt = Math.min(0.05, Math.max(0, now - last) / 1000 || 0.016); // time never runs back
     last = now;
     for (const tick of ticks) tick(dt, now / 1000);
     flash = Math.max(0, flash - dt * 3.2);

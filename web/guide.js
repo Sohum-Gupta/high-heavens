@@ -25,4 +25,5 @@ export const GUIDE = `
     </ul>
     <h2>Good to know</h2>
     <p>Splashes and earthquakes hurt your own side too. Attack the enemy's home whenever you can: it is often the fastest way to win. Undo takes back your last step.</p>
+    <p>M opens the strategic map: the whole war flat and at a glance. Point at a god there to see how far it walks and strikes. D shows where the enemy can strike next.</p>
   </div>`;

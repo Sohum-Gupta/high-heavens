@@ -10,6 +10,7 @@ const at = (path) => new URL(`../web/${path}`, import.meta.url);
 const code = [
   "app.js",
   "table/stage.js",
+  "map/acts.js",
   ...readdirSync(at("table/moves")).map((file) => `table/moves/${file}`),
 ].map((file) => readFileSync(at(file), "utf8")).join("\n");
 /** Moments that make no sound of their own: what follows them does. */

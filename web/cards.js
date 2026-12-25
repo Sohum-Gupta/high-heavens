@@ -15,6 +15,7 @@ export const ICONS = {
   attack: '<path d="M13.500 1.500 4 14h6.500L8.500 22.500 20 9.500h-7z"/>',
   poison: '<path d="M12 2s7 7.700 7 12.700A7 7 0 0 1 5 14.700C5 9.700 12 2 12 2z"/>',
   ability: '<path d="M12 1.500 14.600 9.400 22.500 12 14.600 14.600 12 22.500 9.400 14.600 1.500 12 9.400 9.400z"/>',
+  column: '<path d="M4 2h16v3.500h-2V8H6V5.500H4zM7 9.500h2.200V17H7zM10.900 9.500h2.200V17h-2.200zM14.800 9.500H17V17h-2.200zM6 18.500h12V20h2v2.500H4V20h2z"/>',
   disabled: '<path fill-rule="evenodd" d="M7 10V7a5 5 0 0 1 10 0v3h2v11H5V10zm2.500 0h5V7a2.500 2.500 0 0 0-5 0z"/>',
 };
 export const icon = (kind) => `<svg class="i ${kind}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[kind]}</svg>`;
@@ -24,6 +25,9 @@ const SIGNS = {
   menu: "M3 6h18M3 12h18M3 18h18",
   board: "M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5",
   above: "M12 3v11m-4-4 4 4 4-4M4 16l8 5 8-5",
+  map: "m2 6 6.700-3 6.600 3L22 3v15l-6.700 3-6.600-3L2 21zM8.700 3v15M15.300 6v15",
+  table: "M12 2.500 20.500 7v10L12 21.500 3.500 17V7zM3.500 7 12 11.500 20.500 7M12 11.500v10",
+  danger: "M12 3 2.500 20h19zM12 9.500v5M12 17.300v.2",
   behind: "M3 20 9 6h6l6 14M12 9v2m0 3v3",
   loud: "M4 9.500v5h3.500L12 19V5L7.500 9.500zM15.500 9a4 4 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11",
   mute: "M4 9.500v5h3.500L12 19V5L7.500 9.500zM16 9.500l5 5m0-5-5 5",
@@ -45,6 +49,11 @@ const FACES = Object.values(CARDS).filter((c) => c.kind === "god").map((c) => c.
 export function face(id) {
   const n = FACES.indexOf(id);
   return `<span class="face ${CARDS[id].pantheon}" style="background-position:${(n % 6) * 20}% ${(Math.floor(n / 6) * 100) / 3}%"></span>`;
+}
+/** The same portrait for a drawing: where it is cut out of the shared picture, around the middle. */
+export function portrait(id, size) {
+  const n = FACES.indexOf(id);
+  return { x: -size / 2, y: -size / 2, width: size, height: size, view: `${(n % 6) * 100} ${Math.floor(n / 6) * 100} 100 100` };
 }
 export const crest = (side) => `<img class="crest" src="art/ui/crest-${side}.webp" alt="" draggable="false">`;
 
