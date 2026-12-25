@@ -20,6 +20,74 @@ const SCALE = 0.56;
 export const life = { value: 0 };
 
 /**
+ * What the moves can do to a figure, though it is one solid piece: bend it like
+ * a reed and twist it around its middle (both grow with the height), let it
+ * glow, turn it to stone, and dissolve it from the feet up with a burning edge.
+ */
+const lookOf = () => ({
+  root: { value: new THREE.Vector3() }, // where it stands
+  bend: { value: new THREE.Vector2() }, // how far its head leans, along x and z
+  twist: { value: 0 },
+  flash: { value: new THREE.Color(0) },
+  stone: { value: 0 },
+  gone: { value: 0 }, // 1 is all gone
+  edge: { value: new THREE.Color(0xffffff) },
+});
+const TALL = 1.7;
+/** Where a figure turns grey; the paint of the statues has a place for it too. */
+const STONE = "// (stone)";
+const POSE = `
+  vec4 stands = modelMatrix * vec4(transformed, 1.);
+  float up = max(0., stands.y - root.y) / ${TALL};
+  vec2 off = stands.xz - root.xz;
+  float turn = twist * up;
+  vec2 turned = vec2(off.x * cos(turn) + off.y * sin(turn), off.y * cos(turn) - off.x * sin(turn));
+  vec3 moved = vec3(turned - off + bend * pow(up, 1.4), -dot(bend, bend) * .3 * up).xzy;
+  transformed += inverse(mat3(modelMatrix)) * moved;`;
+const HERE = `
+  #ifdef USE_INSTANCING
+    placed = (modelMatrix * instanceMatrix * vec4(transformed, 1.)).xyz - root;
+  #else
+    placed = (modelMatrix * vec4(transformed, 1.)).xyz - root;
+  #endif`;
+/** Lets a material follow a look. `poses` is for the statue, not for its foot. */
+function enchant(material, look, poses = false) {
+  const before = material.onBeforeCompile;
+  const key = material.customProgramCacheKey();
+  material.onBeforeCompile = (shader, renderer) => {
+    before.call(material, shader, renderer);
+    Object.assign(shader.uniforms, look);
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\nuniform vec3 root; uniform vec2 bend; uniform float twist; varying vec3 placed;")
+      .replace("#include <project_vertex>", `${poses ? POSE : ""}${HERE}\n#include <project_vertex>`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        "#include <common>",
+        `#include <common>
+        uniform vec3 flash, edge; uniform float stone, gone; varying vec3 placed;
+        float grit(vec3 p) { p = fract(p * .3183099 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+        float grain(vec3 x) {
+          vec3 i = floor(x), f = fract(x); f = f * f * (3. - 2. * f);
+          return mix(mix(mix(grit(i), grit(i + vec3(1,0,0)), f.x), mix(grit(i + vec3(0,1,0)), grit(i + vec3(1,1,0)), f.x), f.y),
+            mix(mix(grit(i + vec3(0,0,1)), grit(i + vec3(1,0,1)), f.x), mix(grit(i + vec3(0,1,1)), grit(i + vec3(1,1,1)), f.x), f.y), f.z);
+        }`,
+      )
+      .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>\n${STONE}`)
+      .replace("// (stone)", "diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(.3, .55, .15))) * vec3(.62, .66, .78) + .015, stone);")
+      .replace(
+        "#include <opaque_fragment>",
+        `float melt = grain(placed * 9.) * .55 + clamp(placed.y / 1.8, 0., 1.) * .45;
+        float away = gone * 1.16 - .08;
+        if (gone > 0. && melt < away) discard;
+        outgoingLight += flash + edge * 5. * step(.0001, gone) * smoothstep(.09, .0, melt - away);
+        #include <opaque_fragment>`,
+      );
+  };
+  material.customProgramCacheKey = () => `${key} ${poses}`;
+  return material;
+}
+
+/**
  * What shines by itself: where on the painting, and its light. Zeus's bolt has
  * its colour in dots at the right edge, the flame of Asclepius is the only thing
  * on him that is green blue, Apollo's arrow and the embers
@@ -71,7 +139,8 @@ function paint(map, sway = 0, glow = "vec3(0.)") {
         "#include <roughnessmap_fragment>",
         // Bright yellow paint is gold, and shines. An alpha of .83 says that it is hair or skin.
         `float gold = smoothstep(.12, .4, coat.r - coat.b) * smoothstep(.55, .75, coat.g / max(coat.r, .01)) * smoothstep(.25, .6, coat.r) * step(.9, vColor.a);
-        float roughnessFactor = mix(roughness, .38, gold);`,
+        float roughnessFactor = mix(roughness, .38, gold);
+        ${STONE}`,
       )
       .replace("#include <common>", "#include <common>\nuniform float life;")
       .replace(
@@ -139,9 +208,12 @@ export function createFigure(id, pantheon) {
       figure.add(part);
     }
   };
-  add(...groundOf(id, pantheon));
+  const look = (figure.userData.look = lookOf());
+  const ground = groundOf(id, pantheon);
+  for (const part of ground) enchant(part.material, look);
+  add(...ground);
   const statue = ({ geometry, matrix, map }) => {
-    const mesh = new THREE.Mesh(geometry, paint(map, 0.11, GLOW[id]));
+    const mesh = new THREE.Mesh(geometry, enchant(paint(map, 0.11, GLOW[id]), look, true));
     mesh.applyMatrix4(matrix);
     const size = id === "hermes" ? 1.2 : 1; // his raised arms count in his height
     mesh.scale.multiplyScalar(size);
@@ -150,7 +222,7 @@ export function createFigure(id, pantheon) {
     return mesh;
   };
   figure.userData.ready = (FIGURES.includes(id) ? shapeOf(id).then(statue) : Promise.reject())
-    .catch(() => picture(id))
+    .catch(() => picture(id).then((flat) => (enchant(flat.material, look), flat)))
     .then(add, () => {});
   return figure;
 }
