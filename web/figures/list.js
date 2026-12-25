@@ -4,6 +4,7 @@ export const FIGURES = [
  "odin",
  "thor",
  "baldr",
+ "tyr",
  "hel",
  "heimdallr",
  "idunn",
