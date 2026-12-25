@@ -6,6 +6,7 @@ export const FIGURES = [
  "baldr",
  "ares",
  "athena",
+ "hades",
  "heracles"
 ];
 export const BUILDINGS = [];
