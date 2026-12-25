@@ -620,11 +620,27 @@ function drawMenu({ ready }) {
 function placeMenu() {
   const menu = at(".menu");
   if (!menu || menu.hidden) return;
+  if (ui.flat) return besideHex(menu);
   const { x, y } = spotOf(ui.menu);
   const wide = menu.offsetWidth;
   const left = Math.max(8, Math.min(x - wide / 2, innerWidth - wide - 8));
   const top = Math.max(70, y - menu.offsetHeight - 30);
   menu.style.transform = `translate(${left}px, ${top}px)`;
+}
+
+/** On the map: above, below or beside its hex, wherever it hides the fewest lit ones. */
+function besideHex(menu) {
+  const { x, y } = map.middle(ui.menu);
+  const [w, h] = [menu.offsetWidth, menu.offsetHeight];
+  const far = Math.abs(y - map.above(ui.menu).y) + 14;
+  const lit = [...choicesNow().next.keys()].map(map.middle);
+  const places = [[x - w / 2, y - h - far], [x - w / 2, y + far], [x + far, y - h / 2], [x - w - far, y - h / 2], [x + far * 2.6, y - h / 2], [x - w - far * 2.6, y - h / 2]].map(([left, top]) => {
+    const at = { left: Math.max(8, Math.min(left, innerWidth - w - 8)), top: Math.max(70, Math.min(top, innerHeight - h - 8)) };
+    const hides = (p) => p.x > at.left - 12 && p.x < at.left + w + 12 && p.y > at.top - 12 && p.y < at.top + h + 12;
+    return { ...at, hidden: lit.filter(hides).length + (hides({ x, y }) ? 1 : 0) };
+  });
+  const best = places.reduce((a, b) => (b.hidden < a.hidden ? b : a));
+  menu.style.transform = `translate(${best.left}px, ${best.top}px)`;
 }
 
 const MARKS = { melee: "melee", range: "range", move: "movement", invoke: "health", acquire: "armor" };
