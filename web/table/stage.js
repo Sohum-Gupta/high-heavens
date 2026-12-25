@@ -93,7 +93,7 @@ export function createStage(scene3d, { sound = () => {}, say = () => {} } = {}) 
   }
   function removeGod(god) {
     scene.remove(god.node);
-    god.figure.userData.material.dispose();
+    god.figure.traverse((part) => part.isMesh && part.material.dispose());
     gods.delete(god.id);
   }
 

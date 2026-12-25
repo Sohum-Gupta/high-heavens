@@ -1,0 +1,41 @@
+# Making the figures
+
+Each god is a painted 3D figure made from its card painting. A figure is two files
+in `web/figures/`: `ID.glb` (the shape) and `ID.webp` (its painting). Add the id to
+`web/figures/list.js`, or the game shows the flat picture instead.
+
+## Steps
+
+```sh
+bash tools/figures/setup.sh                 # once, about 10 minutes
+P=~/ml/bin/python; T=tools/figures
+$P $T/mask.py zeus                          # picture on white, and its cut-out
+$P $T/generate.py zeus-art                  # shape, about 5 minutes on 4 cores
+$P $T/bake.py web/figures zeus              # figure, about 1 minute
+PORT=3111 node server/index.js              # then look at
+# /web/figures.html?zeus&turn=0,0.8,1.57,3.14   (title turns to "ready")
+```
+
+Folders come from `HH_WORK` (~/hh-work), `HH_TRIPOSG` (~/TripoSG), `HH_ML` (~/ml) and
+`HH_ART` (/mnt/project-files/high-heavens/art, the upscaled cut-out paintings).
+`SEED=7 TAG=-s7 generate.py zeus-art` makes another try, `bake.py web/figures
+zeus=zeus-art-s7` uses it. `SEE=448` lets the generator look at the picture sharper.
+
+## Shared rules, so that all figures fit together
+
+- y is up, the front looks to +z, the lowest point is at y = 0, the figure is
+  3.0 high (bake.py does this). The game adds the round foot, so there is NO base in the model.
+- About 60,000 triangles, gltfpack compression, at most 450 KB for both files together.
+- Corner colours are sRGB without any light. Their alpha is how much of the painting
+  shows there: 1 on the front, 0 at the sides and back.
+- `ID.webp` is 1024 x 1024: the painting, its colours spread past its edges.
+- Original paintings only: no names, photos or text in the files.
+
+## Looking at the result
+
+Look at front, both sides, back and from high up. Wrong are: a missing or doubled limb
+or weapon, a weapon melted into the body, a face that does not sit on the head, skin or
+face colours on the back of the head, a flat slab where the painting was cut off, and
+crumbs that float. Try other seeds (3 or so), fix the input picture, or paint and
+sculpt by hand in a script. The photos of the real miniatures (reference only) show what
+the back looks like: /mnt/project-files/high-heavens/figures/photos.
