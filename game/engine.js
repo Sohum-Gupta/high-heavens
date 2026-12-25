@@ -90,7 +90,8 @@ function meleeAttacks(s, god) {
 }
 
 function rangedAttacks(s, god) {
-  const { shot, rangePower, range } = CARDS[god.id];
+  const { shot, rangePower } = CARDS[god.id];
+  const range = stat(s, god, "range");
   // A range of 1 is only the melee reach printed again.
   if (range < 2) return [];
   const aim = (kind, distance, base) => {

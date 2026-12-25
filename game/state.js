@@ -131,9 +131,8 @@ export const canAct = (s, god) =>
 export const stat = (s, god, name) =>
   CARDS[god.id][name] + (s.turn.boost[god.id] === name ? 1 : 0);
 
-/** A god's attack power. A god without that power does not gain it. */
-export const strength = (s, god, power) =>
-  power > 0 ? power + god.attack + s.turn.fury : 0;
+/** A god's attack power. Bonuses count even for a god with a power of 0. */
+export const strength = (s, god, power) => power + god.attack + s.turn.fury;
 
 /**
  * Hexes within `range` of `from`, with their distance. The path has to run

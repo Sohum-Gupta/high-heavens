@@ -115,6 +115,18 @@ test("Vidar: strikes even as he falls or while disabled, not when armor saves hi
   assert.deepEqual([s.gods.vidar.health, s.gods.zeus.health], [6, 10]);
 });
 
+// --- a power of 0 -----------------------------------------------------------
+
+test("attack bonuses and Berserk also raise a power of 0", () => {
+  let s = table([["loki", "2,2"], ["hodr", "1,2", { attack: 1 }], ["zeus", "2,5"], ["baldr", "0,0"]], { hand: ["berserk"], points: 5 });
+  assert.deepEqual(ids(s, "range:loki"), []);
+  s = go(s, "range:hodr:2,5", "power:berserk:", "ability:loki:range", "range:loki:2,5");
+  assert.equal(s.gods.zeus.health, 7);
+  assert.deepEqual(ids(s, "range:baldr"), [], "a range of 1 is not a ranged attack");
+  s = table([["artemis", "2,4", { attack: 1 }], ["thor", "2,5"]], { seat: 1 });
+  assert.equal(go(s, "melee:artemis:2,5").gods.thor.health, 7);
+});
+
 // --- chips run out ---------------------------------------------------------
 
 test("a bonus or a heal needs all of its chips", () => {

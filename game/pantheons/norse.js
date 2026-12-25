@@ -60,12 +60,12 @@ export const NORSE = {
     range: 2,
     rangePower: 0,
     power: "Trickster",
-    text: "Once a turn, raise Loki's movement, melee or range power by 1 until the turn ends.",
+    text: "Once a turn, raise Loki's movement, melee, range or range power by 1 until the turn ends.",
     ability: {
       cost: 0,
       once: "turn",
-      // More range or more health would do nothing for him in one turn.
-      options: () => ["movement", "melee", "rangePower"],
+      // More health would do nothing: a god never has more than it came with.
+      options: () => ["movement", "melee", "range", "rangePower"],
       use(s, god, name) {
         s.turn.boost[god.id] = name;
       },
