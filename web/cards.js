@@ -14,9 +14,39 @@ export const ICONS = {
   armor: '<path d="M12 2 3.500 5v6.500c0 5 3.400 8.700 8.500 10.500 5.100-1.800 8.500-5.500 8.500-10.500V5z"/>',
   attack: '<path d="M13.500 1.500 4 14h6.500L8.500 22.500 20 9.500h-7z"/>',
   poison: '<path d="M12 2s7 7.700 7 12.700A7 7 0 0 1 5 14.700C5 9.700 12 2 12 2z"/>',
+  ability: '<path d="M12 1.500 14.600 9.400 22.500 12 14.600 14.600 12 22.500 9.400 14.600 1.500 12 9.400 9.400z"/>',
   disabled: '<path fill-rule="evenodd" d="M7 10V7a5 5 0 0 1 10 0v3h2v11H5V10zm2.500 0h5V7a2.500 2.500 0 0 0-5 0z"/>',
 };
 export const icon = (kind) => `<svg class="i ${kind}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[kind]}</svg>`;
+
+/** Simple line drawings for buttons. */
+const SIGNS = {
+  menu: "M3 6h18M3 12h18M3 18h18",
+  board: "M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5",
+  above: "M12 3v11m-4-4 4 4 4-4M4 16l8 5 8-5",
+  behind: "M3 20 9 6h6l6 14M12 9v2m0 3v3",
+  loud: "M4 9.500v5h3.500L12 19V5L7.500 9.500zM15.500 9a4 4 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11",
+  mute: "M4 9.500v5h3.500L12 19V5L7.500 9.500zM16 9.500l5 5m0-5-5 5",
+  story: "M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h11M9 8h6",
+  undo: "M9 5 4 10l5 5M4 10h10a6 6 0 0 1 0 12h-3",
+  redo: "m15 5 5 5-5 5M20 10H10a6 6 0 0 0 0 12h3",
+  friend: "M3 12h18M12 3c3 3 3.500 6 3.500 9s-.5 6-3.500 9c-3-3-3.500-6-3.500-9S9 6 12 3zM12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z",
+  computer: "M7 7h10v10H7zM10 3v4m4-4v4m-4 10v4m4-4v4M3 10h4m-4 4h4m10-4h4m-4 4h4",
+  together: "M8.500 11a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7zM2 20c0-4 3-6 6.500-6s6.500 2 6.500 6M16 4.300a3.500 3.500 0 0 1 0 6.500M18 14.500c2.500.7 4 2.600 4 5.500",
+  guide: "M12 6c-2-1.500-5-2-9-2v14c4 0 7 .5 9 2 2-1.500 5-2 9-2V4c-4 0-7 .5-9 2zM12 6v14",
+  resume: "M7 4l13 8-13 8z",
+  back: "M10 5l-7 7 7 7M3 12h18",
+  close: "M5 5l14 14M19 5 5 19",
+};
+export const sign = (what) => `<svg class="sign" viewBox="0 0 24 24" aria-hidden="true"><path d="${SIGNS[what]}"/></svg>`;
+
+const FACES = Object.values(CARDS).filter((c) => c.kind === "god").map((c) => c.id).sort();
+/** A small painted portrait of a god. All of them share one picture, six in a row. */
+export function face(id) {
+  const n = FACES.indexOf(id);
+  return `<span class="face ${CARDS[id].pantheon}" style="background-position:${(n % 6) * 20}% ${(Math.floor(n / 6) * 100) / 3}%"></span>`;
+}
+export const crest = (side) => `<img class="crest" src="art/ui/crest-${side}.webp" alt="" draggable="false">`;
 
 const STATS = [
   ["health", "Health"],
@@ -30,12 +60,11 @@ export function cardHtml(id, { tag = "button", extra = "", attributes = "" } = {
   const c = CARDS[id];
   const god = c.kind === "god";
   const free = c.ability?.cost === 0 || c.shot || !c.ability;
-  const face = god
-    ? `<ul class="stats">${STATS.map(([key, word]) => `<li title="${word}">${icon(key)}<b>${c[key]}</b><span>${word}</span></li>`).join("")}</ul>
-       <div class="rule"><h4>${c.power}${free ? "" : '<i class="cost" title="Costs 1 action">1 action</i>'}</h4><p>${c.text}</p></div>`
-    : `<div class="rule"><p>${c.text}</p></div>`;
+  const side = c.pantheon === "norse" ? "Norse" : "Greek";
   return `<${tag} class="card ${c.pantheon} ${c.kind} ${extra}" data-card="${id}" ${attributes}>
     <span class="back" style="background-image:url(art/${god ? `${c.pantheon}Sky` : id}.webp)"></span>
     ${god ? `<img class="god" src="art/${id}.webp" alt="" draggable="false">` : ""}
-    <span class="text"><h3${c.name.length > 9 && god ? ' class="long"' : ""}>${c.name}</h3><h5>${god ? c.title : `${c.pantheon === "norse" ? "Norse" : "Greek"} power`}</h5>${face}</span></${tag}>`;
+    <span class="head"><h3${c.name.length > 13 ? ' class="long"' : ""}>${c.name}</h3><h5>${god ? c.title : `${side} power`}</h5></span>
+    ${god ? `<ul class="stats">${STATS.map(([key, word]) => `<li title="${word}">${icon(key)}<b>${c[key]}</b><span>${word}</span></li>`).join("")}</ul>` : ""}
+    <span class="text${c.text.length > 105 ? " full" : ""}">${god ? `<h4>${c.power}${free ? "" : '<i class="cost" title="Costs 1 action">1 action</i>'}</h4>` : ""}<p>${c.text}</p></span><span class="edge"></span></${tag}>`;
 }

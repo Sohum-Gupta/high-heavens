@@ -5,17 +5,11 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { BUILDINGS, FIGURES } from "../figures/list.js";
+import { FOOT, groundOf } from "./rocks.js";
 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 /** The models stand on a round base of radius 1. On the table it is this big. */
 const SCALE = 0.56;
-
-/** The round foot under every god, in the colours of its pantheon. */
-const FEET = {
-  norse: { stone: 0x4d6076, rim: 0xaebfd2, cloud: 0x8ea6c4 },
-  greek: { stone: 0x9b8a72, rim: 0xd9a443, cloud: 0xd9c8b2 },
-};
-const FOOT = 0.28;
 
 /**
  * Paint. Seen from the front a figure carries its painting itself (`map`), so
@@ -160,39 +154,6 @@ function paint(map, sway = 0, glow = "vec3(0.)") {
   return material;
 }
 
-/** The foot: a low drum of stone with a metal rim, and the clouds the gods walk on. */
-function footOf(id, { stone, rim, cloud }) {
-  const outline = [[0, 0], [1, 0], [1, 0.07], [0.96, 0.1], [0.96, 0.13], [0.9, 0.17], [0, 0.17]];
-  const drum = new THREE.Mesh(
-    new THREE.LatheGeometry(outline.map(([x, y]) => new THREE.Vector2(x, y)), 64),
-    new THREE.MeshStandardMaterial({ color: stone, roughness: 0.55 }),
-  );
-  const ring = new THREE.Mesh(
-    new THREE.TorusGeometry(0.965, 0.028, 10, 72).rotateX(Math.PI / 2).translate(0, 0.115, 0),
-    new THREE.MeshStandardMaterial({ color: rim, roughness: 0.28, metalness: 0.85 }),
-  );
-  let seed = [...id].reduce((sum, letter) => sum * 31 + letter.charCodeAt(0), 7) >>> 0;
-  const random = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32;
-  const clouds = new THREE.InstancedMesh(
-    new THREE.SphereGeometry(1, 20, 14),
-    new THREE.MeshStandardMaterial({ color: cloud, roughness: 0.85 }),
-    46,
-  );
-  const spot = new THREE.Object3D();
-  for (let i = 0; i < clouds.count; i++) {
-    // Even places in a sunflower's pattern, lower towards the rim.
-    const far = Math.sqrt((i + 0.5) / clouds.count);
-    const turn = i * 2.39996 + random() * 0.5;
-    const size = 0.12 + random() * 0.09;
-    spot.position.set(Math.cos(turn) * far * 0.76, FOOT - 0.06 - far * far * 0.09, Math.sin(turn) * far * 0.76);
-    spot.scale.set(size * 1.25, size * 0.85, size * 1.25);
-    spot.rotation.y = random() * 3;
-    spot.updateMatrix();
-    clouds.setMatrixAt(i, spot.matrix);
-  }
-  return [drum, ring, clouds];
-}
-
 const loadMap = async (path) => {
   const map = await new THREE.TextureLoader().loadAsync(path);
   map.colorSpace = THREE.SRGBColorSpace;
@@ -248,9 +209,9 @@ export function createFigure(id, pantheon) {
     }
   };
   const look = (figure.userData.look = lookOf());
-  const feet = footOf(id, FEET[pantheon] ?? FEET.greek);
-  for (const part of feet) enchant(part.material, look);
-  add(...feet);
+  const ground = groundOf(id, pantheon);
+  for (const part of ground) enchant(part.material, look);
+  add(...ground);
   const statue = ({ geometry, matrix, map }) => {
     const mesh = new THREE.Mesh(geometry, enchant(paint(map, 0.11, GLOW[id]), look, true));
     mesh.applyMatrix4(matrix);

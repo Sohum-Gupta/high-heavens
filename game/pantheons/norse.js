@@ -65,7 +65,9 @@ export const NORSE = {
       cost: 0,
       once: "turn",
       // More health would do nothing: a god never has more than it came with.
-      options: () => ["movement", "melee", "range", "rangePower"],
+      // Without an action left there is nothing to use it on.
+      options: (s) =>
+        s.turn.points ? ["movement", "melee", "range", "rangePower"] : [],
       use(s, god, name) {
         s.turn.boost[god.id] = name;
       },
