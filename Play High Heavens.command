@@ -8,7 +8,11 @@ cd "$(dirname "$0")"
 # The newest version first. Without a connection the game starts as it is. Then
 # this file starts over, because it may have changed too.
 if [ -d .git ] && [ -z "$HIGH_HEAVENS_UPDATED" ] && command -v git >/dev/null; then
-  GIT_TERMINAL_PROMPT=0 git -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=10 pull --ff-only --quiet 2>/dev/null || echo "Starting without looking for updates."
+  echo "Looking for a newer version..."
+  if ! curl -sI -m 6 -o /dev/null https://github.com ||
+    ! GIT_TERMINAL_PROMPT=0 git -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=10 pull --ff-only --quiet 2>/dev/null; then
+    echo "Starting the version you have."
+  fi
   HIGH_HEAVENS_UPDATED=1 exec "./Play High Heavens.command" "$@"
 fi
 

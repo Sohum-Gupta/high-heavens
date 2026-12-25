@@ -9,6 +9,10 @@
   // gets to nothing else. So it draws only when asked, just before a picture.
   let calmly = """
     globalThis.trouble = [];
+    globalThis.speakers = [];
+    globalThis.AudioContext = class extends AudioContext {
+      constructor(...all) { super(...all); speakers.push(this); }
+    };
     addEventListener("error", (e) => trouble.push(e.message ?? `cannot load ${e.target.src ?? e.target.href}`), true);
     addEventListener("unhandledrejection", (e) => trouble.push(String(e.reason)));
     const waiting = setInterval(() => {
@@ -33,11 +37,8 @@
       await new Promise((r) => setTimeout(r, 8000)); // the figures arrive
     };
     if (step === "table") {
-      (await see("[data-go=online]")).click();
-      (await see("[name=name]")).value = "Ann";
-      document.querySelector("button.main").click();
       const link = (await see(".link")).value;
-      return { link, clipboard: !!navigator.clipboard, secure: isSecureContext,
+      return { link, sound: speakers.map((x) => x.state).join() || "none", clipboard: !!navigator.clipboard, secure: isSecureContext,
         seats: Object.keys(JSON.parse(localStorage["high-heavens-seats"])).length };
     }
     if (step === "game") {
@@ -115,6 +116,28 @@
       }
       end("FAILED: a friend cannot open the link", 1)
     }
+    /// Clicks with the mouse, because a page may do some things only then.
+    @MainActor func click(_ selector: String) async throws {
+      let find = """
+        for (let i = 0; i < 100 && !document.querySelector(selector); i++)
+          await new Promise((r) => setTimeout(r, 100));
+        const { x, y, width, height } = document.querySelector(selector).getBoundingClientRect();
+        return [x + width / 2, y + height / 2];
+        """
+      let at = try await app.web.callAsyncJavaScript(
+        find, arguments: ["selector": selector], contentWorld: .page) as! [Double]
+      let spot = app.web.convert(
+        NSPoint(x: at[0], y: app.web.isFlipped ? at[1] : app.web.bounds.height - at[1]), to: nil)
+      for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+        app.window.sendEvent(
+          NSEvent.mouseEvent(
+            with: type, location: spot, modifierFlags: [],
+            timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: app.window.windowNumber, context: nil, eventNumber: 0, clickCount: 1,
+            pressure: 1)!)
+      }
+      try await Task.sleep(nanoseconds: 700_000_000)
+    }
     print("starting")
     Task { @MainActor in
       print("running")
@@ -140,11 +163,21 @@
         print("visible: \(app.window.occlusionState.contains(.visible)), screen: \(NSScreen.main?.frame ?? .zero)")
         try await shot("start")
         print("first picture taken")
+        try await click("[data-go=online]")
+        _ = try await app.web.callAsyncJavaScript(
+          "document.querySelector('[name=name]').value = 'Ann'", contentWorld: .page)
+        try await click("button.main")
         for step in ["table", "game"] {
           let found = try await app.web.callAsyncJavaScript(
             steps, arguments: ["step": step], contentWorld: .page)
           print("\(step): \(found ?? "nothing")")
           if step == "table", let link = (found as? [String: Any])?["link"] as? String {
+            NSPasteboard.general.clearContents()
+            try await click("[data-go=copy]")
+            if NSPasteboard.general.string(forType: .string) != link {
+              end("FAILED: Copy the link did not copy it", 1)
+            }
+            print("the link can be copied")
             try await reach(link)
           }
           // Panels fade in.

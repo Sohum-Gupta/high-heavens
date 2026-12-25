@@ -66,17 +66,41 @@ final class Host {
     }
   }
 
+  /// Beside the saved games, which are elsewhere during a check.
+  static let logFile =
+    (ProcessInfo.processInfo.environment["DATA_DIR"].map { URL(fileURLWithPath: $0) }
+    ?? gameFolder.appendingPathComponent("var")).appendingPathComponent("app.log")
+
   private static func log() -> FileHandle {
-    // Beside the saved games, which are elsewhere during a check.
-    let folder =
-      ProcessInfo.processInfo.environment["DATA_DIR"].map { URL(fileURLWithPath: $0) }
-      ?? gameFolder.appendingPathComponent("var")
-    let file = folder.appendingPathComponent("app.log")
-    try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-    FileManager.default.createFile(atPath: file.path, contents: nil)
-    return FileHandle(forWritingAtPath: file.path) ?? .nullDevice
+    try? FileManager.default.createDirectory(
+      at: logFile.deletingLastPathComponent(), withIntermediateDirectories: true)
+    FileManager.default.createFile(atPath: logFile.path, contents: nil)
+    return FileHandle(forWritingAtPath: logFile.path) ?? .nullDevice
   }
 }
+
+/// Keys that mean nothing here stay silent instead of beeping.
+final class Window: NSWindow {
+  override func noResponder(for _: Selector) {}
+  override var canBecomeKey: Bool { true }
+}
+
+/// Two fingers on a trackpad come closer, as in Chrome. The table knows only wheels.
+let pinch = """
+  let before = 1;
+  addEventListener("gesturestart", (event) => {
+    event.preventDefault();
+    before = 1;
+  }, { passive: false });
+  addEventListener("gesturechange", (event) => {
+    event.preventDefault();
+    const deltaY = -100 * Math.log(event.scale / before);
+    before = event.scale;
+    const { clientX, clientY } = event;
+    document.elementFromPoint(clientX, clientY)?.dispatchEvent(new WheelEvent("wheel",
+      { deltaY, clientX, clientY, ctrlKey: true, bubbles: true, cancelable: true }));
+  }, { passive: false });
+  """
 
 final class App: NSObject, NSApplicationDelegate {
   var window: NSWindow!
@@ -87,6 +111,7 @@ final class App: NSObject, NSApplicationDelegate {
   private var guests = false
   private var lastWords = ""
   private var note = ""
+  private var mayLeave = false
   private var titleWatch: NSKeyValueObservation?
   private var staysAwake: NSObjectProtocol?
 
@@ -97,6 +122,7 @@ final class App: NSObject, NSApplicationDelegate {
   // MARK: Starting and stopping
 
   func applicationDidFinishLaunching(_: Notification) {
+    NSWindow.allowsAutomaticWindowTabbing = false
     NSApp.mainMenu = menus()
     makeWindow()
     startHost()
@@ -114,14 +140,17 @@ final class App: NSObject, NSApplicationDelegate {
     guard FileManager.default.fileExists(atPath: gameFolder.path) else {
       return failed("The game's own folder is missing. It was at \(gameFolder.path). If you moved it, run mac/build.sh there again.")
     }
+    lastWords = ""
     let host = Host()
     host.onLine = { [weak self] in self?.heard($0) }
     host.onStop = { [weak self] in
-      self?.host = nil
-      self?.home = nil
-      self?.guests = false
-      self?.note = ""
-      self?.failed(self?.lastWords ?? "")
+      guard let self else { return }
+      self.failed(self.lastWords)
+      self.host = nil
+      self.home = nil
+      self.guests = false
+      self.note = ""
+      self.window.subtitle = ""
     }
     do {
       try host.start()
@@ -134,7 +163,9 @@ final class App: NSObject, NSApplicationDelegate {
   private func failed(_ why: String) {
     web.isHidden = true
     waiting.isHidden = false
-    status.stringValue = "The game stopped.\n\(why)"
+    let title = home == nil ? "High Heavens could not start." : "The game stopped."
+    status.stringValue =
+      why.isEmpty ? "\(title)\nThe reason is in \(Host.logFile.path)." : "\(title)\n\(why)"
     retry.isHidden = false
   }
 
@@ -144,6 +175,7 @@ final class App: NSObject, NSApplicationDelegate {
     switch parts.first {
     case "@ready":
       home = URL(string: rest)
+      lastWords = ""
       goHome()
       updateApp()
     case "@guests":
@@ -176,19 +208,20 @@ final class App: NSObject, NSApplicationDelegate {
   func windowShouldClose(_: NSWindow) -> Bool { mayQuit() }
 
   func applicationShouldTerminate(_: NSApplication) -> NSApplication.TerminateReply {
-    // Closing the window has asked already.
-    !window.isVisible || mayQuit() ? .terminateNow : .terminateCancel
+    mayQuit() ? .terminateNow : .terminateCancel
   }
 
   private func mayQuit() -> Bool {
-    guard guests else { return true }
+    // Closing the window asks, and then the app quits, which asks too.
+    guard guests, !mayLeave else { return true }
     let alert = NSAlert()
     alert.messageText = "Your friend is at the table"
     alert.informativeText =
       "The game runs on this Mac, so quitting stops it for them too. It is saved. Next time, send them the new link."
     alert.addButton(withTitle: "Keep Playing")
     alert.addButton(withTitle: "Quit")
-    return alert.runModal() == .alertSecondButtonReturn
+    mayLeave = alert.runModal() == .alertSecondButtonReturn
+    return mayLeave
   }
 
   func applicationWillTerminate(_: Notification) { host?.stop() }
@@ -254,6 +287,8 @@ final class App: NSObject, NSApplicationDelegate {
   private func makeWindow() {
     let settings = WKWebViewConfiguration()
     settings.mediaTypesRequiringUserActionForPlayback = []
+    settings.userContentController.addUserScript(
+      WKUserScript(source: pinch, injectionTime: .atDocumentStart, forMainFrameOnly: true))
     #if CHECK
       settings.websiteDataStore = .nonPersistent()
       settings.userContentController.addUserScript(
@@ -279,7 +314,7 @@ final class App: NSObject, NSApplicationDelegate {
     stack.spacing = 18
     waiting = stack
 
-    window = NSWindow(
+    window = Window(
       contentRect: NSRect(x: 0, y: 0, width: 1440, height: 900),
       styleMask: [.titled, .closable, .miniaturizable, .resizable],
       backing: .buffered, defer: false)
