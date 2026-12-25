@@ -436,7 +436,7 @@ export function createStage(scene3d, { sound = () => {}, say = () => {} } = {}) 
         }
         end = 0;
       }
-      for (const hear of starts) hear(event);
+      tellAll(starts, event);
       if (STARTS.has(event.type)) while (list[end] && !STARTS.has(list[end].type)) end++;
       const after = list.splice(0, end);
       /** Takes the lines of some kinds out of what comes of this one. */
@@ -447,7 +447,7 @@ export function createStage(scene3d, { sound = () => {}, say = () => {} } = {}) 
       };
       await t.act(event, { take, after });
       list.unshift(...after);
-      for (const hear of ears) hear(event);
+      tellAll(ears, event);
     }
   }
   /** The more there is still to show, the faster it goes. */
@@ -481,6 +481,16 @@ export function createStage(scene3d, { sound = () => {}, say = () => {} } = {}) 
     busy = false;
   }
   const ears = new Set();
+  /** Whoever listens must not be able to stop a move. */
+  function tellAll(listeners, event) {
+    for (const hear of listeners) {
+      try {
+        hear(event);
+      } catch (error) {
+        console.error(error);
+      }
+    }
+  }
   const starts = new Set();
 
   return {

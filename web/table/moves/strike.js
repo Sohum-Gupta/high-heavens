@@ -94,13 +94,12 @@ const BLOWS = {
     for (const side of [1, -1]) t.slash(aim.clone().addScaledVector(dir, 0.6), back, vec(-dir.z * side, 0.7, dir.x * side), { color: 0xffffff, rim: edge, big: 1.15, seconds: 0.34 });
     await t.wait(0.07);
     await land();
-    t.wait(0.12).then(async () => {
-      await t.dissolve(god, 1, 0.12, color);
-      Object.assign(god.pose, { x: 0, z: 0, y: 0, bx: 0, bz: 0, yaw });
-      t.veil(here, { color, rim, wide: [0.4, 0.55], tall: [0.6, 1.8], seconds: 0.45, flow: 2.2, soft: 0.8 });
-      if (t.gods.get(god.id) === god) await t.dissolve(god, 0, 0.16, color);
-      t.pose(god, { yaw: 0 }, 0.3);
-    });
+    // Gone again, and back where he was.
+    await t.wait(0.1);
+    if (!god.fallen) await t.dissolve(god, 1, 0.1, color);
+    Object.assign(god.pose, { x: 0, z: 0, y: 0, bx: 0, bz: 0, yaw });
+    t.veil(here, { color, rim, wide: [0.4, 0.55], tall: [0.6, 1.8], seconds: 0.45, flow: 2.2, soft: 0.8 });
+    await t.dissolve(god, 0, 0.14, color);
   },
   /** The serpent of Asclepius bites; he only holds the staff. */
   async bite(t, god, { dir, aim, land }) {
@@ -330,14 +329,9 @@ async function shoot(t, god, { dir, aim, event, land }) {
     );
     return land();
   }
-  if (shot.snake) {
-    t.sound("shoot", { key: "ghost" });
-    await Promise.all([1, -1].map((side) => t.missile(from, aim, { color: side > 0 ? color : 0x8af0b0, big: 0.16, arc: 0.4, swerve: side * 0.8, wide: 0.15, fast: 0.85 })));
-    return land();
-  }
   const thing = shot.prop ? t.propOf(shot.prop) : null;
   thing?.scale.setScalar(big * (special ? 1.25 : 1));
-  t.sound("shoot", { key: { arrow: "arrow", fireArrow: "arrow", mistletoe: "arrow", hammer: "throw", apple: "throw", sword: "throw", kopis: "throw", scythe: "throw", boulder: "throw" }[shot.prop] ?? "spear", at: from });
+  t.sound("shoot", { key: { arrow: "arrow", fireArrow: "arrow", mistletoe: "arrow", hammer: "throw", apple: "throw" }[shot.prop] ?? "spear", at: from });
   let turned = 0;
   const flight = {
     color, thing, arc: shot.arc ?? 0.5, swerve: shot.swerve ?? 0, wide: (shot.wide ?? 0.1) * (special ? 1.4 : 1), big: thing ? 0.12 : (shot.big ?? 0.16),
@@ -361,7 +355,6 @@ async function shoot(t, god, { dir, aim, event, land }) {
     t.wave(ground, color, 2.1);
     t.jolt(ground, 0.14, 1.6);
   }
-  if (shot.breaks) t.rubble(aim, { count: 16, dir, force: 2.4, up: 2.2, big: 0.12, color: 0x6f7488 });
   if (shot.back) {
     // The hammer always comes home.
     const home = t.propOf(shot.prop);
