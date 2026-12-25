@@ -172,9 +172,8 @@ async function keepAddress(settled) {
     } catch (error) {
       tunnel?.kill();
       if (closing) return;
-      tell(
-        `No link for friends yet (${error.message}). Trying again in ${wait / 1000} seconds.`,
-      );
+      const why = inApp ? "Is this Mac online?" : `The reason: ${error.message}.`;
+      tell(`No link for friends yet. ${why} Trying again in ${wait / 1000} seconds.`);
       settled();
       await pause(wait);
       wait = Math.min(wait * 2, 300_000);

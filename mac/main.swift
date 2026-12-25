@@ -238,6 +238,8 @@ final class App: NSObject, NSApplicationDelegate {
   @objc func join() {
     let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 380, height: 24))
     field.placeholderString = "https://"
+    field.usesSingleLineMode = true
+    field.cell?.isScrollable = true
     let copied = NSPasteboard.general.string(forType: .string) ?? ""
     if tableLink(copied) != nil { field.stringValue = copied }
     let alert = NSAlert()
@@ -340,6 +342,13 @@ final class App: NSObject, NSApplicationDelegate {
       stack.centerXAnchor.constraint(equalTo: content.centerXAnchor),
       stack.centerYAnchor.constraint(equalTo: content.centerYAnchor),
     ])
+    // A window larger than the screen would stick out after full screen.
+    if let room = NSScreen.main?.visibleFrame.size {
+      var frame = window.frame
+      frame.size.width = min(frame.width, room.width)
+      frame.size.height = min(frame.height, room.height)
+      window.setFrame(frame, display: false)
+    }
     window.center()
     #if !CHECK
       window.setFrameAutosaveName("game")
