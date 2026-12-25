@@ -16,7 +16,7 @@ import { paintClouds, paintSky } from "./noise.js";
 const VIEWS = {
   board: () => ({ from: [0, 13.2, 15.4], at: [0, 0.2, 0.95], wide: 1.78 }),
   above: () => ({ from: [0, 22, 1.02], at: [0, 0, 1], wide: 1.8 }),
-  behind: (side) => ({ from: [side * 18.4, 10.2, 0], at: [side * 1.9, 0, 0], wide: 1.2 }),
+  behind: (side) => ({ from: [side * 18.4, 10.2, 0], at: [side * 1.9, 0, 0], wide: 0.95 }),
 };
 
 /** `fine` is off for slow graphics: fewer pixels, no glow. */
@@ -129,7 +129,7 @@ export function createScene(canvas, { fine = true } = {}) {
   controls.minPolarAngle = 0;
   controls.maxPolarAngle = 1.32;
   controls.minDistance = 6;
-  controls.maxDistance = 34;
+  controls.maxDistance = 75;
   controls.zoomToCursor = true;
   controls.addEventListener("change", () => {
     controls.target.clamp({ x: -8, y: -0.5, z: -4 }, { x: 8, y: 1.5, z: 4 });

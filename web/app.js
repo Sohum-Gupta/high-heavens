@@ -601,6 +601,8 @@ function sit(table) {
     }
     if (before?.view && state.view && before.view.turn.number !== state.view.turn.number) clear();
     const moved = before?.view?.log.length !== state.view?.log.length || first;
+    // A phone held upright fits the board only when it is seen lengthwise.
+    if (first && innerWidth < innerHeight * 0.9) scene.look("behind", state.me === 1 ? 1 : -1);
     first = false;
     if (moved && state.view) {
       ui.still = false;
