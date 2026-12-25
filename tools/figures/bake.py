@@ -2,7 +2,7 @@
 #   python bake2.py OUTDIR name[=volume] ...
 # The painting is laid back onto the front of the model as a sharp texture; the
 # sides and the back take their colours from the nearest painted places.
-import sys,os,subprocess
+import sys,os,json,subprocess
 import numpy as np, trimesh, pymeshlab, cv2
 from PIL import Image
 from scipy import ndimage, optimize
@@ -47,6 +47,9 @@ def fill(im,m):
 def bake(spec,to):
     name,_,vol=spec.partition('='); vol=vol or f'{name}-art'
     v=np.load(f'{OUT}/{vol}-vol.npy').astype(np.float32); v=-v if v[0,0,0]>0 else v; n=v.shape[0]-1
+    # A little fatter, or thin cloth gets holes: the distance to the skin, moved out.
+    v=np.clip(v,-3,3);
+    solid=v<0; closed=ndimage.binary_closing(solid,ndimage.generate_binary_structure(3,1),iterations=int(os.environ.get('CLOSE',2))); v=np.where(closed&~solid,-.35,v)
     ve,fa,_,_=measure.marching_cubes(v,0); unit=2*1.005/n; ve=ve*unit-1.005
     ms=pymeshlab.MeshSet(); ms.add_mesh(pymeshlab.Mesh(ve.astype(float),fa)); ms.meshing_remove_connected_component_by_face_number(mincomponentsize=int(os.environ.get('CRUMB',3000)))
     ms.apply_coord_taubin_smoothing(stepsmoothnum=3); full=ms.current_mesh().vertex_matrix()
@@ -70,9 +73,14 @@ def bake(spec,to):
     reach=ndimage.distance_transform_edt(~alpha); far=ndimage.map_coordinates(reach,(uv[:,1]*N,uv[:,0]*N),order=1,mode='nearest')
     open_=(z>seen-.03)&(far<9); w=np.where(open_,np.clip((face-.18)/.27,0,1),0)
     # --- the rest: nearest well-painted places, a soft mix of a few ---
-    calm=cv2.GaussianBlur(sharp,(0,0),3); smp=lambda im,u:np.stack([ndimage.map_coordinates(im[...,c].astype(np.float32),(u[:,1]*N-.5,u[:,0]*N-.5),order=1,mode='nearest') for c in range(3)],1)
-    good=(w>.35); base=smp(calm,uv); key=np.hstack([p,nrm*.10]); dist,j=cKDTree(key[good]).query(key,k=14)
-    q=1/(dist+.012)**2; q/=q.sum(1,keepdims=True); rest=(base[good][j]*q[...,None]).sum(1)
+    smp=lambda im,u:np.stack([ndimage.map_coordinates(im[...,c].astype(np.float32),(u[:,1]*N-.5,u[:,0]*N-.5),order=1,mode='nearest') for c in range(3)],1)
+    # Mostly straight through the body, so that cloth stays cloth. Without the light
+    # of the painting, and never from the face.
+    wide=cv2.GaussianBlur(sharp,(0,0),4).astype(np.float32); lum=wide.mean(2,keepdims=True)+4; even=cv2.GaussianBlur(lum,(0,0),40)[...,None]; wide=np.clip(wide*(even/lum)**.55,0,255)
+    good=w>.35; face_=json.load(open(f'{OUT}/in2/{name}.json')).get('face') if os.path.exists(f'{OUT}/in2/{name}.json') else None
+    if face_: good&=np.hypot(uv[:,0]-face_[0],uv[:,1]-face_[1])>face_[2]
+    q=p@rot(k[0],k[1]).T; key=np.hstack([q[:,:2],q[:,2:]*.45,(nrm@rot(k[0],k[1]).T)[:,:2]*.07]); base=smp(wide,uv); dist,j=cKDTree(key[good]).query(key,k=24)
+    q=1/(dist+.02)**2; q/=q.sum(1,keepdims=True); rest=(base[good][j]*q[...,None]).sum(1)
     e=mesh.edges_unique; e=np.vstack([e,e[:,::-1]]); deg=np.bincount(e[:,0],minlength=len(p))[:,None]+1e-9
     for _ in range(6):
         a=np.stack([np.bincount(e[:,0],rest[e[:,1],c],len(p)) for c in range(3)],1)/deg; rest=np.where(good[:,None],rest,.5*rest+.5*a)

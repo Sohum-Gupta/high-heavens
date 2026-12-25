@@ -21,10 +21,21 @@ Folders come from `HH_WORK` (~/hh-work), `HH_TRIPOSG` (~/TripoSG), `HH_ML` (~/ml
 `SEED=7 TAG=-s7 generate.py zeus-art` makes another try, `bake.py web/figures
 zeus=zeus-art-s7` uses it. `SEE=448` lets the generator look at the picture sharper.
 
+Two things are set by hand per god in `edits.json`, in pixels of the painting:
+
+- `keep`: an outline of what belongs to the figure. Some paintings are cut off by the
+  card's edge (Thor's fur). Everything with a straight, cut edge turns into a box, so leave
+  it out or round it off. Follow hair and weapons closely; dark wedges become lumps.
+- `face`: a circle [x, y, radius] on the face, so that no face colours reach the back
+  of the head.
+
+Check the camera line that bake.py prints: an overlap above 0.88 is good. The painting
+only lands right when the model was made from the same picture as the bake uses.
+
 ## Shared rules, so that all figures fit together
 
 - y is up, the front looks to +z, the lowest point is at y = 0, the figure is
-  3.0 high (bake.py does this). The game adds the round foot, so there is NO base in the model.
+  3.0 high (bake.py does this). The game adds the round foot with its clouds, so there is NO base in the model.
 - About 60,000 triangles, gltfpack compression, at most 450 KB for both files together.
 - Corner colours are sRGB without any light. Their alpha is how much of the painting
   shows there: 1 on the front, 0 at the sides and back.
