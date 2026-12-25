@@ -14,7 +14,7 @@ import { paintClouds, paintSky } from "./noise.js";
  * tall, as seen from there.
  */
 const VIEWS = {
-  board: () => ({ from: [0, 13.2, 15.4], at: [0, 0.2, 0.95], wide: 1.78 }),
+  board: () => ({ from: [0, 13.75, 15.4], at: [0, 0.65, 0.95], wide: 1.78 }),
   above: () => ({ from: [0, 22, 1.02], at: [0, 0, 1], wide: 1.8 }),
   // The way in: low and close, between the two armies. On a phone the title is above.
   door: (side, tall) => (tall ? { from: [0, 3.4, 15], at: [0, 1.1, 0.4], wide: 0.5 } : { from: [0, 2.7, 12.4], at: [0, 1.75, 0], wide: 1.62 }),

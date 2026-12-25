@@ -509,7 +509,7 @@ function drawFront() {
       <button data-do="guide">How to play</button>
       ${state.link ? '<button data-do="link">Copy the link to this table</button>' : ""}
       <button data-do="graphics">Graphics: ${settings.fine ? "full" : "simple"}</button>
-      ${v.result || state.me === null ? "" : '<button data-do="resign">Give up this game</button>'}
+      ${v.result || state.me === null ? "" : '<button class="grave" data-do="resign">Give up this game</button>'}
       <button data-do="leave">Leave the table</button>`);
   else if (v.result && ui.still && sheet !== "seen") {
     const [head, why] = ending(v.result);
