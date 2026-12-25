@@ -16,6 +16,8 @@ import { paintClouds, paintSky } from "./noise.js";
 const VIEWS = {
   board: () => ({ from: [0, 13.2, 15.4], at: [0, 0.2, 0.95], wide: 1.78 }),
   above: () => ({ from: [0, 22, 1.02], at: [0, 0, 1], wide: 1.8 }),
+  // The way in: low and close, between the two armies. On a phone the title is above.
+  door: (side, tall) => (tall ? { from: [0, 3.4, 15], at: [0, 1.1, 0.4], wide: 0.5 } : { from: [0, 2.7, 12.4], at: [0, 1.75, 0], wide: 1.62 }),
   behind: (side) => ({ from: [side * 21.5, 11.2, 0], at: [side * 1.8, 0.62, 0], wide: 0.82 }),
 };
 
@@ -136,11 +138,11 @@ export function createScene(canvas, { fine = true } = {}) {
   controls.addEventListener("change", () => {
     controls.target.clamp({ x: -8, y: -0.5, z: -4 }, { x: 8, y: 1.5, z: 4 });
   });
-  let looking = { name: "board", side: -1 };
+  let looking = { name: "door", side: -1 };
   let glide = null;
   /** The place of the camera for the chosen view, whatever the window's shape. */
   function wanted() {
-    const { from, at, wide } = VIEWS[looking.name](looking.side);
+    const { from, at, wide } = VIEWS[looking.name](looking.side, camera.aspect < 0.9);
     const target = new THREE.Vector3(...at);
     // Step back when the window is too narrow for the board.
     const back = Math.max(1, wide / camera.aspect);

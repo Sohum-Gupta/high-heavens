@@ -1,6 +1,6 @@
 // The way in: a new game on this device or online, a game that was left, or a
 // friend's invitation.
-import { safe } from "./cards.js";
+import { crest, safe, sign } from "./cards.js";
 import { GUIDE } from "./guide.js";
 import { connectTo, createLocal, hasLocal, invitationIn } from "./net.js";
 
@@ -21,12 +21,16 @@ function remember(name) {
 }
 
 const choice = (field, options, picked) =>
-  `<fieldset><legend>${field.words}</legend><div class="pick">${options
+  `<fieldset><legend>${field.words}</legend><div class="pick ${field.look ?? ""}">${options
     .map(([value, words]) => `<label><input type="radio" name="${field.name}" value="${value}"${value === picked ? " checked" : ""}><span>${words}</span></label>`)
     .join("")}</div></fieldset>`;
 const nameField = (words = "Your name") =>
   `<label class="name">${words}<input name="name" maxlength="24" required autocomplete="off" value="${safe(remembered())}"></label>`;
-const SIDE = choice({ name: "side", words: "You lead" }, [["norse", "The Norse"], ["greek", "The Greeks"], ["random", "Either"]], "random");
+const SIDE = choice(
+  { name: "side", words: "You lead", look: "banners" },
+  [["norse", `${crest("norse")}<b>The Norse</b>`], ["random", "<i>?</i><b>Either</b>"], ["greek", `${crest("greek")}<b>The Greeks</b>`]],
+  "random",
+);
 const FIRST = (me, other) => choice({ name: "first", words: "First turn" }, [["random", "Random"], [me, "Me"], [other, "Them"]], "random");
 
 export function openDoor({ root, say, sit }) {
@@ -35,9 +39,13 @@ export function openDoor({ root, say, sit }) {
   let gone = false;
   let asking = null; // stops a "That is me" that is still waiting
 
-  function page(html, submit) {
+  const TITLE = `<h1 class="title" aria-label="High Heavens"><img src="art/ui/high.webp" alt=""><img src="art/ui/heavens.webp" alt=""></h1>`;
+  /** A page of the way in. Without a heading it is the start, with the big title. */
+  function page(html, submit, head) {
     root.dataset.html = "";
-    root.innerHTML = `<form id="door" class="sheet door"><div class="title"><span>High</span><span>Heavens</span></div>${html}</form>`;
+    root.innerHTML = head
+      ? `<form id="door" class="sheet setup"><h1>${head}</h1>${html}</form>`
+      : `<form id="door" class="door">${TITLE}${html}</form>`;
     const form = root.firstChild;
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
@@ -64,22 +72,27 @@ export function openDoor({ root, say, sit }) {
     root.innerHTML = "";
     sit(table);
   }
-  const back = '<button type="button" data-go="start">Back</button>';
+  const back = `<button type="button" data-go="start">Back</button>`;
 
   const ways = {
     start() {
       const mine = hosted ? client.myTables() : [];
-      page(`<p>The gods of the North and the gods of Olympus go to war. A game for two.</p>
-        <div class="buttons">
-        ${hasLocal() ? '<button type="button" class="main" data-go="resume">Go on with your game</button>' : ""}
-        ${mine.slice(0, 2).map((t) => `<button type="button" class="main" data-go="open" data-id="${t.id}">Back to your online table</button>`).join("")}
-        ${hosted ? '<button type="button" data-go="online">Play a friend online</button>' : ""}
-        <button type="button" data-go="computer">Play the computer</button>
-        <button type="button" data-go="together">Two players, one screen</button>
-        <button type="button" data-go="guide">How to play</button></div>`);
+      const way = (go, picture, words, more, extra = "") =>
+        `<button type="button" data-go="${go}" ${extra}>${sign(picture)}<span><b>${words}</b>${more ? `<small>${more}</small>` : ""}</span></button>`;
+      const going = [
+        hasLocal() ? way("resume", "resume", "Go on with your game", "", 'class="main"') : "",
+        ...mine.slice(0, 2).map((t) => way("open", "resume", "Back to your online table", "", `class="main" data-id="${t.id}"`)),
+      ].join("");
+      page(`<p class="call">Asgard and Olympus go to war</p>
+        ${going ? `<div class="buttons">${going}</div>` : ""}
+        <div class="ways">
+        ${hosted ? way("online", "friend", "Play a friend online", "Send them a link") : ""}
+        ${way("computer", "computer", "Play the computer", "Easy, medium or hard")}
+        ${way("together", "together", "Two players", "On this screen")}
+        ${way("guide", "guide", "How to play", "The rules on one page")}</div>`);
     },
     guide() {
-      page(`${GUIDE}<div class="buttons">${back}</div>`);
+      page(`${GUIDE}<div class="buttons">${back}</div>`, null, "How to play");
       root.firstChild.classList.add("wide");
     },
     resume: () => enter(createLocal({ resume: true })),
@@ -90,25 +103,25 @@ export function openDoor({ root, say, sit }) {
         const me = side === "norse" ? 0 : side === "greek" ? 1 : Math.round(Math.random());
         const names = me ? ["Computer", name] : [name, "Computer"];
         enter(createLocal({ names, computer: { seat: 1 - me, level } }));
-      });
+      }, "Play the computer");
     },
     together() {
       page(`${nameField("Who leads the Norse?")}<label class="name">Who leads the Greeks?<input name="other" maxlength="24" required autocomplete="off"></label>
         ${choice({ name: "first", words: "First turn" }, [["random", "Random"], ["norse", "Norse"], ["greek", "Greek"]], "random")}
         <div class="buttons"><button class="main">Start</button>${back}</div>`, ({ name, other, first }) =>
-        enter(createLocal({ names: [name, other.trim()], first })));
+        enter(createLocal({ names: [name, other.trim()], first })), "Two players, one screen");
     },
     online() {
       page(`${nameField()}${SIDE}${FIRST("host", "guest")}
         ${choice({ name: "minutes", words: "Clock for each player" }, [["0", "None"], ["30", "30 min"], ["60", "60 min"]], "0")}
         <div class="buttons"><button class="main">Open a table</button>${back}</div>`, async ({ name, side, first, minutes }) =>
-        wait(await client.create({ name, side, first, minutes: Number(minutes) })));
+        wait(await client.create({ name, side, first, minutes: Number(minutes) })), "Play a friend online");
     },
     async invited() {
       const link = location.hash;
       const { id } = invitationIn(link);
       if (client.myTables().some((t) => t.id === id)) return wait(client.open(id));
-      page("<p>Looking for the table.</p>");
+      page("<p>Looking for the table.</p>", null, "One moment");
       let found;
       try {
         found = await client.door(link);
@@ -120,11 +133,11 @@ export function openDoor({ root, say, sit }) {
       const { open, players } = found;
       const host = players.find((p) => p?.host);
       if (open)
-        return page(`<p>${safe(host?.name ?? "A friend")} invites you to a game.</p>${nameField()}<div class="buttons"><button class="main">Sit down</button></div><p>New to it? Once you sit, the menu on the left explains how to play.</p>`,
-          async ({ name }) => wait(await client.join(link, { name })));
+        return page(`<p>Take your place in the war between Asgard and Olympus.</p>${nameField()}<div class="buttons"><button class="main">Sit down</button></div><p class="hint">New to it? Once you sit, the menu explains how to play.</p>`,
+          async ({ name }) => wait(await client.join(link, { name })), `${safe(host?.name ?? "A friend")} invites you`);
       page(`<p>Both seats at this table are taken. Did you lose yours?</p><div class="buttons">
         ${players.map((p, seat) => p ? `<button type="button" data-go="claim" data-seat="${seat}">I am ${safe(p.name)}</button>` : "").join("")}
-        <button type="button" data-go="watch">Only watch</button></div>`);
+        <button type="button" data-go="watch">Only watch</button></div>`, null, "The table is full");
       ways.players = players;
     },
     watch: () => wait(client.watch(location.hash)),
@@ -133,7 +146,7 @@ export function openDoor({ root, say, sit }) {
       const link = location.hash;
       asking = new AbortController();
       const { signal } = asking;
-      page(`<p>Asking the other player to let you in.</p><div class="buttons"><button type="button" data-go="invited">Stop</button></div>`);
+      page(`<p>Asking the other player to let you in.</p><div class="buttons"><button type="button" data-go="invited">Stop</button></div>`, null, "Knocking");
       const table = await client.reclaim(link, { seat: Number(seat), name }, signal);
       if (signal.aborted) return table?.leave();
       if (table) return wait(table);
@@ -178,14 +191,14 @@ export function openDoor({ root, say, sit }) {
         return;
       }
       const html = state.status === "lobby"
-        ? `<p>Send this link to your friend. The game starts when they sit down.</p>
+        ? `<div class="versus">${crest("norse")}<span class="waiting" aria-hidden="true"></span>${crest("greek")}</div><p>Send this link to your friend. The game starts when they sit down.</p>
            ${state.link ? `<input class="link" readonly value="${safe(state.link)}" aria-label="The link">` : "<p><b>Getting an address for the link.</b></p>"}
            ${{ here: "<p class='warn'>This link only works on this computer.</p>", nearby: "<p class='warn'>This link only works in your home network.</p>" }[state.link && state.reach] ?? ""}
            <div class="buttons">${state.link ? '<button type="button" class="main" data-go="copy">Copy the link</button>' : ""}<button type="button" data-go="leave">Back</button></div>`
         : "<p>Opening the table.</p>";
       if (html === shown) return;
       shown = html;
-      page(html);
+      page(html, null, state.status === "lobby" ? "Invite your friend" : "One moment");
     });
   }
 

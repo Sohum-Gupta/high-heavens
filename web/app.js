@@ -2,11 +2,12 @@
 // clicks that turn into choices. It only ever knows what `state.view` tells.
 import { CARDS } from "../game/cards.js";
 
-import { cardHtml, icon, safe } from "./cards.js";
+import { cardHtml, crest, face, icon, safe, sign } from "./cards.js";
 import { offers, ownerOf } from "./choices.js";
 import { openDoor } from "./door.js";
 import { GUIDE } from "./guide.js";
 import { timeLeft } from "./net.js";
+import { showcase } from "./showcase.js";
 import { setSound, sound, soundOn } from "./sound.js";
 import { placeOf } from "./table/board.js";
 import { loadFigures } from "./table/figures.js";
@@ -30,10 +31,11 @@ const scene = createScene(canvas, settings);
 const stage = createStage(scene, { sound, say: float });
 /** The buttons for the ways to look at the board. */
 const LOOKS = [
-  ["board", "See the whole board", "M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"],
-  ["above", "Straight down from above", "M12 3v11m-4-4 4 4 4-4M4 16l8 5 8-5"],
-  ["behind", "From behind your own side", "M3 20 9 6h6l6 14M12 9v2m0 3v3"],
+  ["board", "See the whole board"],
+  ["above", "Straight down from above"],
+  ["behind", "From behind your own side"],
 ];
+const PEOPLE = ["norse", "greek"];
 const LIGHT = { hit: 0xff4b36, go: 0x55b4ff, take: 0xffc04d, use: 0xb98cff, here: 0xe8efff, picked: 0xffe9a8 };
 
 const ui = {
@@ -226,7 +228,7 @@ function drawTags() {
       const held = god.disabled !== null || trap;
       const html = god.fallen
         ? `<b>${name(god.id)}</b><span class="down">fallen</span>`
-        : `<b>${name(god.id)}</b><span class="health">${icon("health")}${god.health}</span>${count("armor")}${count("attack")}${count("poison")}${held ? `<span class="disabled">${icon("disabled")}${trap || ""}</span>` : ""}`;
+        : `<span class="health">${icon("health")}<i>${god.health}</i></span><b>${name(god.id)}</b>${count("armor")}${count("attack")}${count("poison")}${held ? `<span class="disabled">${icon("disabled")}${trap || ""}</span>` : ""}`;
       if (plate.dataset.html !== html) {
         plate.dataset.html = html;
         plate.innerHTML = html;
@@ -268,19 +270,19 @@ stage.onCard((id, seat) => {
 function build() {
   hud.innerHTML = `
     <header>
-      ${[0, 1].map((seat) => `${seat ? '<div class="turn"><p></p><div class="points"></div></div>' : ""}<section class="side ${["norse", "greek"][seat]}" data-seat="${seat}">
-        <h2>${HOMES[seat]}</h2><p class="who"></p>
-        <div class="life"><i></i><b></b></div><p class="piles"></p><p class="time"></p></section>`).join("")}
+      ${[0, 1].map((seat) => `${seat ? '<div class="turn"><p></p><div class="points"></div></div>' : ""}<section class="side ${PEOPLE[seat]}" data-seat="${seat}">
+        ${crest(PEOPLE[seat])}<h2>${HOMES[seat]}</h2><p class="who"></p><p class="time"></p>
+        <div class="life"><i></i><b></b></div><div class="roster"></div><p class="piles"></p></section>`).join("")}
     </header>
     <div class="inspect"></div>
-    <aside><button class="tab" data-do="drawer" aria-expanded="false">Story<i hidden></i></button>
+    <aside><button class="tab" data-do="drawer" aria-expanded="false" title="What happened so far">${sign("story")}Story<i hidden></i></button>
       <div class="drawer"><ol class="log" aria-label="What happened"></ol>
       <form class="chat" hidden><ol></ol><input maxlength="300" placeholder="Say something" aria-label="Chat"></form></div></aside>
-    <nav><button data-do="menu" title="Menu" aria-label="Menu"><svg viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
-      ${LOOKS.map(([name, words, path]) => `<button data-do="look" data-view="${name}" title="${words}" aria-label="${words}"><svg viewBox="0 0 24 24"><path d="${path}"/></svg></button>`).join("")}
+    <nav><button data-do="menu" title="Menu" aria-label="Menu">${sign("menu")}</button>
+      ${LOOKS.map(([name, words]) => `<button data-do="look" data-view="${name}" title="${words}" aria-label="${words}">${sign(name)}</button>`).join("")}
       <button data-do="sound" aria-label="Sound"></button></nav>
     <footer><div class="ask" role="status"></div><div class="hand"></div>
-      <div class="tools"><button data-do="undo">Undo</button><button data-do="redo">Redo</button><button class="end" data-id="end"></button></div></footer>
+      <div class="tools"><button data-do="undo" title="Take back the last step">${sign("undo")}<span>Undo</span></button><button data-do="redo" title="Do it again after all">${sign("redo")}<span>Redo</span></button><button class="end" data-id="end"></button></div></footer>
     <div class="menu" role="menu" hidden></div><div class="tip" hidden></div>`;
   hud.querySelector(".chat").addEventListener("submit", (event) => {
     event.preventDefault();
@@ -297,7 +299,7 @@ function set(node, html) {
   node.innerHTML = html;
 }
 function drawSound() {
-  set(at('[data-do="sound"]'), `<svg viewBox="0 0 24 24"><path d="M4 9.500v5h3.500L12 19V5L7.500 9.500z"/>${soundOn() ? '<path d="M15.500 9a4 4 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11"/>' : '<path d="m16 9.500 5 5m0-5-5 5"/>'}</svg>`);
+  set(at('[data-do="sound"]'), sign(soundOn() ? "loud" : "mute"));
   at('[data-do="sound"]').title = soundOn() ? "Turn the sound off" : "Turn the sound on";
 }
 function showBase(seat, n) {
@@ -326,12 +328,16 @@ function draw() {
     const away = state.online && player && !player.here;
     set(box.querySelector(".who"), `${safe(player?.name ?? SIDES[seat])}${state.me === seat && state.online ? " (you)" : ""}${away ? ' <em>away</em>' : ""}`);
     const p = v.seats[seat];
-    set(box.querySelector(".piles"), `<span>${p.handCount} in hand</span><span>${p.drawCount} to draw</span><button data-do="discard" data-seat="${seat}">${p.discard.length} discarded</button>`);
+    set(box.querySelector(".piles"), `<span title="Cards in hand"><b>${p.handCount}</b> in hand</span><span title="Cards left to draw"><b>${p.drawCount}</b> to draw</span><button data-do="discard" data-seat="${seat}" title="Look through the discard pile"><b>${p.discard.length}</b> discarded</button>`);
+    const army = Object.values(v.gods).filter((g) => g.seat === seat);
+    set(box.querySelector(".roster"), army.map((g) =>
+      `<button data-do="god" data-god="${g.id}" class="${g.fallen ? "fallen" : ""}${g.id === ui.chosen ? " chosen" : ""}" title="${name(g.id)}${g.fallen ? ", fallen" : `, ${g.health} health`}">${face(g.id)}<b>${g.fallen ? "✕" : g.health}</b></button>`).join(""));
   }
   const points = decision.kind === "discard" ? 0 : turn.points;
   const total = turn.number === 1 ? 2 : 3;
   set(at(".turn p"), result ? "The war is over" : `${SIDES[turn.seat]} turn`);
-  set(at(".points"), Array.from({ length: Math.max(total, points) }, (_, i) => `<svg viewBox="0 0 24 24" class="${i < points ? "on" : ""}"><path d="M13.500 1.500 4 14h6.500L8.500 22.500 20 9.500h-7z"/></svg>`).join(""));
+  set(at(".points"), Array.from({ length: Math.max(total, points) }, (_, i) => `<img src="art/ui/bolt${i < points ? "" : "-spent"}.webp" alt="" class="${i < points ? "on" : ""}">`).join(""));
+  at(".turn").className = `turn ${result ? "" : PEOPLE[turn.seat]}`;
   at(".points").title = `${points} actions left`;
 
   // The hand.
@@ -411,8 +417,8 @@ function drawMenu({ ready }) {
   if (menu.hidden) return;
   set(menu, ready.map((c) => {
     const [what, more] = label(c, view());
-    return `<button role="menuitem" data-id="${safe(c.id)}" class="${c.type}"><b>${what}</b>${more ? `<small>${more}</small>` : ""}</button>`;
-  }).join("") + (ui.other ? `<button role="menuitem" data-do="turnTo" data-god="${ui.other}"><b>Choose ${name(ui.other)}</b></button>` : ""));
+    return `<button role="menuitem" data-id="${safe(c.id)}" class="${c.type}">${icon(MARKS[c.type] ?? "ability")}<b>${what}</b>${more ? `<small>${more}</small>` : ""}</button>`;
+  }).join("") + (ui.other ? `<button role="menuitem" data-do="turnTo" data-god="${ui.other}">${face(ui.other)}<b>Choose ${name(ui.other)}</b></button>` : ""));
   placeMenu();
 }
 function placeMenu() {
@@ -425,6 +431,8 @@ function placeMenu() {
   menu.style.transform = `translate(${left}px, ${top}px)`;
 }
 
+const MARKS = { melee: "melee", range: "range", move: "movement", invoke: "health", acquire: "armor" };
+
 /** What a click on the hex under the pointer would do. */
 function drawTip() {
   const tip = at(".tip");
@@ -436,7 +444,7 @@ function drawTip() {
   if (ready.length !== 1 || next.size) return;
   const [what, more] = label(ready[0], view());
   if (what === "Move" && !more) return;
-  tip.innerHTML = `<b>${what}</b>${more ? ` ${more}` : ""}`;
+  tip.innerHTML = `${icon(MARKS[ready[0].type] ?? "ability")}<b>${what}</b>${more ? ` ${more}` : ""}`;
   tip.hidden = false;
   const { x, y } = onPage(above(ui.hover));
   tip.style.transform = `translate(${x}px, ${y - 28}px) translate(-50%, -100%)`;
@@ -450,7 +458,8 @@ function drawStory() {
   const lines = [];
   for (const e of state.view.log.slice(-160)) {
     const text = line(e);
-    if (text) lines.push(`<li class="${e.type}${e.type === "turn" ? ` seat${e.seat}` : ""}">${text}</li>`);
+    const who = CARDS[e.by ?? e.god]?.kind === "god" ? face(e.by ?? e.god) : "";
+    if (text) lines.push(`<li class="${e.type}${e.type === "turn" ? ` seat${e.seat}` : ""}">${who}<span>${text}</span></li>`);
   }
   const log = at(".log");
   const before = log.dataset.html;
@@ -493,8 +502,8 @@ function drawFront() {
     html = panel("Somebody is at the door", `They say they are ${player(asking.seat)} and lost their place. Let them in only if you know it is them.`, `<button class="main" data-do="admit" data-ask="${safe(asking.id)}">Let them in</button><button data-do="refuse" data-ask="${safe(asking.id)}">No</button>`);
   else if (sheet?.startsWith("discard")) {
     const seat = Number(sheet.slice(-1));
-    html = `<div class="sheet wide"><h1>${SIDES[seat]} discard pile</h1><div class="pile">${v.seats[seat].discard.map((id) => cardHtml(id, { tag: "div" })).join("") || "<p>It is empty.</p>"}</div><button class="main" data-do="close">Close</button></div>`;
-  } else if (sheet === "guide") html = `<div class="sheet wide">${GUIDE}<button class="main" data-do="close">Back to the game</button></div>`;
+    html = `<div class="sheet wide ${PEOPLE[seat]}"><h1>${SIDES[seat]} discard pile</h1><div class="pile">${v.seats[seat].discard.map((id) => cardHtml(id, { tag: "div" })).join("") || "<p>It is empty.</p>"}</div><button class="main" data-do="close">Close</button></div>`;
+  } else if (sheet === "guide") html = `<div class="sheet wide"><h1>How to play</h1>${GUIDE}<button class="main" data-do="close">Back to the game</button></div>`;
   else if (sheet === "menu")
     html = panel("High Heavens", "", `<button class="main" data-do="close">Back to the game</button>
       <button data-do="guide">How to play</button>
@@ -510,15 +519,16 @@ function drawFront() {
       : offer && !own ? `<p>${safe(offer.by)} wants to play again${offer.swap ? " with the sides swapped" : ""}.</p><button class="main" data-do="rematch" data-swap="${offer.swap ? 1 : ""}">Accept</button>`
       : own ? "<p>Waiting for the other player.</p>"
       : '<button class="main" data-do="rematch">Play again</button><button data-do="rematch" data-swap="1">Swap sides</button>';
-    html = panel(head, why, `${again}<button data-do="seen">Look at the board</button><button data-do="leave">Leave</button>`, v.result.winner === null ? "" : ["norse", "greek"][v.result.winner]);
-  } else if (ui.curtain) html = panel(`${player(state.me)}, your turn`, `Pass the screen over. Only the ${SIDES[state.me]} player should look now.`, '<button class="main" data-do="ready">I am ready</button>', ["norse", "greek"][state.me]);
+    html = panel(head, why, `${again}<button data-do="seen">Look at the board</button><button data-do="leave">Leave</button>`, v.result.winner === null ? "" : PEOPLE[v.result.winner], "end");
+  } else if (ui.curtain) html = panel(`${player(state.me)}, your turn`, `Pass the screen over. Only the ${SIDES[state.me]} player should look now.`, '<button class="main" data-do="ready">I am ready</button>', PEOPLE[state.me]);
   set(front, html);
 }
-const panel = (head, text, buttons, side = "") =>
-  `<div class="sheet ${side}"><h1>${head}</h1>${text ? `<p>${text}</p>` : ""}<div class="buttons">${buttons}</div></div>`;
+const panel = (head, text, buttons, side = "", kind = "") =>
+  `<div class="sheet ${side} ${kind}">${side ? crest(side) : ""}<h1>${head}</h1>${text ? `<p>${text}</p>` : ""}<div class="buttons">${buttons}</div></div>`;
 
 const commands = {
   turnTo: ({ god }) => select(god),
+  god: ({ god }) => select(god),
   drawer() {
     ui.drawer = !ui.drawer;
     draw();
@@ -609,6 +619,8 @@ function sit(table) {
   build();
   document.body.classList.add("playing");
   // Two people at one device, and no computer between them.
+  stage.clear();
+  scene.look("board");
   const shared = !table.state.online && !table.state.players.some((p) => p?.computer);
   let first = true;
   quit = table.subscribe((state) => {
@@ -651,10 +663,12 @@ function leave() {
   hud.innerHTML = "";
   set(front, "");
   history.replaceState(null, "", location.pathname);
-  scene.look("board");
   door();
 }
 function door() {
+  const tall = innerWidth < innerHeight * 0.9;
+  stage.show(showcase(tall));
+  scene.look("door");
   openDoor({ root: front, say, sit });
 }
 

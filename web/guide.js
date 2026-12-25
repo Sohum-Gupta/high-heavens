@@ -2,7 +2,6 @@
 import { icon } from "./cards.js";
 
 export const GUIDE = `
-  <h1>How to play</h1>
   <div class="guide">
     <h2>Win</h2>
     <p>Bring the enemy's home from 30 health to 0, or wipe out all of their gods.</p>
