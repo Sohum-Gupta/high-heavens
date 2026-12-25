@@ -103,7 +103,7 @@ function colonnade() {
     const whole = i !== 1 && i !== 5;
     const high = whole ? 3.4 : 1.5 + random(i + 60);
     marble.push(
-      new THREE.CylinderGeometry(0.62, 0.3, 1.7, 8).translate(x, -0.95, z),
+      new THREE.CylinderGeometry(0.62, 0.3, 1.7, 32).translate(x, -0.95, z),
       drum(0.52, 0.52, 0.14, -0.1, 24).translate(x, 0, z),
       drum(0.44, 0.44, 0.12, 0.04, 24).translate(x, 0, z),
     );
@@ -208,7 +208,7 @@ export function createHomes({ camera, calm, onTick }, group) {
     home.position.copy(placeOf(hex));
     const [id, turn, big, tall, foot, high, fire, spot] = [
       ["asgard", 2.356, 0.84, 1.04, 0.74, 3.35, 0x7fc4ff, 1.0],
-      ["olympus", -0.785, 0.54, 1.28, 0.98, 3.05, 0xffa040, -1.0],
+      ["olympus", 0.6, 0.54, 1.28, 0.98, 3.05, 0xffa040, -1.0],
     ][seat];
     const podium = seat ? rotunda() : basalt();
     podium.traverse((part) => (part.castShadow = part.receiveShadow = part.isMesh));

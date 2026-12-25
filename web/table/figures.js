@@ -91,13 +91,14 @@ function enchant(material, look, poses = false) {
  * What shines by itself: where on the painting, and its light. Zeus's bolt has
  * its colour in dots at the right edge, the flame of Asclepius is the only thing
  * on him that is green blue, Apollo's arrow and the embers
- * of Hephaestus are the brightest orange.
+ * of Hephaestus are the brightest orange, like the bowls of fire at Olympus.
  */
 const FIRE = "vec3(3., 1.1, .15) * smoothstep(.76, .93, coat.r - coat.b) * (.8 + .2 * sin(life * 9.) * sin(life * 3.7))";
 const GLOW = {
   zeus: "vec3(.45, .75, 1.7) * step(.985, vMapUv.x) * smoothstep(.55, .75, coat.b) * (.75 + .25 * sin(life * 23.) * sin(life * 7.3) + .6 * step(.985, sin(life * 1.9)))",
   apollo: FIRE,
   hephaestus: FIRE,
+  olympus: FIRE,
   asclepius: "vec3(.1, .8, .85) * smoothstep(.03, .12, min(coat.g, coat.b) - coat.r) * smoothstep(.2, .5, coat.g) * (.75 + .25 * sin(life * 2.1))",
 };
 
@@ -193,7 +194,7 @@ async function picture(id) {
 export async function createBuilding(id) {
   if (!BUILDINGS.includes(id)) throw new Error("no model");
   const { geometry, matrix, map } = await shapeOf(id);
-  const mesh = new THREE.Mesh(geometry, paint(map));
+  const mesh = new THREE.Mesh(geometry, paint(map, 0, GLOW[id]));
   mesh.applyMatrix4(matrix);
   return new THREE.Group().add(mesh);
 }
