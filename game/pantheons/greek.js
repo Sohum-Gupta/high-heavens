@@ -119,7 +119,9 @@ export const GREEK = {
     ability: {
       cost: 1,
       options: (s, god) =>
-        NEIGHBOURS[god.hex].filter((hex) => fallenAt(s, hex).length),
+        god.attack === BONUS_LIMIT || available(s, "attack", 1)
+          ? NEIGHBOURS[god.hex].filter((hex) => fallenAt(s, hex).length)
+          : [],
       use(s, god, hex) {
         const [meal] = fallenAt(s, hex);
         log(s, "consume", { god: meal.id, by: god.id, hex });
@@ -138,15 +140,17 @@ export const GREEK = {
     range: 2,
     rangePower: 1,
     power: "Abduct",
-    text: "Pull any god 4 hexes towards Olympus.",
+    text: "Pull any other god 4 hexes towards Olympus.",
     ability: {
       cost: 1,
       options: (s, me) =>
-        standingGods(s).flatMap((god) =>
-          pulls(s, god, 4, BASES[me.seat]).map(
-            (path) => `${god.hex}>${pathKey(path)}`,
+        standingGods(s)
+          .filter((god) => god !== me)
+          .flatMap((god) =>
+            pulls(s, god, 4, BASES[me.seat]).map(
+              (path) => `${god.hex}>${pathKey(path)}`,
+            ),
           ),
-        ),
       use(s, me, key) {
         const [from, path] = key.split(">");
         travel(s, standingAt(s, from), readPath(path));
@@ -255,12 +259,14 @@ export const GREEK = {
     range: 6,
     rangePower: 2,
     power: "Hunting Traps",
-    text: "Lay a trap of 1 on any hex. A god on it is trapped.",
+    text: "Lay a trap of 1 on any hex but her own. A god on it is trapped.",
     ability: {
       cost: 1,
-      options: (s) =>
+      options: (s, me) =>
         available(s, "black", 1)
-          ? anyHex().filter((hex) => canBuild(hex) && !groundAt(s, hex).arch)
+          ? anyHex()
+              .filter((hex) => canBuild(hex) && !groundAt(s, hex).arch)
+              .filter((hex) => hex !== me.hex)
           : [],
       use: (s, god, hex) => layTrap(s, hex, 1),
     },
@@ -401,8 +407,8 @@ export const GREEK = {
       const [from, to] = key.split(">");
       const god = standingAt(s, from);
       disable(s, god, seat);
-      if (to !== from) place(s, god, to);
       addPoison(s, god, 2);
+      if (to !== from) place(s, god, to);
     },
   },
   columns: {

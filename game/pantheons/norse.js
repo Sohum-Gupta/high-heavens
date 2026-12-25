@@ -1,5 +1,6 @@
 import { BASES, adjacent } from "../board.js";
 import {
+  HAND,
   addBonus,
   available,
   canBuild,
@@ -17,7 +18,7 @@ import {
   standingAt,
   standingGods,
   takeChips,
-  addPoison,
+  catchInSnare,
   fullHealth,
 } from "../state.js";
 import {
@@ -136,7 +137,10 @@ export const NORSE = {
     ability: {
       cost: 1,
       options: (s, god) =>
-        s.seats[god.seat].discard.includes("baldr") ? [""] : [],
+        s.seats[god.seat].discard.includes("baldr") &&
+        s.seats[god.seat].hand.length < HAND
+          ? [""]
+          : [],
       use(s, god) {
         const { discard, hand } = s.seats[god.seat];
         hand.push(...discard.splice(discard.indexOf("baldr"), 1));
@@ -280,13 +284,15 @@ export const NORSE = {
     text: "Lay a trap of 4 on a hex. A god caught in it is trapped and gets 1 poison.",
     options: (s) =>
       available(s, "black", 4)
-        ? anyHex().filter((hex) => canBuild(hex) && !groundAt(s, hex).arch)
+        ? anyHex()
+            .filter((hex) => canBuild(hex) && !groundAt(s, hex).arch)
+            .filter((hex) => !standingAt(s, hex) || available(s, "poison", 1))
         : [],
     use(s, seat, hex) {
       layTrap(s, hex, 4);
       s.snares.push(hex);
       const god = standingAt(s, hex);
-      if (god) addPoison(s, god, 1);
+      if (god) catchInSnare(s, god);
     },
   },
   disable: {
@@ -309,7 +315,11 @@ export const NORSE = {
     options: (s, seat) =>
       godsOf(s, seat)
         .filter((g) => !g.fallen && g.id !== "loki")
-        .filter((g) => s.chips.health + g.health >= LOKI_HEALTH)
+        .filter(
+          (g) =>
+            s.chips.health + g.health + (s.gods.loki?.health ?? 0) >=
+            LOKI_HEALTH,
+        )
         .map((g) => g.hex),
     use(s, seat, hex) {
       const old = standingAt(s, hex);
@@ -319,6 +329,7 @@ export const NORSE = {
         if (at < 0) continue;
         pile.splice(at, 1);
         if (pile === me.draw) shuffle(s, pile);
+        me.entered += 1;
       }
       const loki = (s.gods.loki ??= {
         id: "loki",
@@ -350,6 +361,7 @@ export const NORSE = {
       }
       log(s, "morph", { god: "loki", for: old.id, hex });
       if (loki.hex !== hex) place(s, loki, hex);
+      else catchInSnare(s, loki);
     },
   },
   odinsEye: {

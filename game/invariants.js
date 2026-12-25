@@ -25,12 +25,14 @@ export function check(s) {
     if (g.armor > 2 || g.attack > 2) problems.push(`${g.id} has too many bonuses`);
     if (!g.fallen && (standingAt(s, g.hex) !== g || !isOccupied(s, g.hex)))
       problems.push(`two gods on ${g.hex}`);
+    const { armor = 0, attack = 0 } = s.ground[g.hex] ?? {};
+    if (!g.fallen && armor + attack) problems.push(`${g.id} stands on loose bonuses`);
+    if (gods.some((o) => o !== g && o.hex === g.hex)) problems.push(`${g.id} shares ${g.hex}`);
   }
   s.seats.forEach((p, seat) => {
     const all = [...p.hand, ...p.draw, ...p.discard, ...gods.filter((g) => g.seat === seat).map((g) => g.id)];
     if (all.sort().join() !== deckOf(p.pantheon).sort().join()) problems.push(`seat ${seat} lost a card`);
-    // Hel can add one Baldr to a hand of five.
-    if (p.hand.length > 6) problems.push(`seat ${seat} holds too many cards`);
+    if (p.hand.length > 5) problems.push(`seat ${seat} holds too many cards`);
     if (p.base < 0 || p.base > 30) problems.push(`base ${seat} is at ${p.base}`);
   });
   for (const hex of s.snares) if (!s.ground[hex]?.trap) problems.push(`no snare left on ${hex}`);

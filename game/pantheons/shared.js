@@ -37,14 +37,13 @@ export const quake = (centre, ring, how) => ({
   },
 });
 
-/** A power that gives one god a bonus. */
+/** A power that gives one god a bonus. The chips for it have to be there. */
 export const bestow = (kind, n) => ({
   options: (s) =>
-    available(s, kind, 1)
-      ? standingGods(s)
-          .filter((g) => g[kind] < BONUS_LIMIT)
-          .map((g) => g.hex)
-      : [],
+    standingGods(s)
+      .filter((g) => g[kind] < BONUS_LIMIT)
+      .filter((g) => available(s, kind, Math.min(n, BONUS_LIMIT - g[kind])))
+      .map((g) => g.hex),
   use(s, seat, hex) {
     addBonus(s, standingAt(s, hex), kind, n);
   },
@@ -61,7 +60,9 @@ export const healing = ({ fallen }) => ({
     Object.values(s.gods)
       .filter((g) => g === god || around(god.hex).includes(g.hex))
       .filter((g) => (fallen || !g.fallen) && g.health < fullHealth(g))
-      .filter(() => available(s, "health", 1))
+      .filter((g) =>
+        available(s, "health", Math.min(3, fullHealth(g) - g.health)),
+      )
       .map((g) => g.hex),
   use(s, god, hex) {
     heal(s, Object.values(s.gods).find((g) => g.hex === hex), 3);

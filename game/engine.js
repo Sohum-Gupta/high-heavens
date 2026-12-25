@@ -8,10 +8,8 @@ import {
   HAND,
   NEW_TURN,
   RuleError,
-  addBonus,
   available,
   canAct,
-  changeGround,
   damage,
   enable,
   fallenAt,
@@ -22,8 +20,8 @@ import {
   loseHealth,
   newState,
   perish,
+  pickUp,
   reach,
-  returnChips,
   shuffle,
   stat,
   strength,
@@ -303,11 +301,7 @@ const perform = {
   acquire(s, { god: id, hex, ...take }) {
     const god = s.gods[id];
     for (const kind of ["armor", "attack"])
-      if (take[kind]) {
-        changeGround(s, hex, kind, -take[kind]);
-        returnChips(s, kind, take[kind]);
-        addBonus(s, god, kind, take[kind]);
-      }
+      pickUp(s, god, hex, kind, take[kind]);
     log(s, "acquire", { god: id, hex, armor: take.armor, attack: take.attack });
   },
   ability(s, { god, key }) {

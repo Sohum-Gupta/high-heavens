@@ -54,7 +54,9 @@ function paths(s, god, steps, next) {
 
 /** Where a god can walk. */
 export function walks(s, god, steps) {
-  // Until two of its gods have entered, a pantheon stays on its own hexes.
+  // Until two of its gods have entered, none may leave its invoking hexes. One
+  // that entered somewhere else is free to go.
+  const home = INVOKING[god.seat];
   const penned = s.seats[god.seat].entered < 2;
   const holders = standingGods(s).filter(
     (g) => g.seat !== god.seat && CARDS[g.id].holds,
@@ -65,7 +67,7 @@ export function walks(s, god, steps) {
     steps,
     (from, to) =>
       (to === god.hex || !isOccupied(s, to)) &&
-      (!penned || INVOKING[god.seat].includes(to)) &&
+      !(penned && home.includes(from) && !home.includes(to)) &&
       holders.every(
         ({ hex }) =>
           !NEIGHBOURS[hex].includes(from) || NEIGHBOURS[hex].includes(to),

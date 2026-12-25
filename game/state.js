@@ -202,14 +202,31 @@ export function perish(s, god) {
 
 export const fullHealth = (god) => CARDS[god.id].health;
 
-/** Give health back, never past the full number. A fallen god stands up. */
+/**
+ * Give health back, never past the full number. A fallen god stands up on top
+ * of the bonuses it dropped, so it has them again, and a snare catches it.
+ */
 export function heal(s, god, n) {
-  const got = Math.min(n, fullHealth(god) - god.health, s.chips.health);
-  if (!got) return;
+  const got = Math.min(n, fullHealth(god) - god.health);
   takeChips(s, "health", got);
   god.health += got;
-  god.fallen = false;
   log(s, "heal", { god: god.id, hex: god.hex, n: got });
+  if (!god.fallen) return;
+  god.fallen = false;
+  for (const kind of ["armor", "attack"])
+    pickUp(s, god, god.hex, kind, groundAt(s, god.hex)[kind]);
+  catchInSnare(s, god);
+}
+
+/** A god gets bonus chips that lie on a hex. */
+export function pickUp(s, god, hex, kind, n) {
+  if (!n) return;
+  changeGround(s, hex, kind, -n);
+  god[kind] += n;
+}
+
+export function catchInSnare(s, god) {
+  if (s.snares.includes(god.hex)) addPoison(s, god, 1);
 }
 
 /** Put a god on a hex. Whoever lies there perishes; a snare poisons it. */
@@ -221,7 +238,7 @@ export function place(s, god, hex) {
   }
   log(s, "step", { god: god.id, from: god.hex, to: hex });
   god.hex = hex;
-  if (s.snares.includes(hex)) addPoison(s, god, 1);
+  catchInSnare(s, god);
 }
 
 /** Traps and columns may stand on any hex but a base or an invoking hex. */
