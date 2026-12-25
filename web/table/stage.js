@@ -399,7 +399,7 @@ export function createStage(scene3d, { sound = () => {}, say = () => {} } = {}) 
       node.position.copy(placeOf(BASES[seat])).setY(fallen ? -0.95 : 0);
       node.rotation.set(fallen ? 0.12 : 0, 0, fallen ? 0.16 : 0);
     }
-    fury = view.turn.fury ? view.turn.seat : null;
+    fury = view.turn?.fury ? view.turn.seat : null;
     // Moves come to rest by themselves; this is for one that was cut short.
     run(0.7).then(() => {
       if (busy) return;
@@ -412,7 +412,7 @@ export function createStage(scene3d, { sound = () => {}, say = () => {} } = {}) 
   let busy = false;
   /** New lines of the record, or null when the game was taken back or is new. */
   function news(view) {
-    if (!shown) return null;
+    if (!shown?.turn) return null; // before it there was the door
     const old = shown.log;
     if (view.log.length < old.length) return null;
     const same = old.every((e, i) => JSON.stringify(e) === JSON.stringify(view.log[i]));
