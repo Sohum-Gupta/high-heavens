@@ -6,6 +6,7 @@ on:
   pull_request:
     paths:
       - mac/**
+      - Play High Heavens.command
       - .github/workflows/mac.yml
   workflow_dispatch:
 permissions:
@@ -17,12 +18,13 @@ jobs:
   mac:
     if: github.event.pull_request.draft != true
     runs-on: macos-26 # the Intel ones have no graphics that can draw the table
-    timeout-minutes: 12
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - run: mac/build.sh --check
         env:
           SHOTS: ${{ runner.temp }}
+      - run: mac/try.sh "$RUNNER_TEMP"
       # In the log, as smaller copies, because Claude can read only that.
       - if: always()
         working-directory: ${{ runner.temp }}

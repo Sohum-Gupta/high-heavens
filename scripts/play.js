@@ -39,6 +39,9 @@ const dir =
   process.env.DATA_DIR ?? fileURLToPath(new URL("../var", import.meta.url));
 mkdirSync(join(dir, "tmp"), { recursive: true });
 
+// The app closes our input when it goes away, however that happens.
+if (inApp) process.stdin.on("end", stop).on("error", stop).resume();
+
 let port = null;
 let tunnel = null;
 let address = null;
@@ -169,9 +172,8 @@ async function keepAddress(settled) {
     } catch (error) {
       tunnel?.kill();
       if (closing) return;
-      tell(
-        `No link for friends yet (${error.message}). Trying again in ${wait / 1000} seconds.`,
-      );
+      const why = inApp ? "Is this Mac online?" : `The reason: ${error.message}.`;
+      tell(`No link for friends yet. ${why} Trying again in ${wait / 1000} seconds.`);
       settled();
       await pause(wait);
       wait = Math.min(wait * 2, 300_000);
@@ -215,16 +217,20 @@ try {
     .catch(() => null);
   if (running?.game === "high-heavens") {
     // Two servers must not share the saved games.
-    console.log("High Heavens is already running in another window.");
     if (inApp) {
-      console.log("Close that window, then try again here.");
-      process.exit(1);
+      console.log("High Heavens is already open in Terminal or a second app. Close it there, and the game opens here.");
+      while (!port) {
+        await pause(1000);
+        port = await listen(wanted).catch(() => null);
+      }
+    } else {
+      console.log("High Heavens is already running in another window.");
+      port = wanted;
+      show();
+      process.exit(0);
     }
-    port = wanted;
-    show();
-    process.exit(0);
   }
-  port = await listen(0);
+  port ??= await listen(0);
 }
 writeFileSync(portFile, String(port));
 
@@ -289,11 +295,9 @@ async function watch() {
  * The Mac app runs this program and reads its output. Plain lines are for
  * people, shown when something stops the game. Lines with an @ are news for the
  * app: @ready <address>, @guests yes|no, and @note <text>, for the title bar.
- * The app closes our input when it goes away, however that happens.
  */
 function talkToApp() {
   console.log(`@ready ${local()}`);
-  process.stdin.on("end", stop).on("error", stop).resume();
 
   let seen = -Infinity;
   let before = "no";
