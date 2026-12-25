@@ -4,5 +4,6 @@ export const FIGURES = [
  "odin",
  "thor",
  "ares",
- "athena"
+ "athena",
+ "heracles"
 ];
