@@ -106,6 +106,59 @@ export function paintSky(renderer, width) {
   return sky;
 }
 
+/** The dark around the table: stars everywhere, cold mist in the west and embers in the east. */
+export const paintDark = (renderer, width) =>
+  paint(
+    renderer,
+    width,
+    width / 2,
+    /* glsl */ `
+    float lon = vUv.x * 6.2831853, lat = (vUv.y - .5) * 3.1415927;
+    vec3 d = vec3(cos(lat) * cos(lon), sin(lat), cos(lat) * sin(lon));
+    float east = smoothstep(-.7, .7, d.x + (fbm(d * 1.4) - .5) * 1.1);
+    vec3 c = mix(vec3(.005, .011, .03), vec3(.02, .009, .02), east);
+
+    // Folded veils of light, thick along a band that runs from one home to the other.
+    vec3 bend = vec3(fbm(d * 2.1 + 4.), fbm(d * 2.1 + 17.), fbm(d * 2.1 + 31.)) - .5;
+    float veil = fbm(d * 2.4 + bend * 2.6), thread = 1. - abs(fbm(d * 3.6 + bend * 3.2 + 8.) * 2. - 1.);
+    float band = exp(-pow((d.y + d.z * .35 - .08) * 1.9, 2.));
+    float mist = smoothstep(.36, .8, veil) * (.35 + band);
+    vec3 cold = mix(vec3(.02, .09, .26), vec3(.05, .42, .46), smoothstep(.45, .75, thread));
+    vec3 warm = mix(vec3(.24, .05, .07), vec3(.95, .42, .13), smoothstep(.45, .8, thread));
+    c += mix(cold, warm, east) * mist * (.35 + pow(thread, 5.) * 1.1);
+    c += mix(vec3(.12, .06, .3), vec3(.3, .05, .16), east) * smoothstep(.4, .75, fbm(d * 1.9 - bend + 40.)) * .4;
+    c *= .45 + .75 * smoothstep(.3, .6, fbm(d * 5. + bend * 4. + 60.));
+
+    // Northern lights hang in curtains over Asgard.
+    float curtain = 0.;
+    for (int i = 0; i < 3; i++) {
+      float n = float(i), wave = fbm(vec3(d.z * 2.2 + n * 3.1, d.x * 1.3, n)) - .5;
+      float height = .3 + n * .13 + wave * .55;
+      curtain += exp(-pow((d.y - height) * (d.y > height ? 5. : 22.), 2.))
+        * (.45 + .55 * noise(vec3(d.z * 34. + wave * 20., n, 1.)));
+    }
+    c += mix(vec3(.05, .75, .45), vec3(.25, .3, .95), clamp(d.y * 1.5 - .2, 0., 1.))
+      * curtain * .5 * (1. - smoothstep(.0, .55, east));
+
+    vec3 sun = normalize(vec3(.93, .1, -.36));
+    float s = max(dot(d, sun), 0.);
+    c += vec3(1., .5, .18) * (pow(s, 10.) * .5 + pow(s, 110.) * 1.5);
+
+    // Stars: one here and there in a fine grid, each a sharp point.
+    for (int i = 0; i < 3; i++) {
+      vec3 q = d * (i == 0 ? 95. : i == 1 ? 58. : 26.) + float(i) * 7.;
+      vec3 cell = floor(q);
+      float lot = hash(cell), size = i == 2 ? .055 : .075;
+      vec3 spot = .5 + (vec3(hash(cell + 3.3), hash(cell + 7.7), hash(cell + 11.1)) - .5) * .7;
+      float near = length(fract(q) - spot);
+      float bright = smoothstep(size, 0., near) * step(i == 0 ? .8 : .9, lot);
+      c += bright * mix(vec3(.6, .78, 1.), vec3(1., .82, .6), hash(cell + 5.)) * (.3 + hash(cell + 9.) * (i == 2 ? 1.6 : .8)) * (1. - .5 * mist);
+    }
+    // Stored as a square root, so that the dark parts keep their steps.
+    gl_FragColor = vec4(sqrt(clamp(c, 0., 1.)), 1.);`,
+    { wrapS: THREE.RepeatWrapping },
+  );
+
 /** For pictures that are laid side by side. */
 const TILED = {
   wrapS: THREE.MirroredRepeatWrapping,

@@ -1,9 +1,11 @@
 // The battlefield: an island of six-sided stone columns, floating in the sky.
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { BASES, HEXES, INVOKING } from "../../game/board.js";
-import { createBuilding } from "./figures.js";
+import { BASES, CENTRAL, HEXES, INVOKING } from "../../game/board.js";
+import { CARVED, MARKS, carvings } from "./carvings.js";
+import { createHomes } from "./homes.js";
 import { paintStone } from "./noise.js";
+import { createEdge } from "./edge.js";
 
 const HALF = Math.sqrt(3) / 2;
 /** Where a hex lies. The table is flat at y = 0. */
@@ -33,10 +35,47 @@ const random = (n) => {
   return x - Math.floor(x);
 };
 
+/** Which carving a hex has. Many are plain, so that the others are seen. */
+function markOf(id, i) {
+  if (CENTRAL.includes(id)) return MARKS.bolt;
+  const { x } = placeOf(id);
+  if (INVOKING.flat().includes(id) || BASES.includes(id) || random(i + 9) < 0.18 + 0.5 * Math.max(0, 1 - Math.abs(x) / 3.4)) return MARKS.plain;
+  const own = x < 0 ? [MARKS.knot, MARKS.runes, MARKS.stave] : [MARKS.key, MARKS.laurel, MARKS.waves];
+  return own[Math.floor(random(i + 31) * 3)];
+}
+
 export const COLORS = {
   norse: new THREE.Color(0x7fc4ff),
   greek: new THREE.Color(0xffc46b),
 };
+
+/**
+ * The light that lives in the stone. Every few breaths a ring of it runs out
+ * from each home, cold from Asgard and golden from Olympus, until the two meet
+ * in the middle. In between a slow shimmer wanders through the veins.
+ */
+const TIDE = /* glsl */ `
+  vec3 tide(vec3 at, float cut, float vein, float middle) {
+    vec3 cold = vec3(.2, .55, 1.), warm = vec3(1., .55, .16);
+    vec3 c = vec3(0.);
+    float beat = mod(time, 11.);
+    for (int i = 0; i < 2; i++) {
+      float far = length(at.xz - vec2(i == 0 ? -6.0622 : 6.0622, 0.));
+      float run = beat * 2.1 - far;
+      // A sharp front and a long tail.
+      float glow = run < 0. ? exp(run * 5.) : exp(-run * .85);
+      glow *= smoothstep(8.4, 5., far) * smoothstep(0., .6, beat);
+      c += (i == 0 ? cold : warm) * glow * (cut * 1.15 + vein * .75 + .045);
+    }
+    float drift = texture2D(grain, at.xz * .045 + time * vec2(.006, .0035)).r;
+    float wander = smoothstep(.5, .72, drift);
+    vec3 side = mix(cold, warm, smoothstep(-5., 5., at.x));
+    c += side * wander * (cut * .3 + vein * .4);
+    // The four hexes in the middle always glow a little, and answer the waves.
+    float answer = exp(-max(0., beat - 2.7) * .8) * step(2.7, beat);
+    c += vec3(1., .62, .22) * middle * (cut * (.42 + .1 * sin(time * 1.7) + answer * 1.3) + .035 + answer * .07);
+    return c;
+  }`;
 
 export function createBoard(stage) {
   const { scene, renderer, onTick } = stage;
@@ -55,38 +94,55 @@ export function createBoard(stage) {
   top.translate(0, -0.205, 0);
   const stone = new THREE.MeshStandardMaterial({ roughness: 0.52, metalness: 0.08 });
   // The grain runs through the whole board, not from the start in every hex.
+  const tide = { time: { value: 0 }, carving: { value: carvings() } };
   stone.onBeforeCompile = (shader) => {
-    shader.uniforms.grain = { value: grain };
+    Object.assign(shader.uniforms, tide, { grain: { value: grain } });
     shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", "#include <common>\nvarying vec3 vAt;")
+      .replace("#include <common>", "#include <common>\nattribute float mark; varying float vMark; varying vec3 vAt, vOwn;")
       .replace(
         "#include <begin_vertex>",
-        "#include <begin_vertex>\nvAt = (modelMatrix * instanceMatrix * vec4(position, 1.)).xyz;",
+        `#include <begin_vertex>
+        vMark = mark; vOwn = position;
+        vAt = (modelMatrix * instanceMatrix * vec4(position, 1.)).xyz;`,
       );
     shader.fragmentShader = shader.fragmentShader
       .replace(
         "#include <common>",
         `#include <common>
-        varying vec3 vAt; uniform sampler2D grain;
-        vec3 grainAt(vec3 p) { return texture2D(grain, p.xz * .11 + p.y * vec2(.13, .07)).rgb; }`,
+        varying float vMark; varying vec3 vAt, vOwn; uniform sampler2D grain; uniform float time;
+        ${CARVED}
+        vec3 grainAt(vec3 p) { return texture2D(grain, p.xz * .11 + p.y * vec2(.13, .07)).rgb; }
+        ${TIDE}`,
       )
       .replace(
         "#include <color_fragment>",
         `#include <color_fragment>
         vec3 g = grainAt(vAt), g2 = grainAt(vAt * 2.7 + 5.);
+        float top = vMark < 0. ? 0. : step(-.012, vOwn.y);
+        float middle = step(6.5, vMark);
+        float cut = top * carved(vOwn.xz, max(vMark, 0.));
         diffuseColor.rgb *= .5 + g.r * .75 + (g2.r - .5) * .5 + (g.b - .5) * .1;
-        diffuseColor.rgb += vColor.rgb * g.g * .85;`,
+        diffuseColor.rgb += vColor.rgb * g.g * .85;
+        // The chisel leaves a dark groove; in the middle it is filled with gold.
+        diffuseColor.rgb = mix(diffuseColor.rgb, mix(diffuseColor.rgb * .34, vec3(.95, .58, .2), middle), cut * .9);`,
       )
       .replace(
         "#include <roughnessmap_fragment>",
-        "float roughnessFactor = clamp(roughness + (g2.r - .5) * .7 - g.g * .25, .16, 1.);",
+        "float roughnessFactor = mix(clamp(roughness + (g2.r - .5) * .7 - g.g * .25, .16, 1.), .3, cut * middle);",
       )
+      .replace("#include <metalnessmap_fragment>", "float metalnessFactor = mix(metalness, .85, cut * middle);")
       .replace(
         "#include <normal_fragment_maps>",
         `#include <normal_fragment_maps>
         float e = .02;
         vec2 slope = vec2(grainAt(vAt * 2.7 + 5. + vec3(e, 0., 0.)).r, grainAt(vAt * 2.7 + 5. + vec3(0., 0., e)).r) - g2.r;
+        if (top > 0.) slope -= (vec2(carved(vOwn.xz + vec2(.012, 0.), vMark), carved(vOwn.xz + vec2(0., .012), vMark)) - cut) * .22;
         normal = normalize(normal - (viewMatrix * vec4(slope.x, 0., slope.y, 0.)).xyz * 2.2);`,
+      )
+      .replace(
+        "#include <emissivemap_fragment>",
+        `#include <emissivemap_fragment>
+        totalEmissiveRadiance += tide(vAt, cut, g.g, middle);`,
       );
   };
 
@@ -96,6 +152,7 @@ export function createBoard(stage) {
   const cold = new THREE.Color(0x3a5170);
   const middle = new THREE.Color(0x3b3a52);
   const warm = new THREE.Color(0x7d6a5b);
+  const golden = new THREE.Color(0x9a6a34);
   const matrix = new THREE.Matrix4();
   const color = new THREE.Color();
   const flat = new THREE.Quaternion();
@@ -104,6 +161,7 @@ export function createBoard(stage) {
     const side = at.x / 8;
     color.copy(middle).lerp(side < 0 ? cold : warm, Math.min(1, Math.abs(side) * 1.25));
     color.offsetHSL(0, 0, (random(i) - 0.5) * 0.035);
+    if (CENTRAL.includes(id)) color.lerp(golden, 0.55);
     tops.setMatrixAt(i, matrix.makeTranslation(at.x, 0, at.z));
     tops.setColorAt(i, color);
     // Deep under the middle and shallow at the rim, like a torn-off rock.
@@ -117,6 +175,8 @@ export function createBoard(stage) {
     pillars.setMatrixAt(i, matrix);
     pillars.setColorAt(i, color.multiplyScalar(0.62));
   });
+  tops.geometry.setAttribute("mark", new THREE.InstancedBufferAttribute(Float32Array.from(HEXES, ({ id }, i) => markOf(id, i)), 1));
+  pillars.geometry.setAttribute("mark", new THREE.InstancedBufferAttribute(new Float32Array(HEXES.length).fill(-1), 1));
   tops.receiveShadow = pillars.receiveShadow = tops.castShadow = true;
   group.add(tops, pillars);
 
@@ -131,7 +191,7 @@ export function createBoard(stage) {
     lines.setMatrixAt(i, matrix.makeTranslation(at.x, 0.004, at.z));
     const mix = THREE.MathUtils.smoothstep(at.x, -5, 5);
     color.copy(COLORS.norse).lerp(COLORS.greek, mix);
-    lines.setColorAt(i, color.multiplyScalar(0.5));
+    lines.setColorAt(i, CENTRAL.includes(id) ? color.set(0xffb347).multiplyScalar(0.95) : color.multiplyScalar(0.5));
   });
   lines.renderOrder = 1;
   group.add(lines);
@@ -182,6 +242,7 @@ export function createBoard(stage) {
   }
   let hovered = null;
   onTick((dt, time) => {
+    if (!stage.calm) tide.time.value = time;
     for (const [id, light] of lights) {
       const want = light.want * (id === hovered ? 2 : 1) || (id === hovered ? 0.35 : 0);
       light.now += (want - light.now) * Math.min(1, dt * 14);
@@ -192,24 +253,8 @@ export function createBoard(stage) {
     }
   });
 
-  // --- the two homes ---------------------------------------------------------
-  const homes = [asgard(), olympus()].map((home, seat) => {
-    home.position.copy(placeOf(BASES[seat]));
-    home.traverse((part) => {
-      part.castShadow = part.receiveShadow = part.isMesh; // not its fire: that costs six pictures
-    });
-    group.add(home);
-    // The painted building takes the place of the plain one once it is here.
-    const [id, turn, high] = [["asgard", 2.356, 1.8], ["olympus", -0.785, 1.3]][seat];
-    createBuilding(id).then((building) => {
-      building.scale.setScalar(high / 3);
-      building.rotation.y = turn;
-      building.children[0].castShadow = building.children[0].receiveShadow = true;
-      for (const part of [...home.children]) if (!part.isLight) home.remove(part);
-      home.add(building);
-    }, () => {});
-    return home;
-  });
+  const homes = createHomes(stage, group);
+  createEdge(stage, group, tide);
 
   // Flat, unseen hexes to point at.
   const ground = new THREE.Mesh(
@@ -282,80 +327,4 @@ function sealGeometry() {
     parts.push(mark);
   }
   return mergeGeometries(parts).rotateX(-Math.PI / 2);
-}
-
-const box = (w, h, d, x, y, z) => new THREE.BoxGeometry(w, h, d).translate(x, y + h / 2, z);
-const join = (parts, material) =>
-  new THREE.Mesh(mergeGeometries(parts.map((p) => (p.index ? p.toNonIndexed() : p))), material);
-const prism = (points, depth) =>
-  new THREE.ExtrudeGeometry(new THREE.Shape(points.map(([x, y]) => new THREE.Vector2(x, y))), {
-    depth,
-    bevelEnabled: false,
-  }).translate(0, 0, -depth / 2);
-
-/** Mount Olympus: a marble temple on its steps. It faces the enemy. */
-function olympus() {
-  const home = new THREE.Group();
-  const marble = new THREE.MeshStandardMaterial({ color: 0xb9a68a, roughness: 0.5 });
-  const gold = new THREE.MeshStandardMaterial({ color: 0xffc25a, roughness: 0.28, metalness: 1 });
-  const parts = [
-    box(1.34, 0.09, 1.02, 0, 0, 0),
-    box(1.24, 0.09, 0.92, 0, 0.09, 0),
-    box(1.14, 0.09, 0.82, 0, 0.18, 0),
-    box(0.62, 0.62, 0.4, 0.06, 0.27, 0),
-    box(1.12, 0.1, 0.8, 0, 0.97, 0),
-    prism([[-0.44, 0], [0.44, 0], [0, 0.27]], 1.14).rotateY(Math.PI / 2).translate(0, 1.07, 0),
-  ];
-  const column = (x, z) => {
-    const shaft = new THREE.CylinderGeometry(0.043, 0.055, 0.64, 14).translate(x, 0.61, z);
-    parts.push(shaft, box(0.14, 0.04, 0.14, x, 0.27, z), box(0.14, 0.045, 0.14, x, 0.925, z));
-  };
-  for (let i = 0; i < 5; i++) for (const z of [-0.33, 0.33]) column(-0.48 + i * 0.24, z);
-  for (const x of [-0.48, 0.48]) for (const z of [-0.11, 0.11]) column(x, z);
-  home.add(join(parts, marble));
-  home.add(
-    join(
-      [
-        box(1.18, 0.028, 0.86, 0, 1.065, 0),
-        new THREE.SphereGeometry(0.055, 16, 12).translate(-0.57, 1.39, 0),
-        new THREE.SphereGeometry(0.055, 16, 12).translate(0.57, 1.39, 0),
-        new THREE.TorusGeometry(0.075, 0.018, 10, 24).rotateY(Math.PI / 2).translate(-0.58, 1.17, 0),
-      ],
-      gold,
-    ),
-  );
-  const fire = new THREE.PointLight(0xffa040, 2.6, 3.4);
-  fire.position.set(-0.8, 0.7, 0);
-  home.add(fire);
-  return home;
-}
-
-/** Asgard: a hall of dark wood, roofed with golden shields. */
-function asgard() {
-  const home = new THREE.Group();
-  const wood = new THREE.MeshStandardMaterial({ color: 0x4a2c1a, roughness: 0.7 });
-  const rock = new THREE.MeshStandardMaterial({ color: 0x6c7f95, roughness: 0.75 });
-  const gold = new THREE.MeshStandardMaterial({ color: 0xf2b54a, roughness: 0.3, metalness: 1 });
-  home.add(join([box(1.36, 0.12, 0.98, 0, 0, 0), box(1.24, 0.1, 0.86, 0, 0.12, 0)], rock));
-  const parts = [box(1.02, 0.34, 0.56, 0, 0.22, 0)];
-  // Two roofs, one on the other, as in a stave church.
-  const roof = (w, length, y, h) =>
-    prism([[-w, 0], [w, 0], [w * 0.52, h * 0.42], [0, h], [-w * 0.52, h * 0.42]], length)
-      .rotateY(Math.PI / 2)
-      .translate(0, y, 0);
-  parts.push(box(0.6, 0.3, 0.3, 0, 0.8, 0));
-  for (const x of [-0.56, 0.56])
-    for (const z of [-0.33, 0, 0.33]) parts.push(new THREE.CylinderGeometry(0.03, 0.036, 0.4, 8).translate(x, 0.42, z));
-  home.add(join(parts, wood));
-  home.add(join([roof(0.46, 1.3, 0.54, 0.44), roof(0.27, 0.74, 1.05, 0.44)], gold));
-  // Dragon heads cross over each gable.
-  const beams = [];
-  for (const [x, y, s] of [[-0.66, 0.92, 1], [0.66, 0.92, 1], [-0.38, 1.42, 0.8], [0.38, 1.42, 0.8]])
-    for (const side of [-1, 1])
-      beams.push(box(0.045, 0.36 * s, 0.05, 0, 0, 0).rotateX(side * 0.62).translate(x, y - 0.02, side * -0.03));
-  home.add(join(beams, wood));
-  const fire = new THREE.PointLight(0x7fc4ff, 2.6, 3.4);
-  fire.position.set(0.85, 0.7, 0);
-  home.add(fire);
-  return home;
 }
