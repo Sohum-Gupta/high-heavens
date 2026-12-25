@@ -9,6 +9,7 @@ export const FIGURES = [
  "magni",
  "ares",
  "athena",
+ "kronos",
  "hades",
  "heracles"
 ];
