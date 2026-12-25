@@ -146,7 +146,14 @@ export function createFigure(id, pantheon) {
   return figure;
 }
 
-/** Fetches models ahead, so that a god never enters late. */
+let waiting = [];
+let fetching = false;
+/** Fetches models ahead, one by one, so that a god never enters late. The last ones asked for go first. */
 export async function loadFigures(ids) {
-  for (const id of ids) if (FIGURES.includes(id)) await shapeOf(id).catch(() => {});
+  const wanted = ids.filter((id) => FIGURES.includes(id) && !shapes.has(id));
+  waiting = [...wanted, ...waiting.filter((id) => !wanted.includes(id))];
+  if (fetching) return;
+  fetching = true;
+  while (waiting.length) await shapeOf(waiting.shift()).catch(() => {});
+  fetching = false;
 }

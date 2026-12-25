@@ -1,0 +1,40 @@
+# High Heavens
+
+A digital table for *High Heavens* by Ryan Lesser (Wild Power Games): Norse gods against Greek
+gods, for two players. Private and for our own play. The rules, names, art and figures belong to the
+publisher, all rights reserved.
+
+## Playing
+
+On a Mac, double-click **Play High Heavens.command**. It starts the game and makes a free Cloudflare
+link for your friend; see [docs/hosting.md](docs/hosting.md). Anywhere else, with Node 22 or newer:
+
+```sh
+npm start          # then open the address it prints
+```
+
+You can play a friend online, play the computer (easy, medium, hard), or share one screen.
+Drag to turn the table, scroll to come closer. The buttons on the left show the whole board, look
+straight down, or look from behind your own side.
+
+## What is where
+
+| Folder | What it holds |
+| --- | --- |
+| `game/` | The rules, without any screen: board, gods, powers, what each player may see, the computer player |
+| `game/pantheons/` | One file per pantheon with its cards. An expansion starts here |
+| `server/` | Tables, seats, clocks and saving for online play ([docs/net-api.md](docs/net-api.md)) |
+| `web/` | The page: 3D table (`web/table/`), figures (`web/figures/`), art, sounds |
+| `tools/figures/` | How the painted figures are made |
+| `docs/rulings.md` | How open rules questions were settled |
+
+## Checking
+
+```sh
+npm test                               # rules, cards, server
+npm run simulate                       # many random games
+node scripts/clicks.js 1 1 together    # whole games in a browser by mouse clicks (needs Playwright);
+                                       # also "computer" and "online"
+```
+
+`/web/figures.html?thor,athena&turn=0,1.57,3.14` shows single figures.

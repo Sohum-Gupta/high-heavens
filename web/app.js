@@ -314,6 +314,7 @@ function draw() {
   // The hand.
   const usable = new Set(mine() ? decision.choices.map(ownerOf) : []);
   const hand = state.me === null || ui.curtain ? [] : (v.seats[state.me].hand ?? []);
+  loadFigures(hand.filter((id) => CARDS[id].kind === "god"));
   const cards = decision.kind === "step" && decision.task?.cards ? null : hand;
   set(at(".hand"), (cards ?? []).map((id, i) => {
     const middle = i - (hand.length - 1) / 2;

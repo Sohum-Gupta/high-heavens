@@ -2,6 +2,7 @@
 # Everything needed to make figures, on a fresh Ubuntu machine without a GPU.
 # About 9 GB of disk (7.5 of it the TripoSG weights, MIT licence).
 set -e
+export HF_HUB_DISABLE_XET=1  # the plain download works through more networks
 apt-get install -y -q libopengl0 libgl1 >/dev/null || sudo apt-get install -y -q libopengl0 libgl1 >/dev/null
 export HH_ML=${HH_ML:-$HOME/ml} HH_TRIPOSG=${HH_TRIPOSG:-$HOME/TripoSG}
 [ -d "$HH_ML" ] || python3 -m venv "$HH_ML" || uv venv --seed "$HH_ML"
