@@ -4,7 +4,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
-import { FIGURES } from "../figures/list.js";
+import { BUILDINGS, FIGURES } from "../figures/list.js";
 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 /** The models stand on a round base of radius 1. On the table it is this big. */
@@ -61,8 +61,8 @@ function paint(map, sway = 0) {
       )
       .replace(
         "#include <roughnessmap_fragment>",
-        // Bright yellow paint is gold, and shines.
-        `float gold = smoothstep(.12, .4, coat.r - coat.b) * smoothstep(.55, .75, coat.g / max(coat.r, .01)) * smoothstep(.25, .6, coat.r);
+        // Bright yellow paint is gold, and shines. An alpha of .83 says that it is hair or skin.
+        `float gold = smoothstep(.12, .4, coat.r - coat.b) * smoothstep(.55, .75, coat.g / max(coat.r, .01)) * smoothstep(.25, .6, coat.r) * step(.9, vColor.a);
         float roughnessFactor = mix(roughness, .38, gold);`,
       )
       .replace("#include <metalnessmap_fragment>", "float metalnessFactor = .55 * gold;")
@@ -139,8 +139,9 @@ async function picture(id) {
   );
 }
 
-/** A painted building, 1 high. */
+/** A painted building, 3 high like the gods. Fails when there is none. */
 export async function createBuilding(id) {
+  if (!BUILDINGS.includes(id)) throw new Error("no model");
   const { geometry, matrix, map } = await shapeOf(id);
   const mesh = new THREE.Mesh(geometry, paint(map));
   mesh.applyMatrix4(matrix);

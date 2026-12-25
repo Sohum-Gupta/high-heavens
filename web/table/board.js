@@ -2,6 +2,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { BASES, HEXES, INVOKING } from "../../game/board.js";
+import { createBuilding } from "./figures.js";
 import { paintStone } from "./noise.js";
 
 const HALF = Math.sqrt(3) / 2;
@@ -198,6 +199,15 @@ export function createBoard(stage) {
       part.castShadow = part.receiveShadow = true;
     });
     group.add(home);
+    // The painted building takes the place of the plain one once it is here.
+    const [id, turn, high] = [["asgard", 0, 1.5], ["olympus", 0, 1.35]][seat];
+    createBuilding(id).then((building) => {
+      building.scale.setScalar(high / 3);
+      building.rotation.y = turn;
+      building.children[0].castShadow = building.children[0].receiveShadow = true;
+      for (const part of [...home.children]) if (!part.isLight) home.remove(part);
+      home.add(building);
+    }, () => {});
     return home;
   });
 

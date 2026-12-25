@@ -3,7 +3,9 @@
 export const FIGURES = [
  "odin",
  "thor",
+ "baldr",
  "ares",
  "athena",
  "heracles"
 ];
+export const BUILDINGS = [];
