@@ -22,7 +22,11 @@ const FOOT = 0.28;
  * faces and jewels are as sharp as on the card. Elsewhere it has the colours of
  * its corners. The alpha of a corner says how much of the painting shows there.
  */
-function paint(map) {
+/** The clock of all figures, in seconds. */
+export const life = { value: 0 };
+
+function paint(map, sway = 0) {
+  const own = { value: Math.random() * 7 };
   const material = new THREE.MeshPhysicalMaterial({
     map,
     bumpMap: map,
@@ -33,6 +37,19 @@ function paint(map) {
     vertexColors: true,
   });
   material.onBeforeCompile = (shader) => {
+    // They breathe: a slow sway that grows with the height, each at its own pace.
+    shader.uniforms.life = life;
+    shader.uniforms.own = own;
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\nuniform float life;\nuniform float own;")
+      .replace(
+        "#include <begin_vertex>",
+        `#include <begin_vertex>
+        vec4 high = modelMatrix * vec4(position, 1.);
+        float tall = (high.y - modelMatrix[3].y) * ${sway.toFixed(4)};
+        vec3 drift = vec3(sin(life * 1.3 + own), 0., cos(life * .9 + own * 1.6)) * tall * tall;
+        transformed += inverse(mat3(modelMatrix)) * drift;`,
+      );
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <color_fragment>", "")
       .replace(
@@ -106,7 +123,7 @@ function shapeOf(id) {
         scene.updateMatrixWorld(true);
         scene.traverse((part) => (mesh = part.isMesh ? part : mesh));
         // The model is packed into whole numbers; this unpacks its place.
-        return { geometry: mesh.geometry, matrix: mesh.matrixWorld.clone(), map, unpack: mesh.material.map };
+        return { geometry: mesh.geometry, matrix: mesh.matrixWorld.clone(), map };
       }),
     );
   return shapes.get(id);
@@ -122,6 +139,14 @@ async function picture(id) {
   );
 }
 
+/** A painted building, 1 high. */
+export async function createBuilding(id) {
+  const { geometry, matrix, map } = await shapeOf(id);
+  const mesh = new THREE.Mesh(geometry, paint(map));
+  mesh.applyMatrix4(matrix);
+  return new THREE.Group().add(mesh);
+}
+
 /** A god's figure. Only its foot is there until its model has arrived. */
 export function createFigure(id, pantheon) {
   const figure = new THREE.Group();
@@ -135,7 +160,7 @@ export function createFigure(id, pantheon) {
   const feet = footOf(id, FEET[pantheon] ?? FEET.greek);
   add(...feet);
   const statue = ({ geometry, matrix, map }) => {
-    const mesh = new THREE.Mesh(geometry, paint(map));
+    const mesh = new THREE.Mesh(geometry, paint(map, 0.11));
     mesh.applyMatrix4(matrix);
     mesh.position.y += FOOT + 0.02;
     return mesh;

@@ -6,7 +6,7 @@ import { BASES, NEIGHBOURS } from "../../game/board.js";
 import { CARDS } from "../../game/cards.js";
 import { COLORS, createBoard, placeOf } from "./board.js";
 import { createEffects, outBack, smooth } from "./effects.js";
-import { createFigure } from "./figures.js";
+import { createFigure, life } from "./figures.js";
 
 const RING = 0.092;
 const RINGS = {
@@ -99,6 +99,7 @@ export function createStage(scene3d, { sound = () => {}, say = () => {} } = {}) 
 
   let chosen = null;
   onTick((dt, time) => {
+    life.value = time;
     const count = Object.fromEntries(Object.keys(rings).map((kind) => [kind, 0]));
     const put = (at, stack, bend = 0) =>
       stack.forEach((kind, i) => {
