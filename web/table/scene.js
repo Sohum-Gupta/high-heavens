@@ -6,7 +6,8 @@ import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
-import { paintClouds, paintSky } from "./noise.js";
+import { paintClouds, paintDark, paintSky } from "./noise.js";
+import { createSpace } from "./space.js";
 
 /**
  * The ways to look at the board. `side` is -1 for a player whose home is in the
@@ -39,7 +40,7 @@ export function createScene(canvas, { fine = true } = {}) {
   camera.position.set(0, 13, 15);
 
   // --- sky -----------------------------------------------------------------
-  const sky = paintSky(renderer, fine ? 4096 : 2048);
+  const sky = paintDark(renderer, fine ? 4096 : 2048);
   const dome = new THREE.Mesh(
     new THREE.SphereGeometry(120, 48, 32),
     new THREE.ShaderMaterial({
@@ -64,48 +65,15 @@ export function createScene(canvas, { fine = true } = {}) {
   dome.renderOrder = -10;
   scene.add(dome);
 
-  // A sea of cloud far below: cold in the west, lit by the dawn in the east.
-  const sea = new THREE.Mesh(
-    new THREE.CircleGeometry(95, 64).rotateX(-Math.PI / 2),
-    new THREE.ShaderMaterial({
-      transparent: true,
-      depthWrite: false,
-      uniforms: { cloud: { value: paintClouds(renderer, fine ? 2048 : 1024) }, time: { value: 0 }, flash: { value: 0 } },
-      vertexShader:
-        "varying vec3 at; void main() { at = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }",
-      fragmentShader: /* glsl */ `
-        varying vec3 at; uniform sampler2D cloud; uniform float time, flash;
-        void main() {
-          vec2 p = at.xz;
-          vec2 slow = texture2D(cloud, p * .017 + time * vec2(.0011, .0004)).rg;
-          vec2 fast = texture2D(cloud, p * .041 + vec2(.3, .7) + time * vec2(.0029, -.0007)).rg;
-          float thick = slow.r * .68 + fast.r * .32, light = slow.g * .62 + fast.g * .38;
-          float east = smoothstep(-17., 19., p.x + (slow.r - .5) * 22.);
-          vec3 deep = mix(vec3(.006, .012, .035), vec3(.05, .018, .035), east);
-          vec3 shade = mix(vec3(.035, .07, .16), vec3(.2, .085, .1), east);
-          vec3 shine = mix(vec3(.24, .4, .68), vec3(1., .5, .25), east);
-          float heap = smoothstep(.1, .62, thick);
-          vec3 c = mix(deep, shade, heap) + shine * pow(light, 2.6) * heap * .8;
-          // Lightning wanders under the clouds.
-          float spark = pow(max(0., sin(time * .83) * sin(time * 1.31 + 2.) * sin(time * 7.)), 6.);
-          vec2 where = vec2(sin(floor(time * .4) * 5.3) * 19., -9. + sin(floor(time * .4) * 3.1) * 9.);
-          c += vec3(.45, .6, 1.) * (spark * exp(-length(p - where) * .19) * 1.1 + flash * .5) * (1. - heap * .6);
-          float far = length(p);
-          gl_FragColor = vec4(c, smoothstep(92., 40., far));
-          #include <tonemapping_fragment>
-          #include <colorspace_fragment>
-        }`,
-    }),
-  );
-  sea.position.y = -9;
-  sea.renderOrder = -5;
-  scene.add(sea);
+  const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const space = createSpace({ scene, cloud: paintClouds(renderer, fine ? 2048 : 1024), fine, calm });
 
   // --- light ---------------------------------------------------------------
-  // What shines back from polished stone is the sky itself.
+  // What shines back from polished stone is a dawn, brighter than the dark around the table.
   const pmrem = new THREE.PMREMGenerator(renderer);
   const reflected = new THREE.Scene();
-  const mirror = dome.clone();
+  const mirror = new THREE.Mesh(dome.geometry, dome.material.clone());
+  mirror.material.uniforms.sky.value = paintSky(renderer, 1024);
   reflected.add(mirror);
   scene.environment = pmrem.fromScene(reflected, 0, 1, 200).texture;
   scene.environmentIntensity = 1.5;
@@ -224,9 +192,9 @@ export function createScene(canvas, { fine = true } = {}) {
     const dt = Math.min(0.05, (now - last) / 1000 || 0.016);
     last = now;
     for (const tick of ticks) tick(dt, now / 1000);
-    sea.material.uniforms.time.value = now / 1000;
     flash = Math.max(0, flash - dt * 3.2);
-    dome.material.uniforms.flash.value = sea.material.uniforms.flash.value = flash;
+    dome.material.uniforms.flash.value = flash * 0.4;
+    space.tick(now / 1000, flash, canvas.height);
     moon.intensity = 1.7 + flash * 9;
     if (glide) gliding(dt);
     controls.update();
@@ -267,6 +235,7 @@ export function createScene(canvas, { fine = true } = {}) {
     /** Whether something moves on the table. The stage knows. */
     moving: () => true,
     THREE,
+    calm,
     scene,
     camera,
     renderer,

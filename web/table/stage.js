@@ -169,7 +169,7 @@ export function createStage(scene3d, { sound = () => {}, say = () => {} } = {}) 
   let owed = 0; // sparks that the gods still have to give off
   onTick((dt, time) => {
     life.value = time;
-    heave();
+    heave(time);
     const count = Object.fromEntries(Object.keys(rings).map((kind) => [kind, 0]));
     const put = (at, stack) =>
       stack.forEach((kind, i) => {
@@ -271,8 +271,8 @@ export function createStage(scene3d, { sound = () => {}, say = () => {} } = {}) 
     shocks.add(shock);
     run(0.55 + reach * 0.14, (t) => (shock.t = t * (0.55 + reach * 0.14))).then(() => shocks.delete(shock));
   }
-  function heave() {
-    if (!shocks.size && level) return;
+  function heave(time) {
+    if (effects.calm && !shocks.size && level) return;
     level = !shocks.size;
     spots.forEach(({ id, at }, i) => {
       let up = 0;
@@ -282,10 +282,12 @@ export function createStage(scene3d, { sound = () => {}, say = () => {} } = {}) 
         if (late <= 0 || far > reach + 0.5) continue;
         up += strength * (1 - far / (reach + 1)) * Math.sin(Math.min(late * 9, Math.PI * 3)) * Math.exp(-late * 4.5);
       }
+      // The stones float: slow waves lift them by a hand's breadth.
+      if (!effects.calm) up += 0.02 * Math.sin(time * 0.75 - at.x * 0.62 + at.z * 0.35) + 0.012 * Math.sin(time * 0.52 + at.x * 0.3 + at.z * 0.9);
       heights[id] = up;
       board.raise(i, up);
     });
-    for (const seat of [0, 1]) board.homes[seat].position.y = heights[BASES[seat]];
+    for (const seat of [0, 1]) board.homes[seat].position.y = heights[BASES[seat]] + (board.homes[seat].userData.down ?? 0);
   }
 
   // --- acting out the record -------------------------------------------------------
@@ -319,7 +321,7 @@ export function createStage(scene3d, { sound = () => {}, say = () => {} } = {}) 
     tell: (spot, text, kind) => say(spot, text, kind),
     pose, rest, face, glow, dissolve, jolt, throwRings, addRing, stackOf, addGod, addDouble, beastOf, removeGod, standing, high, change,
     colorOf: (seat) => (seat === 0 ? COLORS.norse : COLORS.greek).getHex(),
-    homeOf: (seat) => ({ node: board.homes[seat], at: placeOf(BASES[seat]) }),
+    homeOf: (seat) => ({ node: board.homes[seat], at: placeOf(BASES[seat]), high: board.homes[seat].userData.high }),
     lose: (seat, n) => (homes[seat] -= n),
     left: (seat) => homes[seat],
     rage: (seat) => (fury = seat),
@@ -389,7 +391,8 @@ export function createStage(scene3d, { sound = () => {}, say = () => {} } = {}) 
     homes = view.seats.map((p) => p.base);
     for (const [seat, node] of board.homes.entries()) {
       const fallen = homes[seat] <= 0;
-      node.position.copy(placeOf(BASES[seat])).setY(fallen ? -0.95 : 0);
+      node.userData.down = fallen ? node.userData.sunk : 0;
+      node.position.copy(placeOf(BASES[seat])).setY(node.userData.down);
       node.rotation.set(fallen ? 0.12 : 0, 0, fallen ? 0.16 : 0);
     }
     fury = view.turn?.fury ? view.turn.seat : null;

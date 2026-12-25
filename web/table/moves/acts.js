@@ -212,12 +212,12 @@ export const acts = {
 
   async base(t, { seat, n }, { color = null, dir = null } = {}) {
     if (!n) return;
-    const { node, at } = t.homeOf(seat);
+    const { node, at, high } = t.homeOf(seat);
     t.lose(seat, n);
-    t.tell(at.clone().setY(1.7), `−${n}`, "hurt");
+    t.tell(at.clone().setY(high * 0.7), `−${n}`, "hurt");
     t.sound("base", { at, n });
     t.shake(0.42 + n * 0.07);
-    const middle = at.clone().setY(0.8);
+    const middle = at.clone().setY(high * 0.4);
     const push = dir ?? vec(seat ? 1 : -1, 0, 0);
     if (color) t.flare(middle, color, 2.4);
     t.burst(middle, { count: 34 + n * 9, color: 0xffa04a, dir: push, wide: 1.4, force: 3.2, big: 0.085 });
@@ -232,12 +232,12 @@ export const acts = {
   },
 
   async mend(t, { seat, n }) {
-    const { node, at } = t.homeOf(seat);
+    const { node, at, high } = t.homeOf(seat);
     t.sound("heal");
-    t.beam(at, 0xffe28a, 1.1, 1.5);
-    t.veil(at, { color: 0xffeeb0, rim: 0xff9a2a, wide: [1, 0.85], tall: [0.4, 2.4], bands: 5, twist: 1.1, rough: 0.35, seconds: 1 });
+    t.beam(at, 0xffe28a, 1.4, 1.5);
+    t.veil(at, { color: 0xffeeb0, rim: 0xff9a2a, wide: [1, 0.85], tall: [0.5, high + 0.6], bands: 5, twist: 1.1, rough: 0.35, seconds: 1 });
     t.rise(at, { count: 60, wide: 0.9, color: 0xffe28a, up: 2.2, life: 1.3 });
-    t.wait(0.2).then(() => t.tell(at.clone().setY(1.7), `+${n}`, "heal"));
+    t.wait(0.2).then(() => t.tell(at.clone().setY(high * 0.7), `+${n}`, "heal"));
     for (let i = 0; i < n; i++) {
       t.lose(seat, -1);
       await t.run(0.08);
@@ -530,19 +530,20 @@ async function hand(t, from, to, what) {
 
 /** A home breaks down and sinks into the stones. */
 async function ruin(t, seat) {
-  const { node, at } = t.homeOf(seat);
+  const { node, at, high } = t.homeOf(seat);
   t.sound("quake");
   t.crack(at, { color: 0xff6a2a, big: 3, seconds: 2.6 });
   t.jolt(at, 0.3, 4);
   let next = 0;
   await t.run(1.5, (k) => {
-    node.position.set(at.x + Math.sin(k * 90) * 0.04 * (1 - k), -0.95 * k * k, at.z);
+    node.userData.down = node.userData.sunk * k * k;
+    node.position.set(at.x + Math.sin(k * 90) * 0.04 * (1 - k), node.userData.down, at.z);
     node.rotation.set(0.12 * k * k, 0, 0.16 * k * k + Math.sin(k * 70) * 0.02 * (1 - k));
     if (k < next) return;
     next = k + 0.07;
     t.sound("crash");
     t.shake(0.6);
-    const spot = at.clone().add(vec(spread() * 0.6, 0.4 + Math.random() * 0.8, spread() * 0.5));
+    const spot = at.clone().add(vec(spread() * 0.9, 0.4 + Math.random() * high * 0.6 * (1 - k * 0.6), spread() * 0.8));
     t.flare(spot, 0xffa04a, 1.8);
     t.burst(spot, { count: 40, color: 0xff9a3a, force: 3.4, up: 3 });
     t.rubble(spot, { count: 10, color: seat ? 0xcdbd9f : 0x7a6250, force: 3, up: 3.6, big: 0.14 });
