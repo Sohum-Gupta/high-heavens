@@ -1,4 +1,5 @@
-// Plays whole games in a real browser, only by clicking: node scripts/clicks.js [games] [seed]
+// Plays whole games in a real browser, only by clicking: node scripts/clicks.js [games] [seed] [how]
+// `how` is together (one screen), computer, or online (two browsers).
 // Needs Playwright, which the game itself does not. It checks that every legal
 // choice can be reached with the mouse, and that the table ends up showing what
 // the rules say.
@@ -7,8 +8,9 @@ import { spawn } from "node:child_process";
 
 const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
-const [games = 1, seed = 1] = process.argv.slice(2).map(Number);
-const port = 3977;
+const [games = 1, seed = 1] = process.argv.slice(2, 4).map(Number);
+const how = process.argv[4] ?? "together";
+const port = 3900 + (process.pid % 90);
 const server = spawn(process.execPath, ["server/index.js"], { env: { ...process.env, PORT: port }, stdio: "ignore" });
 await new Promise((done) => setTimeout(done, 800));
 
@@ -18,32 +20,63 @@ const browser = await chromium.launch({
 let failed = false;
 try {
   for (let game = 0; game < games; game++) {
-    const page = await browser.newPage({ viewport: { width: 1440, height: 820 } });
-    page.on("pageerror", (error) => {
-      failed = true;
-      console.log("page error:", error.stack.slice(0, 300));
-    });
-    await page.goto(`http://localhost:${port}/web/`);
-    await page.waitForFunction(() => globalThis.table);
-    await page.evaluate(() => table.scene.stop());
-    await page.click("[data-go=together]");
-    await page.fill("[name=name]", "Ann");
-    await page.fill("[name=other]", "Ben");
-    await page.click("button.main");
-    await page.waitForFunction(() => table.ui.state?.view);
-    const report = await page.evaluate(play, { seed: seed + game });
-    if (report.problems.length) failed = true;
-    console.log(`game ${seed + game}: ${report.clicks} clicks, ${report.turns} turns, ${report.end}`);
-    console.log("  used:", JSON.stringify(report.used));
-    for (const [text, n] of Object.entries(report.hidden)) console.log(`  behind a figure: ${text} (${n})`);
-    for (const problem of report.problems) console.log("  PROBLEM", problem);
-    await page.close();
+    const pages = how === "online" ? await online() : [await alone()];
+    const reports = await Promise.all(pages.map((page, i) => page.evaluate(play, { seed: seed + game + i * 100 })));
+    for (const [i, report] of reports.entries()) {
+      if (report.problems.length) failed = true;
+      console.log(`game ${seed + game}${pages[1] ? `, player ${i + 1}` : ""}: ${report.clicks} clicks, ${report.turns} turns, ${report.end}`);
+      console.log("  used:", JSON.stringify(report.used), "covered:", JSON.stringify(report.hidden));
+      for (const problem of report.problems) console.log("  PROBLEM", problem);
+      if (process.env.SHOT) {
+        await pages[i].evaluate(() => table.scene.draw(performance.now()));
+        await pages[i].screenshot({ path: `${process.env.SHOT}-${i}.png` });
+      }
+      await pages[i].context().close();
+    }
   }
 } finally {
   await browser.close();
   server.kill();
 }
 process.exit(failed ? 1 : 0);
+
+async function open(address = `http://localhost:${port}/web/`) {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 820 } });
+  const page = await context.newPage();
+  page.on("pageerror", (error) => {
+    failed = true;
+    console.log("page error:", error.stack.slice(0, 300));
+  });
+  await page.goto(address);
+  await page.waitForFunction(() => globalThis.table);
+  await page.evaluate(() => table.scene.stop());
+  return page;
+}
+function seated(page) {
+  return page.waitForFunction(() => table.ui.state?.view);
+}
+async function alone() {
+  const page = await open();
+  await page.click(`[data-go=${how}]`);
+  await page.fill("[name=name]", "Ann");
+  if (how === "together") await page.fill("[name=other]", "Ben");
+  else await page.click("text=Easy");
+  await page.click("button.main");
+  await seated(page);
+  return page;
+}
+async function online() {
+  const host = await open();
+  await host.click("[data-go=online]");
+  await host.fill("[name=name]", "Ann");
+  await host.click("button.main");
+  await host.waitForSelector(".link");
+  const guest = await open(await host.inputValue(".link"));
+  await guest.fill("[name=name]", "Ben");
+  await guest.click("button.main");
+  await Promise.all([host, guest].map(seated));
+  return [host, guest];
+}
 
 /** Runs in the page. */
 async function play({ seed }) {
@@ -121,6 +154,14 @@ async function play({ seed }) {
       break;
     }
     const { choices } = view.decision;
+    if (!choices.length) {
+      // The other side is thinking.
+      for (let i = 0; i < 1500 && ui.state.view === view; i++) await new Promise((done) => setTimeout(done, 20));
+      if (ui.state.view === view) report.problems.push("the other side does nothing");
+      await wait();
+      check();
+      continue;
+    }
     const kinds = [...new Set(choices.map((c) => c.type))].filter((kind) => kind !== "end" || random(4) === 0 || choices.length === 1);
     const kind = kinds[random(kinds.length)] ?? "end";
     const options = choices.filter((c) => c.type === kind);
@@ -164,6 +205,7 @@ async function play({ seed }) {
         }
       }
     }
+    for (let i = 0; i < 250 && (ui.state.view === before.view || ui.state.busy); i++) await new Promise((done) => setTimeout(done, 20));
     await wait();
     if (ui.state === before) report.problems.push(`nothing happened: ${label}`);
     report.used[choice.type] = (report.used[choice.type] ?? 0) + 1;

@@ -32,6 +32,11 @@ Two things are set by hand per god in `edits.json`, in pixels of the painting:
 Check the camera line that bake.py prints: an overlap above 0.88 is good. The painting
 only lands right when the model was made from the same picture as the bake uses.
 
+The card fades some paintings out, mostly at the feet, but the paint is still there
+under a low alpha. If boots or hems look missing, let more of it through first
+(alpha from about 0.06 in the lower 40 %; found by the Odin and Loki thread, whose
+script is figures/recipe-norse/cut.py in the project folder).
+
 ## Shared rules, so that all figures fit together
 
 - y is up, the front looks to +z, the lowest point is at y = 0, the figure is
