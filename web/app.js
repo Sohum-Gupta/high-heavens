@@ -41,6 +41,7 @@ const ui = {
   chosen: null, // the god or card whose choices are lit
   picks: [], // hexes clicked so far for a choice that needs several
   menu: null, // the hex whose choices are open in a menu
+  other: null, // the god of yours that stands there, offered in that menu
   shown: null, // the card in the corner
   hover: null,
   curtain: false, // hides the hand while a shared device is passed on
@@ -67,7 +68,7 @@ const attempt = async (promise) => {
 // --- what can be done now --------------------------------------------------------
 const view = () => ui.state?.view ?? null;
 const mine = () => Boolean(view()?.decision.choices.length) && !ui.curtain;
-const clear = () => Object.assign(ui, { chosen: null, picks: [], menu: null });
+const clear = () => Object.assign(ui, { chosen: null, picks: [], menu: null, other: null });
 
 function choicesNow() {
   if (!mine()) return { ready: [], next: new Map() };
@@ -95,6 +96,14 @@ function select(id) {
   draw();
 }
 
+/** Another god of yours on a hex, that could act instead of the chosen one. */
+function otherOn(hex) {
+  const v = view();
+  if (v.decision.kind !== "act" || ui.picks.length) return null;
+  const god = Object.values(v.gods).find((g) => g.hex === hex && !g.fallen && g.id !== ui.chosen);
+  return god && v.decision.choices.some((c) => ownerOf(c) === god.id) ? god.id : null;
+}
+
 function clickHex(hex) {
   const v = view();
   if (!v) return;
@@ -102,8 +111,10 @@ function clickHex(hex) {
     const picks = [...ui.picks, hex];
     const { ready, next } = offers(v, ui.chosen, picks);
     // Attacks and moves with only one meaning happen at once.
-    if (ready.length === 1 && !next.size) return choose(ready[0].id);
-    Object.assign(ui, { picks, menu: ready.length ? hex : null });
+    // On another god of yours it asks, because you may want that god instead.
+    const other = otherOn(hex);
+    if (ready.length === 1 && !next.size && !other) return choose(ready[0].id);
+    Object.assign(ui, { picks, menu: ready.length || other ? hex : null, other });
     sound("tap");
     return draw();
   }
@@ -372,12 +383,12 @@ function drawInspect() {
 
 function drawMenu({ ready }) {
   const menu = at(".menu");
-  menu.hidden = !ui.menu || !ready.length;
+  menu.hidden = !ui.menu || !(ready.length || ui.other);
   if (menu.hidden) return;
   set(menu, ready.map((c) => {
     const [what, more] = label(c, view());
     return `<button role="menuitem" data-id="${safe(c.id)}" class="${c.type}"><b>${what}</b>${more ? `<small>${more}</small>` : ""}</button>`;
-  }).join(""));
+  }).join("") + (ui.other ? `<button role="menuitem" data-do="turnTo" data-god="${ui.other}"><b>Choose ${name(ui.other)}</b></button>` : ""));
   placeMenu();
 }
 function placeMenu() {
@@ -481,6 +492,7 @@ const panel = (head, text, buttons, side = "") =>
   `<div class="sheet ${side}"><h1>${head}</h1>${text ? `<p>${text}</p>` : ""}<div class="buttons">${buttons}</div></div>`;
 
 const commands = {
+  turnTo: ({ god }) => select(god),
   drawer() {
     ui.drawer = !ui.drawer;
     draw();

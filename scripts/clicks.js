@@ -1,0 +1,174 @@
+// Plays whole games in a real browser, only by clicking: node scripts/clicks.js [games] [seed]
+// Needs Playwright, which the game itself does not. It checks that every legal
+// choice can be reached with the mouse, and that the table ends up showing what
+// the rules say.
+import { createRequire } from "node:module";
+import { spawn } from "node:child_process";
+
+const require = createRequire(import.meta.url);
+const { chromium } = require("playwright");
+const [games = 1, seed = 1] = process.argv.slice(2).map(Number);
+const port = 3977;
+const server = spawn(process.execPath, ["server/index.js"], { env: { ...process.env, PORT: port }, stdio: "ignore" });
+await new Promise((done) => setTimeout(done, 800));
+
+const browser = await chromium.launch({
+  args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"],
+});
+let failed = false;
+try {
+  for (let game = 0; game < games; game++) {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 820 } });
+    page.on("pageerror", (error) => {
+      failed = true;
+      console.log("page error:", error.stack.slice(0, 300));
+    });
+    await page.goto(`http://localhost:${port}/web/`);
+    await page.waitForFunction(() => globalThis.table);
+    await page.evaluate(() => table.scene.stop());
+    await page.click("[data-go=together]");
+    await page.fill("[name=name]", "Ann");
+    await page.fill("[name=other]", "Ben");
+    await page.click("button.main");
+    await page.waitForFunction(() => table.ui.state?.view);
+    const report = await page.evaluate(play, { seed: seed + game });
+    if (report.problems.length) failed = true;
+    console.log(`game ${seed + game}: ${report.clicks} clicks, ${report.turns} turns, ${report.end}`);
+    console.log("  used:", JSON.stringify(report.used));
+    for (const [text, n] of Object.entries(report.hidden)) console.log(`  behind a figure: ${text} (${n})`);
+    for (const problem of report.problems) console.log("  PROBLEM", problem);
+    await page.close();
+  }
+} finally {
+  await browser.close();
+  server.kill();
+}
+process.exit(failed ? 1 : 0);
+
+/** Runs in the page. */
+async function play({ seed }) {
+  const { offers, ownerOf } = await import("/web/choices.js");
+  const { ui, stage, scene } = globalThis.table;
+  const { placeOf } = await import("/web/table/board.js");
+  scene.controls.enabled = false; // it cannot catch a pointer that is not real
+  const canvas = document.querySelector("canvas");
+  let r = seed * 7919;
+  const random = (n) => (r = (r * 48271) % 2147483647) % n;
+  let clock = performance.now();
+  const wait = async () => {
+    stage.effects.setSpeed(1000);
+    for (let i = 0; i < 3000; i++) {
+      scene.step((clock += 50));
+      await new Promise((done) => setTimeout(done));
+      if (!stage.isBusy() && i > 2) return;
+    }
+    throw new Error("the table never comes to rest");
+  };
+  const report = { clicks: 0, problems: [], used: {}, hidden: {}, turns: 0, end: "stopped" };
+  const press = (node) => {
+    report.clicks++;
+    node.click();
+  };
+  const pressHex = (hex) => {
+    report.clicks++;
+    const lit = offers(ui.state.view, ui.chosen, ui.picks).next.has(hex);
+    // A person would click the figure's middle or an open part of its hex.
+    const god = [...stage.gods.values()].find((g) => g.hex === hex);
+    const spots = [god && stage.headOf(god).multiply({ x: 1, y: 0.6, z: 1 }), placeOf(hex), ...[[0.6, 0], [-0.6, 0], [0, 0.6], [0, -0.6]].map(([x, z]) => placeOf(hex).add({ x, y: 0, z }))].filter(Boolean);
+    const { width, height, left, top } = canvas.getBoundingClientRect();
+    for (const [i, at] of spots.entries()) {
+      at.project(scene.camera);
+      const where = { clientX: left + ((at.x + 1) / 2) * width, clientY: top + ((1 - at.y) / 2) * height, button: 0, bubbles: true };
+      if (document.elementFromPoint(where.clientX, where.clientY) !== canvas) continue;
+      canvas.dispatchEvent(new PointerEvent("pointermove", where));
+      if (ui.hover !== hex) continue;
+      if (i > (god ? 1 : 0)) report.hidden[lit ? "hex half covered" : "god half covered"] = (report.hidden[lit ? "hex half covered" : "god half covered"] ?? 0) + 1;
+      canvas.dispatchEvent(new PointerEvent("pointerdown", where));
+      canvas.dispatchEvent(new PointerEvent("pointerup", where));
+      return true;
+    }
+    report.problems.push(`hex ${hex} cannot be clicked`);
+    return false;
+  };
+  /** The hexes to click to get to a choice. */
+  const wayTo = (id, picks) => {
+    const { ready, next } = offers(ui.state.view, ui.chosen, picks);
+    if (ready.some((c) => c.id === id)) return picks;
+    for (const hex of next.keys()) {
+      if (picks.length > 4) return null;
+      const way = wayTo(id, [...picks, hex]);
+      if (way) return way;
+    }
+    return null;
+  };
+  const check = () => {
+    const { view } = ui.state;
+    const shown = [...stage.gods.values()].map((g) => [g.id, g.hex, g.health, g.armor, g.attack, g.poison, g.fallen].join()).sort();
+    const real = Object.values(view.gods).map((g) => [g.id, g.hex, g.health, g.armor, g.attack, g.poison, g.fallen].join()).sort();
+    if (shown.join("; ") !== real.join("; ")) report.problems.push(`table shows ${shown.filter((x) => !real.includes(x))} instead of ${real.filter((x) => !shown.includes(x))}`);
+    const homes = stage.homes().join();
+    if (homes !== view.seats.map((s) => s.base).join()) report.problems.push(`homes show ${homes}`);
+  };
+
+  await wait();
+  for (let n = 0; n < 900 && report.problems.length < 5; n++) {
+    const ready = document.querySelector("[data-do=ready]");
+    if (ready) press(ready);
+    const { view } = ui.state;
+    if (view.result) {
+      report.end = `won by ${view.result.winner}`;
+      if (!document.querySelector("[data-do=rematch]")) report.problems.push("no end screen");
+      break;
+    }
+    const { choices } = view.decision;
+    const kinds = [...new Set(choices.map((c) => c.type))].filter((kind) => kind !== "end" || random(4) === 0 || choices.length === 1);
+    const kind = kinds[random(kinds.length)] ?? "end";
+    const options = choices.filter((c) => c.type === kind);
+    const choice = options[random(options.length)];
+    const label = `${choice.type} ${choice.id}`;
+    const before = ui.state;
+    const loose = document.querySelector(`#hud [data-id="${CSS.escape(choice.id)}"]:not([hidden])`);
+    if (view.decision.kind === "discard" && choice.type === "discard") press(document.querySelector(`.hand [data-card="${choice.id.split(":")[1]}"]`));
+    else if (loose && loose.offsetParent) press(loose);
+    else {
+      const owner = ownerOf(choice);
+      if (view.decision.kind !== "step" && ui.chosen !== owner) {
+        const card = document.querySelector(`.hand [data-card="${owner}"]`);
+        if (card) press(card);
+        else if (!pressHex(view.gods[owner]?.hex)) continue;
+        const instead = document.querySelector(`.menu:not([hidden]) [data-god="${owner}"]`);
+        if (instead) press(instead);
+        if (ui.chosen !== owner) {
+          report.problems.push(`cannot choose ${owner} for ${label}; chose ${ui.chosen}`);
+          continue;
+        }
+      }
+      const way = wayTo(choice.id, ui.picks);
+      if (!way) {
+        report.problems.push(`no way to ${label}`);
+        continue;
+      }
+      for (const hex of way.slice(ui.picks.length)) if (!pressHex(hex)) break;
+      if (ui.state === before && !ui.state.busy) {
+        const button = document.querySelector(`#hud [data-id="${CSS.escape(choice.id)}"]`);
+        if (!button || !button.offsetParent) await new Promise((done) => setTimeout(done));
+        if (ui.state === before) {
+          if (!button?.offsetParent) {
+            report.problems.push(`no button for ${label}, after ${way}`);
+            continue;
+          }
+          const box = button.getBoundingClientRect();
+          const top = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+          if (!button.contains(top)) report.problems.push(`the button for ${label} is covered by ${top?.className || top?.tagName}`);
+          press(button);
+        }
+      }
+    }
+    await wait();
+    if (ui.state === before) report.problems.push(`nothing happened: ${label}`);
+    report.used[choice.type] = (report.used[choice.type] ?? 0) + 1;
+    report.turns = ui.state.view.turn.number;
+    check();
+  }
+  return report;
+}
