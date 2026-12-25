@@ -8,6 +8,7 @@ export const FIGURES = [
  "tyr",
  "hel",
  "heimdallr",
+ "hodr",
  "idunn",
  "magni",
  "ares",
