@@ -25,11 +25,17 @@ const FOOT = 0.28;
 /** The clock of all figures, in seconds. */
 export const life = { value: 0 };
 
-/** Zeus's bolt has its colour in dots at the right edge of his painting. */
-const BOLT = { zeus: 0.985 };
+/**
+ * What shines by itself: where on the painting, and its light. Zeus's bolt has
+ * its colour in dots at the right edge, the flame of Asclepius is the only thing
+ * on him that is green blue.
+ */
+const GLOW = {
+  zeus: "vec3(.45, .75, 1.7) * step(.985, vMapUv.x) * smoothstep(.55, .75, coat.b) * (.75 + .25 * sin(life * 23.) * sin(life * 7.3) + .6 * step(.985, sin(life * 1.9)))",
+  asclepius: "vec3(.1, .8, .85) * smoothstep(.03, .12, min(coat.g, coat.b) - coat.r) * smoothstep(.2, .5, coat.g) * (.75 + .25 * sin(life * 2.1))",
+};
 
-/** Whatever lies right of `bolt` on the painting is lightning, and flickers. */
-function paint(map, sway = 0, bolt = 2) {
+function paint(map, sway = 0, glow = "vec3(0.)") {
   const own = { value: Math.random() * 7 };
   const material = new THREE.MeshPhysicalMaterial({
     map,
@@ -72,12 +78,12 @@ function paint(map, sway = 0, bolt = 2) {
       .replace("#include <common>", "#include <common>\nuniform float life;")
       .replace(
         "#include <emissivemap_fragment>",
-        `float flicker = .75 + .25 * sin(life * 23.) * sin(life * 7.3) + .6 * step(.985, sin(life * 1.9));
-        totalEmissiveRadiance += vec3(.45, .75, 1.7) * flicker * step(${bolt.toFixed(4)}, vMapUv.x) * smoothstep(.55, .75, coat.b);`,
+        `totalEmissiveRadiance += ${glow};`,
       )
       .replace("#include <metalnessmap_fragment>", "float metalnessFactor = .55 * gold;")
       .replace("dHdxy_fwd()", "front * dHdxy_fwd()");
   };
+  material.customProgramCacheKey = () => `${sway} ${glow}`;
   return material;
 }
 
@@ -171,7 +177,7 @@ export function createFigure(id, pantheon) {
   const feet = footOf(id, FEET[pantheon] ?? FEET.greek);
   add(...feet);
   const statue = ({ geometry, matrix, map }) => {
-    const mesh = new THREE.Mesh(geometry, paint(map, 0.11, BOLT[id]));
+    const mesh = new THREE.Mesh(geometry, paint(map, 0.11, GLOW[id]));
     mesh.applyMatrix4(matrix);
     mesh.position.y += FOOT + 0.02;
     return mesh;

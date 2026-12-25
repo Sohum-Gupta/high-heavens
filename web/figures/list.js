@@ -10,6 +10,7 @@ export const FIGURES = [
  "idunn",
  "magni",
  "ares",
+ "asclepius",
  "athena",
  "kronos",
  "hades",
