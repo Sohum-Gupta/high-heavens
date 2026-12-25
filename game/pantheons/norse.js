@@ -347,6 +347,7 @@ export const NORSE = {
       returnChips(s, "poison", old.poison);
       delete s.gods[old.id];
       me.discard.push(old.id);
+      log(s, "morph", { god: "loki", for: old.id, hex });
       takeChips(s, "health", fullHealth(loki) - loki.health);
       loki.health = fullHealth(loki);
       loki.fallen = false;
@@ -359,7 +360,6 @@ export const NORSE = {
         enable(s, old);
         disable(s, loki, by);
       }
-      log(s, "morph", { god: "loki", for: old.id, hex });
       if (loki.hex !== hex) place(s, loki, hex);
       else catchInSnare(s, loki);
     },
