@@ -5,6 +5,7 @@ import { CARDS } from "../game/cards.js";
 import { cardHtml, icon, safe } from "./cards.js";
 import { offers, ownerOf } from "./choices.js";
 import { openDoor } from "./door.js";
+import { GUIDE } from "./guide.js";
 import { timeLeft } from "./net.js";
 import { setSound, sound, soundOn } from "./sound.js";
 import { placeOf } from "./table/board.js";
@@ -471,8 +472,10 @@ function drawFront() {
   else if (sheet?.startsWith("discard")) {
     const seat = Number(sheet.slice(-1));
     html = `<div class="sheet wide"><h1>${SIDES[seat]} discard pile</h1><div class="pile">${v.seats[seat].discard.map((id) => cardHtml(id, { tag: "div" })).join("") || "<p>It is empty.</p>"}</div><button class="main" data-do="close">Close</button></div>`;
-  } else if (sheet === "menu")
+  } else if (sheet === "guide") html = `<div class="sheet wide">${GUIDE}<button class="main" data-do="close">Back to the game</button></div>`;
+  else if (sheet === "menu")
     html = panel("High Heavens", "", `<button class="main" data-do="close">Back to the game</button>
+      <button data-do="guide">How to play</button>
       ${state.link ? '<button data-do="link">Copy the link to this table</button>' : ""}
       <button data-do="graphics">Graphics: ${settings.fine ? "full" : "simple"}</button>
       ${v.result || state.me === null ? "" : '<button data-do="resign">Give up this game</button>'}
@@ -515,6 +518,7 @@ const commands = {
     attempt(ui.table.redo()).then(draw);
   },
   menu: () => open("menu"),
+  guide: () => open("guide"),
   discard: ({ seat }) => open(`discard:${seat}`),
   close: () => open(null),
   seen: () => open("seen"),

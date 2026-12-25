@@ -1,0 +1,29 @@
+// How to play, on one page. For a friend who has never seen the game.
+import { icon } from "./cards.js";
+
+export const GUIDE = `
+  <h1>How to play</h1>
+  <div class="guide">
+    <h2>Win</h2>
+    <p>Bring the enemy's home from 30 health to 0, or wipe out all of their gods.</p>
+    <h2>Your turn</h2>
+    <p>You have 3 actions. Whoever starts the game has 2 in the first turn. Spend them in any order, also on the same thing twice:</p>
+    <ul>
+      <li><b>Bring in a god.</b> Click its card, then a free hex behind your home. Your gods stay on those hexes until two of them have come.</li>
+      <li><b>Move.</b> Click the god, then a lit hex. Standing gods, homes, traps, columns and dropped rings are in the way.</li>
+      <li><b>Attack.</b> A melee attack hits a hex next to the god. With a range of 2 or more it also shoots, around anything in the way, if the path is short enough.</li>
+      <li><b>Play a power,</b> or use the ability that is written on a god's card.</li>
+      <li><b>Pick up</b> armor and attack rings that lie next to a god.</li>
+    </ul>
+    <p>Then throw away the cards you do not want, and draw up to five. The draw pile is never shuffled again.</p>
+    <h2>The rings under a god</h2>
+    <ul class="rings">
+      <li><span class="health">${icon("health")}</span> Health. With none left the god falls, and is gone at the end of its owner's turn, or as soon as somebody steps on it.</li>
+      <li><span class="armor">${icon("armor")}</span> Armor takes 1 off every hit, but not off poison. Two at most.</li>
+      <li><span class="attack">${icon("attack")}</span> Attack adds 1 to every hit. Two at most.</li>
+      <li><span class="poison">${icon("poison")}</span> Poison takes 1 health each at the start of its owner's turn.</li>
+      <li><span class="disabled">${icon("disabled")}</span> A disabled or trapped god cannot spend actions.</li>
+    </ul>
+    <h2>Good to know</h2>
+    <p>Splashes and earthquakes hurt your own side too. Attack the enemy's home whenever you can: it is often the fastest way to win. Undo takes back your last step.</p>
+  </div>`;

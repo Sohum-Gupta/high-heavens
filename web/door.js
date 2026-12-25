@@ -1,6 +1,7 @@
 // The way in: a new game on this device or online, a game that was left, or a
 // friend's invitation.
 import { safe } from "./cards.js";
+import { GUIDE } from "./guide.js";
 import { connectTo, createLocal, hasLocal, invitationIn } from "./net.js";
 
 const NAME = "high-heavens-name";
@@ -74,7 +75,12 @@ export function openDoor({ root, say, sit }) {
         ${mine.slice(0, 2).map((t) => `<button type="button" class="main" data-go="open" data-id="${t.id}">Back to your online table</button>`).join("")}
         ${hosted ? '<button type="button" data-go="online">Play a friend online</button>' : ""}
         <button type="button" data-go="computer">Play the computer</button>
-        <button type="button" data-go="together">Two players, one screen</button></div>`);
+        <button type="button" data-go="together">Two players, one screen</button>
+        <button type="button" data-go="guide">How to play</button></div>`);
+    },
+    guide() {
+      page(`${GUIDE}<div class="buttons">${back}</div>`);
+      root.firstChild.classList.add("wide");
     },
     resume: () => enter(createLocal({ resume: true })),
     open: ({ id }) => wait(client.open(id)),
@@ -114,7 +120,7 @@ export function openDoor({ root, say, sit }) {
       const { open, players } = found;
       const host = players.find((p) => p?.host);
       if (open)
-        return page(`<p>${safe(host?.name ?? "A friend")} invites you to a game.</p>${nameField()}<div class="buttons"><button class="main">Sit down</button></div>`,
+        return page(`<p>${safe(host?.name ?? "A friend")} invites you to a game.</p>${nameField()}<div class="buttons"><button class="main">Sit down</button></div><p>New to it? Once you sit, the menu on the left explains how to play.</p>`,
           async ({ name }) => wait(await client.join(link, { name })));
       page(`<p>Both seats at this table are taken. Did you lose yours?</p><div class="buttons">
         ${players.map((p, seat) => p ? `<button type="button" data-go="claim" data-seat="${seat}">I am ${safe(p.name)}</button>` : "").join("")}
