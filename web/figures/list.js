@@ -13,4 +13,4 @@ export const FIGURES = [
  "hades",
  "heracles"
 ];
-export const BUILDINGS = [];
+export const BUILDINGS = ["asgard"];
