@@ -8,6 +8,9 @@
   // Without a graphics card one picture of the table takes seconds, and the page
   // gets to nothing else. So it draws only when asked, just before a picture.
   let calmly = """
+    globalThis.trouble = [];
+    addEventListener("error", (e) => trouble.push(e.message ?? `cannot load ${e.target.src ?? e.target.href}`), true);
+    addEventListener("unhandledrejection", (e) => trouble.push(String(e.reason)));
     const waiting = setInterval(() => {
       if (!globalThis.table) return;
       clearInterval(waiting);
@@ -80,8 +83,12 @@
     @MainActor func shot(_ name: String) async throws {
       _ = try await app.web.callAsyncJavaScript(
         """
-        for (let i = 0; i < 600 && !(globalThis.table && document.body.classList.contains("seen")); i++)
+        for (let i = 0; i < 300 && !(globalThis.table && document.body.classList.contains("seen")); i++)
           await new Promise((r) => setTimeout(r, 100));
+        if (!globalThis.table) {
+          const canvas = document.createElement("canvas");
+          throw new Error(`no table. WebGL 2: ${!!canvas.getContext("webgl2")}. ${trouble.join("; ")}`);
+        }
         await new Promise(requestAnimationFrame);
         table.scene.draw(performance.now());
         """,
@@ -146,6 +153,11 @@
         }
         end("PASSED", 0)
       } catch {
+        let image = try? await app.web.takeSnapshot(configuration: nil)
+        if let data = image?.tiffRepresentation {
+          try? NSBitmapImageRep(data: data)?.representation(using: .png, properties: [:])?
+            .write(to: folder.appendingPathComponent("failed.png"))
+        }
         end("FAILED: \(error)", 1)
       }
     }
