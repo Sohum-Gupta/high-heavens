@@ -1,12 +1,19 @@
 // Shows a game on the table: where the gods stand, on how many rings, and what
 // happens to them. `show(view)` gets there step by step from what was shown
-// before, by acting out the new lines of the game's record.
+// before, by acting out the new lines of the game's record. How each line looks
+// is in moves/.
 import * as THREE from "three";
-import { BASES, NEIGHBOURS } from "../../game/board.js";
+import { BASES, HEXES, NEIGHBOURS } from "../../game/board.js";
 import { CARDS } from "../../game/cards.js";
 import { COLORS, createBoard, placeOf } from "./board.js";
-import { createEffects, outBack, smooth } from "./effects.js";
+import { createEffects, smooth, vec } from "./effects.js";
 import { createFigure, life } from "./figures.js";
+import { createGround } from "./ground.js";
+import { abilities } from "./moves/abilities.js";
+import { styleOf } from "./moves/gods.js";
+import { acts } from "./moves/acts.js";
+import { powers } from "./moves/powers.js";
+import { PROPS, propOf } from "./props.js";
 
 const RING = 0.092;
 const RINGS = {
@@ -15,30 +22,20 @@ const RINGS = {
   attack: { color: 0xff8a1f, emissive: 0x5a2400 },
   armor: { color: 0xc9d2de, metalness: 0.95, roughness: 0.22 },
   black: { color: 0x15131b, roughness: 0.18, emissive: 0x100818 },
-  arch: { color: 0xf5f0e4, roughness: 0.4 },
 };
-const MOST = 130;
-/** What a god's shot looks like. */
-const SHOTS = {
-  thor: "bolt",
-  zeus: "bolt",
-  magni: "bolt",
-  loki: { color: 0x6dff8a },
-  hel: { color: 0xb98bff },
-  hades: { color: 0xb14bff },
-  odin: { color: 0x9fe0ff, big: 0.17, arc: 0.3 },
-  tyr: { color: 0x9fe0ff, arc: 0.3 },
-  hodr: { color: 0x8fb8ff, arc: 0.9 },
-  artemis: { color: 0xcfe8ff, arc: 0.9 },
-  apollo: { color: 0xffd34d, arc: 0.9 },
-  ares: { color: 0xff5a2a, big: 0.17 },
-};
+const MOST = 170;
+/** How fast the moves are played. Below 1 leaves the eye more time. */
+const PACE = 0.88;
+const STILL = { x: 0, y: 0, z: 0, bx: 0, bz: 0, twist: 0, squash: 0, yaw: 0 };
+/** Lines of the record that begin something; the lines after them come of it. */
+const STARTS = new Set(["turn", "invoke", "attack", "ability", "power", "over", "poisoned", "draw"]);
 
 export function createStage(scene3d, { sound = () => {}, say = () => {} } = {}) {
   const { scene, onTick } = scene3d;
   const board = createBoard(scene3d);
   const effects = createEffects(scene3d);
-  const { run } = effects;
+  const { run, spark, puff } = effects;
+  for (const name of PROPS) effects.warm(propOf(name));
 
   // --- rings -------------------------------------------------------------------
   const profile = [];
@@ -63,14 +60,51 @@ export function createStage(scene3d, { sound = () => {}, say = () => {} } = {}) 
   const matrix = new THREE.Matrix4();
   /** The rings of a stack from the bottom up. */
   const stackOf = (x) =>
-    ["arch", "trap", "poison", "health", "attack", "armor"]
+    ["trap", "poison", "health", "attack", "armor"]
       .flatMap((kind) => Array(x[kind] ?? 0).fill(kind === "trap" ? "black" : kind))
       .concat(x.disabled == null ? [] : ["black"]);
+
+  // Rings on their way: thrown off by a blow, or coming down onto a stack.
+  const loose = new Set();
+  const body = new THREE.Object3D();
+  /** Throws rings off a stack, away from the blow. */
+  function throwRings(god, kind, n, dir = null) {
+    const top = stackOf(god).length;
+    for (let i = 0; i < Math.min(n, 12); i++) {
+      const a = Math.random() * 7;
+      const v = vec(Math.cos(a), 0, Math.sin(a)).multiplyScalar(dir ? 0.6 : 1);
+      if (dir) v.addScaledVector(dir, 1.1);
+      loose.add({
+        kind: kind === "trap" ? "black" : kind,
+        at: god.node.position.clone().setY(god.node.position.y + RING * (top - i * 0.5)),
+        v: v.multiplyScalar(1.3 + Math.random() * 1.5).setY(2.2 + Math.random() * 2),
+        turn: vec(),
+        spin: vec(Math.random() * 14 - 7, Math.random() * 6, Math.random() * 14 - 7),
+        life: 0.9 + Math.random() * 0.3,
+        big: 1,
+      });
+    }
+  }
+  /** Lets a ring come down onto a god's stack, and counts it when it is there. */
+  async function addRing(god, kind, count = true) {
+    const one = { kind, at: vec(), v: null, turn: vec(), big: 1 };
+    loose.add(one);
+    await run(0.2, (t) => {
+      const { x, y, z } = god.node.position;
+      one.at.set(x, y + RING * (stackOf(god).length + 0.5) + (1 - t) * 1.9, z);
+      one.big = 1 + (1 - t) * 0.5;
+    }, (t) => t * t);
+    loose.delete(one);
+    if (count) god[kind] += 1;
+  }
 
   // --- gods ----------------------------------------------------------------------
   const gods = new Map(); // id -> what is shown of a god
   const ground = new Map(); // hex -> chips lying there
+  const extra = createGround(scene3d, { ground, gods, placeOf });
   let homes = [30, 30];
+  let fury = null; // the side that is berserk this turn
+  const heights = Object.fromEntries(HEXES.map(({ id }) => [id, 0]));
 
   function addGod(id, seat, hex) {
     const { pantheon } = CARDS[id];
@@ -78,375 +112,299 @@ export function createStage(scene3d, { sound = () => {}, say = () => {} } = {}) 
     const figure = createFigure(id, pantheon);
     node.add(figure);
     node.position.copy(placeOf(hex));
-    figure.rotation.y = seat === 0 ? 0.55 : -0.55;
     scene.add(node);
     const god = {
       id, seat, hex, node, figure,
+      look: figure.userData.look,
+      style: styleOf(id),
       health: 0, poison: 0, armor: 0, attack: 0, disabled: null, fallen: false,
       lift: 0, // how high the figure stands now
       tilt: 0,
-      gone: 0, // how far it has dissolved
-      bump: new THREE.Vector3(),
+      facing: seat === 0 ? 0.55 : -0.55,
+      pose: { ...STILL },
+      last: {}, // which movement of the pose is the newest
+      size: figure.scale.x,
+      rings: true, // whether its rings are shown
     };
+    god.look.edge.value.set(god.style.color);
     gods.set(id, god);
     return god;
   }
   function removeGod(god) {
     scene.remove(god.node);
+    // The painted statue shares its shape and picture with the next one.
     god.figure.traverse((part) => part.isMesh && part.material.dispose());
     gods.delete(god.id);
   }
 
+  /** Moves a god's body: where it is off its place, how it bends, twists and turns. */
+  function pose(god, to, seconds = 0.2, ease = smooth) {
+    const from = { ...god.pose };
+    const mark = {};
+    for (const key of Object.keys(to)) god.last[key] = mark;
+    return run(seconds, (t) => {
+      for (const [key, value] of Object.entries(to))
+        if (god.last[key] === mark) god.pose[key] = from[key] + (value - from[key]) * t;
+    }, ease);
+  }
+  const rest = (god, seconds = 0.3, ease = smooth) => pose(god, STILL, seconds, ease);
+  /** Turns a god towards a direction, not all the way, so that its face stays in sight. */
+  function face(god, dir, seconds = 0.16, much = 0.8) {
+    // The figures look straight out of their model, along +z.
+    let by = Math.atan2(dir.x, dir.z) - god.facing;
+    by = Math.atan2(Math.sin(by), Math.cos(by)) * much;
+    return pose(god, { yaw: by }, seconds);
+  }
+  /** Lets a figure glow for a moment. */
+  function glow(god, color, strength = 1.4, seconds = 0.3) {
+    const mark = (god.last.flash = {});
+    const light = new THREE.Color(color).multiplyScalar(strength * 0.55);
+    return run(seconds, (t) => god.last.flash === mark && god.look.flash.value.copy(light).multiplyScalar((1 - t) ** 2));
+  }
+  /** Dissolves a figure (to 1) or brings it back (to 0). */
+  function dissolve(god, to, seconds = 0.4, color = god.style.color) {
+    const { gone, edge } = god.look;
+    const from = gone.value;
+    edge.value.set(color);
+    return run(seconds, (t) => {
+      gone.value = from + (to - from) * t;
+      const shadow = gone.value < 0.5;
+      if (god.shadow !== shadow) god.figure.traverse((part) => part.isMesh && (part.castShadow = shadow));
+      god.shadow = shadow;
+    });
+  }
+
   let chosen = null;
+  let owed = 0; // sparks that the gods still have to give off
   onTick((dt, time) => {
     life.value = time;
+    heave();
     const count = Object.fromEntries(Object.keys(rings).map((kind) => [kind, 0]));
-    const put = (at, stack, bend = 0) =>
+    const put = (at, stack) =>
       stack.forEach((kind, i) => {
         if (count[kind] >= MOST) return;
-        matrix.makeTranslation(at.x + Math.sin(i * 2.4) * 0.008 + bend * i, at.y + RING * (i + 0.5) + 0.004, at.z + Math.cos(i * 1.7) * 0.008);
+        matrix.makeTranslation(at.x + Math.sin(i * 2.4) * 0.008, at.y + RING * (i + 0.5) + 0.004, at.z + Math.cos(i * 1.7) * 0.008);
         rings[kind].setMatrixAt(count[kind]++, matrix);
       });
     for (const god of gods.values()) {
-      const lying = ground.get(god.hex);
-      const stack = [...(lying && god.settled ? stackOf(lying) : []), ...stackOf(god)];
-      const height = god.fallen ? (lying ? stackOf(lying).length * RING : 0) : stack.length * RING;
+      const { figure, node, look, pose: p } = god;
+      const lying = god.settled && ground.get(god.hex);
+      const below = lying ? stackOf(lying) : [];
+      const own = god.rings ? stackOf(god) : [];
+      if (god.settled) node.position.y = heights[god.hex];
+      const height = (below.length + (god.fallen ? 0 : own.length)) * RING;
       god.lift += (height - god.lift) * Math.min(1, dt * 11);
-      god.tilt += ((god.fallen ? 1 : 0) - god.tilt) * Math.min(1, dt * 7);
-      const { figure, node } = god;
       const hop = god.id === chosen && !god.fallen ? 0.05 + Math.sin(time * 3.4) * 0.035 : 0;
-      figure.position.set(-0.62 * god.tilt * (god.seat ? -1 : 1), god.lift + hop + 0.16 * god.tilt, 0).add(god.bump);
-      figure.rotation.z = god.tilt * 1.42 * (god.seat ? -1 : 1);
-      if (!god.fallen) put(node.position, stack.slice(lying && god.settled ? stackOf(lying).length : 0).length ? stack : []);
+      const side = god.seat ? -1 : 1;
+      figure.position.set(-0.62 * god.tilt * side + p.x, god.lift + hop + 0.16 * god.tilt + p.y, p.z);
+      figure.rotation.set(0, god.facing + p.yaw, god.tilt * 1.42 * side);
+      figure.scale.set(god.size * (1 + p.squash * 0.5), god.size * (1 - p.squash), god.size * (1 + p.squash * 0.5));
+      look.root.value.copy(node.position).add(figure.position);
+      look.bend.value.set(p.bx, p.bz);
+      look.twist.value = p.twist;
+      if (!god.fallen && own.length) put(node.position, [...below, ...own]);
     }
     for (const [hex, lying] of ground) {
-      const held = [...gods.values()].some((g) => g.hex === hex && g.settled && !g.fallen);
-      if (!held) put(placeOf(hex), stackOf(lying));
+      const held = [...gods.values()].some((g) => g.hex === hex && g.settled && !g.fallen && g.rings);
+      if (!held) put(placeOf(hex).setY(heights[hex]), stackOf(lying));
+    }
+    for (const one of loose) {
+      if (one.v) {
+        one.life -= dt;
+        if (one.life <= 0) {
+          loose.delete(one);
+          continue;
+        }
+        one.v.y -= 10 * dt;
+        one.at.addScaledVector(one.v, dt);
+        one.turn.addScaledVector(one.spin, dt);
+        one.big = Math.min(1, one.life * 3);
+        if (one.at.y < 0.08 && one.v.y < 0 && Math.abs(one.at.z) < 4) one.v.multiplyScalar(0.6).setY(Math.abs(one.v.y) * 0.6);
+      }
+      if (count[one.kind] >= MOST) continue;
+      body.position.copy(one.at);
+      body.rotation.set(one.turn.x, one.turn.y, one.turn.z);
+      body.scale.setScalar(one.big);
+      body.updateMatrix();
+      rings[one.kind].setMatrixAt(count[one.kind]++, body.matrix);
     }
     for (const [kind, mesh] of Object.entries(rings)) {
       mesh.count = count[kind];
       mesh.instanceMatrix.needsUpdate = true;
     }
+    extra.tick(dt, time, heights);
+    linger(dt, time);
   });
 
-  // --- acting out the record -------------------------------------------------------
-  const high = (hex) => {
-    const god = [...gods.values()].find((g) => g.hex === hex && !g.fallen);
-    return placeOf(hex).setY((god ? god.lift : 0) + (god ? 0.85 : 0.5));
+  // --- what goes on while nothing happens ---------------------------------------------
+  const at = vec();
+  const v = vec();
+  const around = (god, wide, tall) => {
+    const a = Math.random() * 7;
+    const r = wide * (0.5 + Math.random() * 0.5);
+    return at.set(Math.cos(a) * r, god.lift + Math.random() * tall, Math.sin(a) * r).add(god.node.position);
   };
-  const change = (hex, kind, n) => {
+  function linger(dt, time) {
+    owed += dt;
+    if (owed < 0.05) return;
+    const often = (perSecond) => Math.random() < perSecond * owed;
+    for (const god of gods.values()) {
+      if (god.fallen || !god.node.visible || god.look.gone.value > 0.3) continue;
+      const { style } = god;
+      if (often(style.aura ?? 0)) spark(around(god, 0.5, 1.4), v.set(0, 0.35, 0), { color: style.color, life: 1.3, big: 0.045, glow: 1.4 });
+      if (god.id === "zeus" && often(0.35)) effects.bolt(around(god, 0.6, 0.2).clone(), { from: god.node.position.clone().setY(god.lift + 1.2), wide: 0.012, seconds: 0.2, branches: 1, lit: false });
+      if (god.poison && often(3 + god.poison * 3)) spark(around(god, 0.55, 0.6), v.set(0, 0.5, 0), { color: 0x6bff4a, life: 1.1, big: 0.07, glow: 1.2 });
+      if (god.disabled !== null && often(9)) {
+        const a = time * 2.4 + Math.floor(Math.random() * 3) * 2.09;
+        spark(at.set(Math.cos(a) * 0.6, god.lift + 0.75 + Math.sin(a * 2) * 0.12, Math.sin(a) * 0.6).add(god.node.position), v.set(0, 0, 0), { color: 0x9a7bff, life: 0.9, big: 0.085, glow: 1.6 });
+      }
+      if (fury === god.seat && often(16)) spark(around(god, 0.5, 1.2), v.set(0, 0.9, 0), { color: 0xff3a1a, life: 0.7, big: 0.075 });
+    }
+    for (const seat of [0, 1])
+      if (homes[seat] < 15 && homes[seat] > 0 && often(2 + (15 - homes[seat]) * 0.35)) {
+        const spot = placeOf(BASES[seat]).add(v.set((Math.random() - 0.5) * 0.7, 0.9 + Math.random() * 0.4, (Math.random() - 0.5) * 0.5));
+        puff(spot, v.set(0.12, 0.7, 0), { color: 0x2c2833, life: 1.8, big: 0.4, thick: 0.4 });
+        if (homes[seat] < 10) spark(spot, v.set(0, 0.8, 0), { color: 0xff7a2a, life: 0.7, big: 0.11 });
+      }
+    owed = 0;
+  }
+
+  // --- stones that jump ------------------------------------------------------------------
+  const shocks = new Set();
+  let level = true;
+  const spots = HEXES.map(({ id }) => ({ id, at: placeOf(id) }));
+  /** Sends a jolt through the stones. It runs outwards from a place. */
+  function jolt(from, strength = 0.2, reach = 3) {
+    if (effects.calm) return;
+    const shock = { from: from.clone().setY(0), strength, reach, t: 0 };
+    shocks.add(shock);
+    run(0.55 + reach * 0.14, (t) => (shock.t = t * (0.55 + reach * 0.14))).then(() => shocks.delete(shock));
+  }
+  function heave() {
+    if (!shocks.size && level) return;
+    level = !shocks.size;
+    spots.forEach(({ id, at }, i) => {
+      let up = 0;
+      for (const { from, strength, reach, t } of shocks) {
+        const far = Math.hypot(at.x - from.x, at.z - from.z);
+        const late = t - far * 0.09;
+        if (late <= 0 || far > reach + 0.5) continue;
+        up += strength * (1 - far / (reach + 1)) * Math.sin(Math.min(late * 9, Math.PI * 3)) * Math.exp(-late * 4.5);
+      }
+      heights[id] = up;
+      board.raise(i, up);
+    });
+    for (const seat of [0, 1]) board.homes[seat].position.y = heights[BASES[seat]];
+  }
+
+  // --- acting out the record -------------------------------------------------------
+  const standing = (hex) => [...gods.values()].find((g) => g.hex === hex && !g.fallen) ?? null;
+  /** The middle of what stands on a hex. */
+  function high(hex) {
+    const god = standing(hex);
+    if (god) return god.node.position.clone().setY(god.node.position.y + god.lift + 0.85);
+    const lying = ground.get(hex);
+    return placeOf(hex).setY(BASES.includes(hex) ? 0.9 : lying?.arch ? 0.3 * lying.arch : 0.35);
+  }
+  function change(hex, kind, n) {
     const lying = { ...(ground.get(hex) ?? { armor: 0, attack: 0, trap: 0, arch: 0 }) };
     lying[kind] = Math.max(0, lying[kind] + n);
     if (Object.values(lying).some(Boolean)) ground.set(hex, lying);
     else ground.delete(hex);
-  };
-  const tell = (at, text, kind) => say(at, text, kind);
-  async function vanish(god, color) {
-    if (!god) return;
-    effects.burst(god.node.position.clone().setY(0.4), { count: 70, color, force: 1.2, up: 3, fall: -1, life: 1.1 });
-    sound("perish");
-    await run(0.4, (t) => god.node.scale.setScalar(1 - t * 0.98), smooth);
-    removeGod(god);
   }
-  const colorOf = (seat) => (seat === 0 ? COLORS.norse : COLORS.greek);
 
-  let casting = null; // the power being played, for the looks of what follows
-  const acts = {
-    async turn({ seat }) {
-      casting = null;
-      sound("turn");
-      effects.wave(placeOf(BASES[seat]), colorOf(seat), 3, 1);
-    },
-    async invoke({ god: id, seat, hex }) {
-      const at = placeOf(hex);
-      const god = gods.get(id) ?? addGod(id, seat, hex);
-      god.node.visible = false;
-      await Promise.race([god.figure.userData.ready, run(1.5)]);
-      sound("invoke");
-      effects.beam(at, colorOf(seat), 1.15);
-      await run(0.22);
-      god.node.visible = true;
-      god.settled = true;
-      await run(0.42, (t) => (god.bump.y = (1 - t) * 4.5), (t) => t * t);
-      god.bump.y = 0;
-      sound("land");
-      effects.wave(at, colorOf(seat), 1.6);
-      effects.burst(at, { count: 30, color: colorOf(seat), force: 2 });
-      const { health } = CARDS[id];
-      for (let i = 0; i < health; i++) {
-        god.health += 1;
-        await run(0.035);
-      }
-      for (const [kind, n] of Object.entries(CARDS[id].needs ?? {})) god[kind] = n;
-      await run(0.15);
-    },
-    async step({ god: id, to }) {
-      const god = gods.get(id);
-      if (!god) return;
-      const from = god.node.position.clone();
-      const end = placeOf(to);
-      const far = from.distanceTo(end);
-      god.settled = false;
-      sound("move");
-      await run(0.24 + far * 0.055, (t) => {
-        god.node.position.lerpVectors(from, end, t);
-        god.node.position.y = Math.sin(t * Math.PI) * (0.35 + far * 0.08);
-      }, smooth);
-      god.hex = to;
-      god.settled = true;
-      sound("land");
-      effects.burst(end, { count: 10, color: 0xbfc8dd, force: 1, up: 0.5, big: 0.05, life: 0.4 });
-    },
-    async swap({ god: a, with: b }) {
-      const [one, two] = [gods.get(a), gods.get(b)];
-      const [p, q] = [one.node.position.clone(), two.node.position.clone()];
-      sound("magic");
-      effects.beam(p, 0xffe08a, 0.9);
-      effects.beam(q, 0xffe08a, 0.9);
-      await run(0.5, (t) => {
-        one.node.position.lerpVectors(p, q, t).setY(Math.sin(t * Math.PI) * 1.4);
-        two.node.position.lerpVectors(q, p, t).setY(Math.sin(t * Math.PI) * 0.8);
-      }, smooth);
-      [one.hex, two.hex] = [two.hex, one.hex];
-    },
-    async attack({ god: id, hex, how }) {
-      const god = gods.get(id);
-      if (!god) return;
-      const target = high(hex);
-      const aim = placeOf(hex).sub(god.node.position).setY(0);
-      const far = aim.length();
-      aim.normalize();
-      turnTo(god, aim);
-      if (how === "melee") {
-        sound("swing");
-        await run(0.17, (t) => god.bump.copy(aim).multiplyScalar(-0.18 * t), smooth);
-        await run(0.1, (t) => god.bump.copy(aim).multiplyScalar(-0.18 + (far - 0.55) * t));
-        sound("hit");
-        effects.burst(target, { count: 45, color: 0xffc27a, force: 3 });
-        effects.shine(target, 0xffc27a, 0.8);
-        scene3d.shake(0.45);
-        run(0.28, (t) => god.bump.copy(aim).multiplyScalar((far - 0.73) * (1 - t)), smooth);
-      } else {
-        const from = god.node.position.clone().setY(god.lift + 1.15);
-        const shot = SHOTS[id] ?? {};
-        await run(0.12, (t) => god.bump.copy(aim).multiplyScalar(-0.12 * Math.sin(t * Math.PI)));
-        god.bump.set(0, 0, 0);
-        if (shot === "bolt") {
-          sound("bolt");
-          effects.bolt(target, { from });
-          await run(0.1);
-        } else {
-          sound("shoot");
-          await effects.missile(from, target, shot);
-        }
-        sound("hit");
-        effects.burst(target, { count: 40, color: shot.color ?? 0xa9d4ff, force: 2.6 });
-        scene3d.shake(0.35);
-      }
-      await run(0.06);
-    },
-    async damage({ god: id, hex, n }) {
-      const god = gods.get(id);
-      if (!god) return;
-      const at = high(hex);
-      tell(at, n ? `−${n}` : "Blocked", n ? "hurt" : "block");
-      if (casting) effects.burst(at, { count: 24, color: 0xffa060, force: 2.2 });
-      if (!n) return void sound("block");
-      god.health = Math.max(0, god.health - n);
-      effects.burst(god.node.position.clone().setY(god.lift * 0.6), { count: 8 + n * 5, color: 0xff2a2a, force: 1.8, up: 1.4, big: 0.08 });
-      run(0.3, (t) => (god.bump.x = Math.sin(t * 26) * 0.07 * (1 - t)));
-      await run(0.13);
-    },
-    async poisoned({ god: id, n }) {
-      const god = gods.get(id);
-      if (!god) return;
-      sound("poison");
-      tell(high(god.hex), `−${n}`, "poison");
-      god.health = Math.max(0, god.health - n);
-      effects.burst(god.node.position.clone().setY(0.5), { count: 30, color: 0x6bff4a, force: 0.9, up: 1.6, fall: 0 });
-      await run(0.4);
-    },
-    async heal({ god: id, n }) {
-      const god = gods.get(id);
-      if (!god) return;
-      sound("heal");
-      god.fallen = false;
-      god.health += n;
-      tell(high(god.hex), `+${n}`, "heal");
-      effects.burst(god.node.position.clone().setY(0.3), { count: 40, color: 0xffe28a, force: 0.7, up: 2.4, fall: -1 });
-      await run(0.45);
-    },
-    async fall({ god: id }) {
-      const god = gods.get(id);
-      if (!god) return;
-      sound("fall");
-      for (const kind of ["armor", "attack"]) if (god[kind]) change(god.hex, kind, god[kind]);
-      Object.assign(god, { health: 0, poison: 0, armor: 0, attack: 0, disabled: null, fallen: true });
-      scene3d.shake(0.4);
-      await run(0.4);
-      effects.burst(god.node.position.clone().setY(0.1), { count: 24, color: 0xb9bfd4, force: 1.6, up: 0.6, life: 0.5 });
-      await run(0.1);
-    },
-    async perish({ god: id }) {
-      await vanish(gods.get(id), 0xcfd8ff);
-    },
-    async consume({ by }) {
-      effects.beam(gods.get(by).node.position, 0xff7a3a, 0.8);
-      sound("magic");
-    },
-    async base({ seat, n }) {
-      if (!n) return;
-      const at = placeOf(BASES[seat]);
-      const home = board.homes[seat];
-      homes[seat] -= n;
-      tell(at.clone().setY(1.7), `−${n}`, "hurt");
-      sound("crash");
-      scene3d.shake(0.5 + n * 0.06);
-      effects.burst(at.clone().setY(0.8), { count: 30 + n * 8, color: 0xffa04a, force: 2.8 });
-      await run(0.3, (t) => home.position.copy(at).setX(at.x + Math.sin(t * 40) * 0.05 * (1 - t)));
-      home.position.copy(at);
-    },
-    async mend({ seat, n }) {
-      const at = placeOf(BASES[seat]);
-      homes[seat] += n;
-      sound("heal");
-      tell(at.clone().setY(1.7), `+${n}`, "heal");
-      await effects.beam(at, 0xffe28a, 0.9);
-    },
-    async break({ what, hex, n }) {
-      sound("crash");
-      change(hex, what, -n);
-      effects.burst(placeOf(hex).setY(0.3), { count: 26, color: what === "trap" ? 0x9a7bff : 0xf5e7c8, force: 2.4 });
-      await run(0.2);
-    },
-    async trap({ hex, n }) {
-      sound("trap");
-      effects.wave(placeOf(hex), 0x9a7bff, 1.3);
-      change(hex, "trap", n);
-      await run(0.35);
-    },
-    async build({ hex, n }) {
-      sound("land");
-      change(hex, "arch", n);
-      effects.wave(placeOf(hex), 0xffe9bf, 1.4);
-      scene3d.shake(0.25);
-      await run(0.4);
-    },
-    async disable({ god: id }) {
-      const god = gods.get(id);
-      if (!god) return;
-      sound("trap");
-      god.disabled = 0;
-      effects.burst(high(god.hex), { count: 36, color: 0x9a7bff, force: 1.3, up: 0.3, fall: 0 });
-      tell(high(god.hex), "Disabled", "block");
-      await run(0.35);
-    },
-    async poison({ god: id, n }) {
-      const god = gods.get(id);
-      if (!god) return;
-      sound("poison");
-      god.poison += n;
-      effects.burst(god.node.position.clone().setY(0.4), { count: 26, color: 0x6bff4a, force: 1, up: 1.2, fall: 0 });
-      await run(0.25);
-    },
-    async acquire({ god: id, hex, armor, attack }) {
-      const god = gods.get(id);
-      sound("take");
-      change(hex, "armor", -armor);
-      change(hex, "attack", -attack);
-      god.armor += armor;
-      god.attack += attack;
-      effects.burst(high(god.hex), { count: 24, color: 0xffd9a0, force: 1.2 });
-      await run(0.3);
-    },
-    async destroy({ hex }) {
-      sound("crash");
-      effects.burst(high(hex), { count: 34, color: 0xff8a1f, force: 2.4 });
-      await run(0.25);
-    },
-    async steal({ god: id, by, hex }) {
-      sound("take");
-      await effects.missile(high(hex), high(gods.get(by)?.hex ?? hex), { color: 0xffe08a });
-    },
-    async give({ by, hex }) {
-      sound("take");
-      await effects.missile(high(gods.get(by)?.hex ?? hex), high(hex), { color: 0xffe08a });
-    },
-    async morph({ for: old, hex, god: id }) {
-      sound("magic");
-      const at = placeOf(hex);
-      effects.beam(at, 0x7dff9a, 1);
-      const before = gods.get(old);
-      const { seat } = before;
-      if (gods.has(id)) removeGod(gods.get(id));
-      removeGod(before);
-      const loki = addGod(id, seat, hex);
-      loki.settled = true;
-      loki.health = CARDS[id].health;
-      await run(0.6, (t) => (loki.figure.rotation.y = 0.55 + (1 - t) * 9), smooth);
-    },
-    async ability({ god: id }) {
-      const god = gods.get(id);
-      if (!god) return;
-      sound("magic");
-      effects.burst(high(god.hex), { count: 40, color: colorOf(god.seat), force: 1.4, up: 1, fall: 0 });
-      effects.shine(high(god.hex), colorOf(god.seat), 0.8);
-      await run(0.3);
-    },
-    async power({ card, seat }) {
-      casting = card;
-      sound("power");
-      await play(card, seat);
-    },
-    async over() {
-      sound("over");
-      scene3d.flash(1);
-    },
+  /** All that the moves in moves/ work with. */
+  const t = {
+    ...effects,
+    camera: scene3d.camera,
+    cards: CARDS,
+    everywhere: spots.map((spot) => spot.at),
+    /** A drawing on a canvas as a picture, and a flat plate that shows one. */
+    sheet: (canvas) => Object.assign(new THREE.CanvasTexture(canvas), { colorSpace: THREE.SRGBColorSpace }),
+    plate: (map, wide, tall) => new THREE.Mesh(new THREE.PlaneGeometry(wide, tall), new THREE.MeshBasicMaterial({ map, transparent: true, side: THREE.DoubleSide })),
+    board, gods, ground, extra, placeOf, propOf,
+    /** Every sound comes with whose moment it is: a god or a card, and where that is. */
+    sound: (name, more = {}) => sound(name, { by, at: gods.get(more.by ?? by)?.node.position, ...more }),
+    tell: (spot, text, kind) => say(spot, text, kind),
+    pose, rest, face, glow, dissolve, jolt, throwRings, addRing, stackOf, addGod, removeGod, standing, high, change,
+    colorOf: (seat) => (seat === 0 ? COLORS.norse : COLORS.greek).getHex(),
+    homeOf: (seat) => ({ node: board.homes[seat], at: placeOf(BASES[seat]) }),
+    lose: (seat, n) => (homes[seat] -= n),
+    left: (seat) => homes[seat],
+    rage: (seat) => (fury = seat),
+    card: (id, seat) => showCard(id, seat),
+    powers, abilities,
+    casting: null, // the power or ability that the next lines come of
+    act: (event, how) => acts[event.type]?.(t, event, how),
+    hits,
   };
-
-  /** The looks of a power, before its effects land. */
-  async function play(card, seat) {
-    showCard(card, seat);
-    await run(1.15);
-    if (card === "thunderbolt") sound("bolt");
-    if (/Earthquake/.test(card)) {
-      sound("quake");
-      scene3d.shake(1);
-      await run(0.5);
-    }
-    if (card === "valkyrie") {
-      for (const god of gods.values())
-        if (!god.fallen) effects.bolt(high(god.hex), { color: 0xffd7a0, wide: 0.03 });
-      sound("bolt");
-      await run(0.2);
-    }
-  }
   let showCard = () => {};
+  let by = null; // the god or the card whose moment it is
 
-  function turnTo(god, aim) {
-    const from = god.figure.rotation.y;
-    // The figures look straight out of their model, along +z.
-    let by = Math.atan2(aim.x, aim.z) - from;
-    by = Math.atan2(Math.sin(by), Math.cos(by)) * 0.8;
-    run(0.16, (t) => (god.figure.rotation.y = from + by * t), smooth);
+  /**
+   * Acts out what one blow does to several, all at once: the farther from
+   * `from`, the later. What happens to one of them stays in its order.
+   */
+  async function hits(events, { from = null, gap = 0.05, ...how } = {}) {
+    const chains = new Map();
+    const later = [];
+    let avenged = false;
+    for (const event of events) {
+      // Vidar strikes back only after he was struck.
+      if (avenged && event.by === "vidar") {
+        later.push(event);
+        continue;
+      }
+      if (event.type === "damage" && event.god === "vidar" && event.n) avenged = true;
+      if (avenged && later.length && later.some((e) => e.god && e.god === event.god)) {
+        later.push(event);
+        continue;
+      }
+      const key = event.type === "base" ? `base ${event.seat}` : (event.god ?? `${event.what} ${event.hex}`);
+      if (!chains.has(key)) chains.set(key, []);
+      chains.get(key).push(event);
+    }
+    await Promise.all(
+      [...chains.values()].map(async (chain) => {
+        const [{ hex, god, seat, type }] = chain;
+        const spot = type === "base" ? placeOf(BASES[seat]) : placeOf(hex ?? gods.get(god).hex);
+        const off = from ? spot.clone().sub(from).setY(0) : null;
+        const far = off?.length() ?? 0;
+        if (far) await run(far * gap);
+        for (const event of chain) await t.act(event, { ...how, dir: far > 0.1 ? off.normalize() : (how.dir ?? null) });
+      }),
+    );
+    for (const event of later) await t.act(event, { avenging: true });
   }
 
-  // --- getting there ---------------------------------------------------------------
   /** Puts everything where the view has it, without a word. */
   function settle(view) {
     for (const god of [...gods.values()]) if (!view.gods[god.id]) removeGod(god);
     for (const now of Object.values(view.gods)) {
       const god = gods.get(now.id) ?? addGod(now.id, now.seat, now.hex);
       const { hex, health, poison, armor, attack, disabled, fallen } = now;
-      Object.assign(god, { hex, health, poison, armor, attack, disabled, fallen, settled: true });
-      god.bump.set(0, 0, 0);
+      Object.assign(god, { hex, health, poison, armor, attack, disabled, fallen, settled: true, rings: true, tilt: fallen ? 1 : 0 });
       god.node.visible = true;
       god.node.scale.setScalar(1);
-      god.node.position.copy(placeOf(hex));
+      god.node.position.copy(placeOf(hex)).setY(heights[hex]);
+      god.look.stone.value = fallen ? 1 : 0;
+      if (god.look.gone.value) dissolve(god, 0, 0.001);
     }
     ground.clear();
     for (const [hex, lying] of Object.entries(view.ground)) ground.set(hex, { ...lying });
+    extra.snares(view.snares);
     homes = view.seats.map((p) => p.base);
+    for (const [seat, node] of board.homes.entries()) {
+      const fallen = homes[seat] <= 0;
+      node.position.copy(placeOf(BASES[seat])).setY(fallen ? -0.95 : 0);
+      node.rotation.set(fallen ? 0.12 : 0, 0, fallen ? 0.16 : 0);
+    }
+    fury = view.turn?.fury ? view.turn.seat : null;
+    // Moves come to rest by themselves; this is for one that was cut short.
+    run(0.7).then(() => {
+      if (busy) return;
+      for (const god of gods.values()) if (Object.values(god.pose).some((n) => Math.abs(n) > 0.02)) rest(god);
+    });
   }
 
   let shown = null; // the last view that was acted out
@@ -454,12 +412,52 @@ export function createStage(scene3d, { sound = () => {}, say = () => {} } = {}) 
   let busy = false;
   /** New lines of the record, or null when the game was taken back or is new. */
   function news(view) {
-    if (!shown) return null;
+    if (!shown?.turn) return null; // before it there was the door
     const old = shown.log;
     if (view.log.length < old.length) return null;
     const same = old.every((e, i) => JSON.stringify(e) === JSON.stringify(view.log[i]));
     return same ? view.log.slice(old.length) : null;
   }
+  /** A god falls in the record before its wound is told. On the table it is the other way round. */
+  function inOrder(events) {
+    const list = [...events];
+    for (let i = 0; i + 1 < list.length; i++) {
+      const [a, b] = [list[i], list[i + 1]];
+      if (a.type === "fall" && ["damage", "poisoned"].includes(b.type) && a.god === b.god) [list[i], list[i + 1]] = [b, a];
+    }
+    return list;
+  }
+  async function actOut(events) {
+    const list = inOrder(events);
+    while (list.length) {
+      const event = list.shift();
+      by = event.god ?? event.card ?? null;
+      // A step takes along the fallen gods that are crushed on the way.
+      let end = 0;
+      if (event.type === "smite") {
+        while (list[end] && ["smite", "perish"].includes(list[end].type)) end++;
+        if (list[end]?.type === "step") {
+          const crushed = [event, ...list.splice(0, end)].filter((e) => e.type === "smite");
+          await t.act(list.shift(), { crushed });
+          continue;
+        }
+        end = 0;
+      }
+      if (STARTS.has(event.type)) while (list[end] && !STARTS.has(list[end].type)) end++;
+      const after = list.splice(0, end);
+      /** Takes the lines of some kinds out of what comes of this one. */
+      const take = (...kinds) => {
+        const some = after.filter((e) => kinds.includes(e.type));
+        for (const one of some) after.splice(after.indexOf(one), 1);
+        return some;
+      };
+      await t.act(event, { take, after });
+      list.unshift(...after);
+      for (const hear of ears) hear(event);
+    }
+  }
+  /** The more there is still to show, the faster it goes. */
+  const hurry = (view) => effects.hurry(wanted ? Math.min(2.2, 1.1 + Math.max(0, wanted.log.length - view.log.length) * 0.15) : PACE);
   async function follow() {
     if (busy) return;
     busy = true;
@@ -467,12 +465,20 @@ export function createStage(scene3d, { sound = () => {}, say = () => {} } = {}) 
       const view = wanted;
       wanted = null;
       const events = news(view);
-      if (events && events.length < 60 && !document.hidden)
-        for (const event of events) {
-          effects.setSpeed(wanted ? 2.5 : 1);
-          await acts[event.type]?.(event);
-          for (const hear of ears) hear(event);
+      if (events && events.length < 60 && !document.hidden) {
+        // A move that was not part of the card before it costs an action.
+        const { turn } = shown;
+        if (turn.points !== view.turn.points || turn.number !== view.turn.number) t.casting = null;
+        const watch = onTick(() => hurry(view));
+        try {
+          await actOut(events);
+        } catch (error) {
+          // A move that goes wrong must not stop the game.
+          console.error(error);
         }
+        watch();
+        effects.hurry(PACE);
+      }
       shown = view;
       settle(view);
       if (!wanted) for (const hear of ears) hear(null);
@@ -498,6 +504,7 @@ export function createStage(scene3d, { sound = () => {}, say = () => {} } = {}) 
     clear() {
       for (const god of [...gods.values()]) removeGod(god);
       ground.clear();
+      loose.clear();
       shown = null;
     },
     /** Where the label of a god belongs, in the world. */
