@@ -1,5 +1,6 @@
 // Attacks: a blow from next to the enemy, or something thrown from afar.
 import { easeIn, easeOut, smooth, spread, vec } from "../effects.js";
+import { shade } from "./arrivals.js";
 
 const UP = vec(0, 1, 0);
 
@@ -62,10 +63,62 @@ const BLOWS = {
         t.pose(god, { twist: -1 * side }, 0.12);
         const over = UP.clone().addScaledVector(vec(-dir.z, 0, dir.x), 0.45 * side);
         t.slash(aim.clone().addScaledVector(dir, -0.75), dir, over.cross(dir).multiplyScalar(side), { color: 0xffffff, rim: god.style.edge, big: 1.35 * (god.style.big ?? 1), seconds: 0.4 });
+        // What the blade is made of flies off along its way.
+        const tint = god.style.bow ? [0xff5a4a, 0xffd34d, 0x6dff7a, 0x4fb0ff, 0xa06bff] : god.style.hot ? [0xffb03a, 0xff5a1a] : null;
+        if (tint)
+          for (let i = 0; i < 46; i++) {
+            const a = (i / 45 - 0.5) * 2.6 * side;
+            const out = dir.clone().applyAxisAngle(UP, a);
+            t.wait((i / 45) * 0.12).then(() => t.spark(aim.clone().addScaledVector(dir, -0.75).addScaledVector(out, 1.25).add(vec(0, spread() * 0.2, 0)), out.multiplyScalar(0.8).setY(god.style.hot ? 1.1 : 0.2), { color: tint[i % tint.length], life: 0.7, big: 0.13 }));
+          }
         await t.wait(0.075);
         await land();
       },
     });
+  },
+  /** Loki waves at them from the front, and stabs from behind. */
+  async trick(t, god, { dir, far, aim, land }) {
+    const { color, edge, rim } = god.style;
+    const here = god.node.position.clone();
+    t.sound("step", { key: "flame" });
+    shade(t, god, vec(dir.x * 0.3, 0, dir.z * 0.3), color, 0.75);
+    await t.dissolve(god, 1, 0.12, color);
+    const { yaw } = god.pose;
+    Object.assign(god.pose, { x: dir.x * (far + 0.78), z: dir.z * (far + 0.78), y: 0.15, yaw: yaw + Math.PI });
+    const behind = here.clone().add(vec(dir.x * (far + 0.8), 0, dir.z * (far + 0.8)));
+    t.veil(behind, { color, rim, wide: [0.4, 0.55], tall: [0.7, 2], seconds: 0.5, flow: 2.2, soft: 0.8 });
+    await t.dissolve(god, 0, 0.1, color);
+    t.pose(god, { bx: -dir.x * 0.4, bz: -dir.z * 0.4 }, 0.08);
+    t.sound("swing", { key: "slash" });
+    const back = dir.clone().negate();
+    for (const side of [1, -1]) t.slash(aim.clone().addScaledVector(dir, 0.6), back, vec(-dir.z * side, 0.7, dir.x * side), { color: 0xffffff, rim: edge, big: 1.15, seconds: 0.34 });
+    await t.wait(0.07);
+    await land();
+    t.wait(0.12).then(async () => {
+      await t.dissolve(god, 1, 0.12, color);
+      Object.assign(god.pose, { x: 0, z: 0, y: 0, bx: 0, bz: 0, yaw });
+      t.veil(here, { color, rim, wide: [0.4, 0.55], tall: [0.6, 1.8], seconds: 0.45, flow: 2.2, soft: 0.8 });
+      if (t.gods.get(god.id) === god) await t.dissolve(god, 0, 0.16, color);
+      t.pose(god, { yaw: 0 }, 0.3);
+    });
+  },
+  /** The serpent of Asclepius bites; he only holds the staff. */
+  async bite(t, god, { dir, aim, land }) {
+    const { color } = god.style;
+    t.pose(god, { bx: dir.x * 0.3, bz: dir.z * 0.3, squash: 0.03 }, 0.16).then(() => t.rest(god, 0.45));
+    t.sound("swing");
+    const from = god.node.position.clone().setY(god.node.position.y + god.lift + 1.2);
+    const side = vec(-dir.z, 0, dir.x);
+    const heads = [1, -1].map(() => from.clone());
+    const cuts = heads.map((head, i) => t.ribbon(() => head, { color: i ? 0x8af0b0 : color, wide: 0.13, long: 24, glow: 1.2 }));
+    await t.run(0.26, (n) =>
+      heads.forEach((head, i) => {
+        const coil = Math.sin(n * 9 + i * Math.PI) * 0.45 * (1 - n * 0.7);
+        head.lerpVectors(from, aim, n).addScaledVector(side, coil).add(vec(0, Math.sin(n * Math.PI) * 0.35, 0));
+      }), easeIn);
+    for (const cut of cuts) cut();
+    for (const i of [-1, 1]) t.slash(aim.clone().addScaledVector(dir, -0.35), dir, vec(0, i, 0), { color: 0xffffff, rim: color, big: 0.75, sweep: 2, inner: 0.7, seconds: 0.26 });
+    await land();
   },
   /** Many cuts, faster than one can count. */
   flurry: (t, god, { dir, far, aim, land }) =>
@@ -277,9 +330,14 @@ async function shoot(t, god, { dir, aim, event, land }) {
     );
     return land();
   }
+  if (shot.snake) {
+    t.sound("shoot", { key: "ghost" });
+    await Promise.all([1, -1].map((side) => t.missile(from, aim, { color: side > 0 ? color : 0x8af0b0, big: 0.16, arc: 0.4, swerve: side * 0.8, wide: 0.15, fast: 0.85 })));
+    return land();
+  }
   const thing = shot.prop ? t.propOf(shot.prop) : null;
   thing?.scale.setScalar(big * (special ? 1.25 : 1));
-  t.sound("shoot", { key: { arrow: "arrow", fireArrow: "arrow", mistletoe: "arrow", hammer: "throw", apple: "throw" }[shot.prop] ?? "spear", at: from });
+  t.sound("shoot", { key: { arrow: "arrow", fireArrow: "arrow", mistletoe: "arrow", hammer: "throw", apple: "throw", sword: "throw", kopis: "throw", scythe: "throw", boulder: "throw" }[shot.prop] ?? "spear", at: from });
   let turned = 0;
   const flight = {
     color, thing, arc: shot.arc ?? 0.5, swerve: shot.swerve ?? 0, wide: (shot.wide ?? 0.1) * (special ? 1.4 : 1), big: thing ? 0.12 : (shot.big ?? 0.16),
@@ -303,6 +361,7 @@ async function shoot(t, god, { dir, aim, event, land }) {
     t.wave(ground, color, 2.1);
     t.jolt(ground, 0.14, 1.6);
   }
+  if (shot.breaks) t.rubble(aim, { count: 16, dir, force: 2.4, up: 2.2, big: 0.12, color: 0x6f7488 });
   if (shot.back) {
     // The hammer always comes home.
     const home = t.propOf(shot.prop);

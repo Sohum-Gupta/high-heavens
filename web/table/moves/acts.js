@@ -2,6 +2,7 @@
 // stage.js), `event` the line. `take` picks lines out of those that come of it;
 // whatever is not taken is acted out afterwards, one by one.
 import { easeIn, easeOut, outBack, smooth, spread, vec } from "../effects.js";
+import { arrivals, common } from "./arrivals.js";
 import { crush, free, step } from "./step.js";
 import { attack } from "./strike.js";
 
@@ -36,32 +37,23 @@ export const acts = {
     god.node.visible = false;
     god.look.gone.value = 1;
     await Promise.race([god.figure.userData.ready, t.run(1.5)]);
-    t.sound("invoke");
-    t.seal(at, kindOf(seat), color, { big: 1.25, seconds: 1.7, turn: 2 });
-    t.gather(at.clone().setY(0.8), { count: 40, color, reach: 1.8, seconds: 0.35 });
-    await t.run(0.2);
-    if (seat === 0) t.bifrost(at, 0.95);
-    else {
-      t.beam(at, 0xffcf7a, 1.1, 1.05);
-      t.veil(at, { color: 0xfff0c8, rim: 0xffa030, wide: [0.9, 0.55], tall: [5, 6], bands: 6, twist: 0.4, rough: 0.5, seconds: 0.95, flow: 0.6 });
-    }
-    await t.run(0.2);
-    god.settled = true;
-    god.pose.y = 3.6;
-    god.pose.yaw = seat ? -3 : 3;
-    god.node.visible = true;
-    t.dissolve(god, 0, 0.42, seat === 0 ? 0xbfe4ff : 0xffe0a0);
-    t.pose(god, { yaw: 0 }, 0.5, easeOut);
-    await t.pose(god, { y: 0, squash: -0.1 }, 0.36, easeIn);
-    t.sound("land", { key: "stomp", by: id });
-    t.pose(god, { squash: 0.17 }, 0.06).then(() => t.rest(god, 0.35, outBack));
-    t.flare(at.clone().setY(0.5), color, 2.6, 0.35);
-    t.wave(at, color, 2.2);
-    t.dust(at, { count: 16, force: 2.2, color: seat ? 0xa8987f : 0x7f8fa8 });
-    t.burst(at.clone().setY(0.2), { count: 44, color: style.color, force: 2.6, up: 2.2 });
-    t.jolt(at, 0.16, 2);
-    t.shake(0.3);
-    await Promise.all(crushed.map((e) => crush(t, e)));
+    const breaks = [];
+    await (arrivals[id] ?? common)(t, god, at, {
+      call: () => t.sound("invoke"),
+      /** It stands. A heavy one makes the stones jump. */
+      touch({ color: light = color, heavy = true, big = 1 } = {}) {
+        t.sound("land", heavy ? { key: "stomp", by: id } : { by: id });
+        t.pose(god, { squash: heavy ? 0.17 : 0.07, y: 0 }, 0.06).then(() => t.rest(god, 0.35, outBack));
+        t.flare(at.clone().setY(0.5), light, heavy ? 1.8 * big : 1.2, 0.3);
+        t.wave(at, light, 2.2 * big);
+        t.dust(at, { count: heavy ? 16 : 6, force: heavy ? 2.2 : 1.2, color: seat ? 0xa8987f : 0x7f8fa8 });
+        t.burst(at.clone().setY(0.2), { count: heavy ? 44 : 26, color: style.color, force: heavy ? 2.6 : 1.6, up: 2.2 });
+        t.jolt(at, heavy ? 0.16 * big : 0.05, heavy ? 2 : 1);
+        if (heavy) t.shake(0.3 * big);
+        breaks.push(...crushed.map((e) => crush(t, e)));
+      },
+    });
+    await Promise.all(breaks);
     // Its rings rise out of the ground under its feet.
     const { health } = t.cards[id];
     for (let i = 0; i < health; i++) {

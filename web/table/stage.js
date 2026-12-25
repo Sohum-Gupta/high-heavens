@@ -10,9 +10,11 @@ import { createEffects, smooth, vec } from "./effects.js";
 import { createFigure, life } from "./figures.js";
 import { createGround } from "./ground.js";
 import { abilities } from "./moves/abilities.js";
+import { drawings } from "./moves/arrivals.js";
 import { styleOf } from "./moves/gods.js";
 import { acts } from "./moves/acts.js";
 import { powers } from "./moves/powers.js";
+import { BEASTS, beastOf } from "./beasts.js";
 import { PROPS, propOf } from "./props.js";
 import { createRings, RING } from "./rings.js";
 
@@ -29,6 +31,7 @@ export function createStage(scene3d, { sound = () => {}, say = () => {} } = {}) 
   const effects = createEffects(scene3d);
   const { run, spark, puff } = effects;
   for (const name of PROPS) effects.warm(propOf(name));
+  for (const name of BEASTS) effects.warm(beastOf(name));
 
   // --- rings -------------------------------------------------------------------
   const rings = createRings(scene, MOST);
@@ -81,7 +84,9 @@ export function createStage(scene3d, { sound = () => {}, say = () => {} } = {}) 
   let fury = null; // the side that is berserk this turn
   const heights = Object.fromEntries(HEXES.map(({ id }) => [id, 0]));
 
-  function addGod(id, seat, hex) {
+  /** Copies of gods that are not in the game: masks and false images. */
+  const doubles = new Set();
+  function build(id, seat, hex) {
     const { pantheon } = CARDS[id];
     const node = new THREE.Group();
     const figure = createFigure(id, pantheon);
@@ -102,11 +107,22 @@ export function createStage(scene3d, { sound = () => {}, say = () => {} } = {}) 
       rings: true, // whether its rings are shown
     };
     god.look.edge.value.set(god.style.color);
+    return god;
+  }
+  function addGod(id, seat, hex) {
+    const god = build(id, seat, hex);
     gods.set(id, god);
+    return god;
+  }
+  /** A false god. It has no rings, and is taken away with removeGod. */
+  function addDouble(id, seat, hex) {
+    const god = Object.assign(build(id, seat, hex), { rings: false, double: true });
+    doubles.add(god);
     return god;
   }
   function removeGod(god) {
     scene.remove(god.node);
+    doubles.delete(god);
     // The painted statue shares its shape and picture with the next one.
     god.figure.traverse((part) => part.isMesh && part.material.dispose());
     if (gods.get(god.id) === god) gods.delete(god.id);
@@ -161,7 +177,7 @@ export function createStage(scene3d, { sound = () => {}, say = () => {} } = {}) 
         matrix.makeTranslation(at.x + Math.sin(i * 2.4) * 0.008, at.y + RING * (i + 0.5) + 0.004, at.z + Math.cos(i * 1.7) * 0.008);
         rings[kind].setMatrixAt(count[kind]++, matrix);
       });
-    for (const god of gods.values()) {
+    for (const god of [...gods.values(), ...doubles]) {
       const { figure, node, look, pose: p } = god;
       const lying = god.settled && ground.get(god.hex);
       const below = lying ? stackOf(lying) : [];
@@ -301,7 +317,7 @@ export function createStage(scene3d, { sound = () => {}, say = () => {} } = {}) 
     /** Every sound comes with whose moment it is: a god or a card, and where that is. */
     sound: (name, more = {}) => sound(name, { by, at: gods.get(more.by ?? by)?.node.position, ...more }),
     tell: (spot, text, kind) => say(spot, text, kind),
-    pose, rest, face, glow, dissolve, jolt, throwRings, addRing, stackOf, addGod, removeGod, standing, high, change,
+    pose, rest, face, glow, dissolve, jolt, throwRings, addRing, stackOf, addGod, addDouble, beastOf, removeGod, standing, high, change,
     colorOf: (seat) => (seat === 0 ? COLORS.norse : COLORS.greek).getHex(),
     homeOf: (seat) => ({ node: board.homes[seat], at: placeOf(BASES[seat]) }),
     lose: (seat, n) => (homes[seat] -= n),
@@ -313,6 +329,7 @@ export function createStage(scene3d, { sound = () => {}, say = () => {} } = {}) 
     act: (event, how) => acts[event.type]?.(t, event, how),
     hits,
   };
+  drawings(t);
   let showCard = () => {};
   let by = null; // the god or the card whose moment it is
 
@@ -354,6 +371,7 @@ export function createStage(scene3d, { sound = () => {}, say = () => {} } = {}) 
 
   /** Puts everything where the view has it, without a word. */
   function settle(view) {
+    for (const god of doubles) removeGod(god);
     for (const god of [...gods.values()]) if (!view.gods[god.id]) removeGod(god);
     for (const now of Object.values(view.gods)) {
       const god = gods.get(now.id) ?? addGod(now.id, now.seat, now.hex);
@@ -481,7 +499,7 @@ export function createStage(scene3d, { sound = () => {}, say = () => {} } = {}) 
     onCard: (fn) => (showCard = fn),
     choose: (id) => (chosen = id),
     clear() {
-      for (const god of [...gods.values()]) removeGod(god);
+      for (const god of [...gods.values(), ...doubles]) removeGod(god);
       ground.clear();
       loose.clear();
       shown = null;
