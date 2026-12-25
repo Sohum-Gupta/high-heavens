@@ -68,3 +68,10 @@ export function cardHtml(id, { tag = "button", extra = "", attributes = "" } = {
     ${god ? `<ul class="stats">${STATS.map(([key, word]) => `<li title="${word}">${icon(key)}<b>${c[key]}</b><span>${word}</span></li>`).join("")}</ul>` : ""}
     <span class="text${c.text.length > 105 ? " full" : ""}">${god ? `<h4>${c.power}${free ? "" : '<i class="cost" title="Costs 1 action">1 action</i>'}</h4>` : ""}<p>${c.text}</p></span><span class="edge"></span></${tag}>`;
 }
+
+/** The same in a few lines, for a small screen. */
+export function brief(id) {
+  const c = CARDS[id];
+  const numbers = c.kind === "god" ? STATS.map(([key, word]) => `<span title="${word}">${icon(key)}${c[key]}</span>`).join(" ") : "";
+  return `<div class="brief ${c.pantheon}"><b>${c.name}</b>${numbers}<p>${c.kind === "god" ? `${c.power}: ` : ""}${c.text}</p></div>`;
+}

@@ -196,7 +196,7 @@ export function createBoard(stage) {
   const homes = [asgard(), olympus()].map((home, seat) => {
     home.position.copy(placeOf(BASES[seat]));
     home.traverse((part) => {
-      part.castShadow = part.receiveShadow = true;
+      part.castShadow = part.receiveShadow = part.isMesh; // not its fire: that costs six pictures
     });
     group.add(home);
     // The painted building takes the place of the plain one once it is here.

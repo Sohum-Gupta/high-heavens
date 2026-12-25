@@ -443,6 +443,7 @@ export function createStage(scene3d, { sound = () => {}, say = () => {} } = {}) 
         }
         end = 0;
       }
+      for (const hear of starts) hear(event);
       if (STARTS.has(event.type)) while (list[end] && !STARTS.has(list[end].type)) end++;
       const after = list.splice(0, end);
       /** Takes the lines of some kinds out of what comes of this one. */
@@ -458,6 +459,7 @@ export function createStage(scene3d, { sound = () => {}, say = () => {} } = {}) 
   }
   /** The more there is still to show, the faster it goes. */
   const hurry = (view) => effects.hurry(wanted ? Math.min(2.2, 1.1 + Math.max(0, wanted.log.length - view.log.length) * 0.15) : PACE);
+  scene3d.moving = () => busy;
   async function follow() {
     if (busy) return;
     busy = true;
@@ -481,11 +483,12 @@ export function createStage(scene3d, { sound = () => {}, say = () => {} } = {}) 
       }
       shown = view;
       settle(view);
-      if (!wanted) for (const hear of ears) hear(null);
+      if (!wanted) for (const hear of [...starts, ...ears]) hear(null);
     }
     busy = false;
   }
   const ears = new Set();
+  const starts = new Set();
 
   return {
     board,
@@ -499,6 +502,7 @@ export function createStage(scene3d, { sound = () => {}, say = () => {} } = {}) 
     isBusy: () => busy,
     /** Calls back after every acted line, and with null once all is still. */
     onEvent: (ear) => ears.add(ear),
+    onEventStart: (ear) => starts.add(ear),
     onCard: (fn) => (showCard = fn),
     choose: (id) => (chosen = id),
     clear() {

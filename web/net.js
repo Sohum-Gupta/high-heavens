@@ -338,8 +338,13 @@ export function connectTo({
   const client = {
     /** Whether the page comes from a server that has online tables. */
     async hosted() {
-      const answer = await once("health", {}).catch(() => null);
-      return answer?.game === "high-heavens";
+      // A slow computer can miss the first answer while it builds the table.
+      for (const rest of [...TRIES, 0]) {
+        const answer = await once("health", {}).catch(() => null);
+        if (answer) return answer.game === "high-heavens";
+        if (rest) await pause(rest);
+      }
+      return false;
     },
     async create({ name, side, first, minutes }) {
       const key = newKey();

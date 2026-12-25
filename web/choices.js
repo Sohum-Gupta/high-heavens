@@ -23,6 +23,12 @@ function fits({ hexes, ordered }, picks) {
 }
 
 const KIND = { melee: "hit", range: "hit", move: "go", invoke: "go", acquire: "take" };
+/** Where several things can be done on a hex, the last of these colours it. */
+const RANK = ["own", "use", "go", "take", "hit"];
+
+/** Whether an attack only hits the attacker's own side, which is allowed but rarely meant. */
+const ownSide = ({ hits }, view) =>
+  Boolean(hits?.length) && hits.every(({ target }) => (view.gods[target.god]?.seat ?? target.seat) === view.turn.seat);
 
 /**
  * What can be done with `chosen` after clicking `picks`: `ready` are choices
@@ -42,8 +48,10 @@ export function offers(view, chosen, picks) {
     const more = path.ordered
       ? path.hexes.slice(picks.length, picks.length + 1)
       : path.hexes.filter((hex) => !picks.includes(hex));
-    for (const hex of more)
-      if (next.get(hex) !== "hit") next.set(hex, KIND[choice.type] ?? "use");
+    const kind = ownSide(choice, view) ? "own" : (KIND[choice.type] ?? "use");
+    for (const hex of more) {
+      if (RANK.indexOf(kind) >= RANK.indexOf(next.get(hex))) next.set(hex, kind);
+    }
   }
   return { ready, next };
 }

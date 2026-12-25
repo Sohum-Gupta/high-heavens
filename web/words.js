@@ -51,7 +51,7 @@ export function label(choice, view) {
     case "pick":
       return [name(choice.card), smites(key)];
     case "invoke":
-      return ["Invoke here", name(choice.card)];
+      return ["Bring in", name(choice.card)];
     default:
       return [type, ""];
   }

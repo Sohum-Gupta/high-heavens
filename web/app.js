@@ -2,7 +2,7 @@
 // clicks that turn into choices. It only ever knows what `state.view` tells.
 import { CARDS } from "../game/cards.js";
 
-import { cardHtml, crest, face, icon, safe, sign } from "./cards.js";
+import { brief, cardHtml, crest, face, icon, safe, sign } from "./cards.js";
 import { offers, ownerOf } from "./choices.js";
 import { openDoor } from "./door.js";
 import { GUIDE } from "./guide.js";
@@ -37,7 +37,7 @@ const LOOKS = [
   ["behind", "From behind your own side"],
 ];
 const PEOPLE = ["norse", "greek"];
-const LIGHT = { hit: 0xff4b36, go: 0x55b4ff, take: 0xffc04d, use: 0xb98cff, here: 0xe8efff, picked: 0xffe9a8 };
+const LIGHT = { hit: 0xff4b36, own: 0x7d4a4a, go: 0x55b4ff, take: 0xffc04d, use: 0xb98cff, here: 0xe8efff, picked: 0xffe9a8 };
 
 const ui = {
   table: null,
@@ -52,6 +52,9 @@ const ui = {
   drawer: false,
   read: 0, // how many chat lines have been seen
   still: true, // nothing is moving on the table
+  acting: null, // the seat whose moves are being shown
+  saying: "", // what happens in them just now
+  arrived: false, // the friend came while nobody looked
 };
 globalThis.table = { ui, scene, stage }; // for the browser tests
 
@@ -261,6 +264,14 @@ function float(at, text, kind) {
   node.addEventListener("animationend", () => node.remove());
 }
 
+/** Says what the other side does while the table shows it. */
+stage.onEventStart((e) => {
+  if (!e) ui.saying = "";
+  else if (e.type === "turn") Object.assign(ui, { acting: e.seat, saying: "" });
+  else if (!["draw", "discard"].includes(e.type)) ui.saying = line(e) || ui.saying;
+  if (ui.state?.view && at(".ask")) set(at(".ask"), ask(choicesNow()));
+});
+
 stage.onCard((id, seat) => {
   cast.className = seat === 0 ? "west" : "east";
   cast.innerHTML = cardHtml(id, { tag: "div" });
@@ -381,36 +392,60 @@ function draw() {
   drawTip();
   drawStory();
   drawFront();
+  drawTitle();
 }
+
+/** The tab (and the Mac app's icon) tells when the table needs somebody who is looking elsewhere. */
+const looking = () => !document.hidden && document.hasFocus();
+function drawTitle() {
+  if (looking()) ui.arrived = false;
+  const { state } = ui;
+  const news = !state?.online || looking() || state.view?.result ? "" : mine() ? "Your turn" : ui.arrived ? "Your friend is here" : "";
+  document.title = news ? `${news} - High Heavens` : "High Heavens";
+}
+for (const type of ["focus", "blur", "visibilitychange"]) addEventListener(type, drawTitle, true);
 
 function ask(now) {
   const { state, chosen } = ui;
   const { decision, result, turn } = state.view;
   if (!state.line.up) return "<p>Lost the connection. Trying again.</p>";
   if (result || ui.curtain) return "";
+  if (!ui.still && ui.saying && ui.acting !== state.me) return `<p>${ui.saying}</p>`;
   if (!mine()) {
     if (state.me === null) return `<p>You are watching. ${SIDES[turn.seat]} turn.</p>`;
-    return `<p>${safe(state.players[turn.seat]?.name ?? SIDES[turn.seat])} is choosing.</p>`;
+    const other = state.players[turn.seat];
+    return `<p>${other?.computer ? "The computer" : safe(other?.name ?? SIDES[turn.seat])} is thinking.</p>`;
   }
   if (decision.kind === "discard") return "<p>Click cards you want to throw away, then pass the turn.</p>";
   const done = decision.choices.some((c) => c.type === "done") ? '<button data-id="done">Done</button>' : "";
   if (decision.task?.cards)
     return `<p>Throw one of these away. The other goes back.</p><div class="seen">${decision.choices.map((c) => cardHtml(c.key, { attributes: `data-id="${c.id}"` })).join("")}</div>`;
+  if (!chosen && turn.points && !Object.values(state.view.gods).some((g) => g.seat === state.me) && decision.choices.some((c) => c.type === "invoke"))
+    return "<p>Bring in a god: choose its card, then a hex behind your home.</p>";
   if (!chosen) return `<p>${turn.points ? "Choose a god or a card." : "No actions left. End your turn, or use a free ability."}</p>`;
   const plain = ui.menu ? [] : now.ready;
   const buttons = plain.map((c) => {
     const [what, more] = label(c, state.view);
     return `<button data-id="${safe(c.id)}">${what}${more ? ` <small>${more}</small>` : ""}</button>`;
   }).join("");
-  const words = now.next.size
-    ? decision.kind === "step" || ui.picks.length ? "Choose the next lit hex." : `Choose a lit hex for ${name(chosen)}.`
+  const words = ui.menu ? `What should ${name(chosen)} do here?`
+    : now.next.size
+    ? decision.kind === "step" || ui.picks.length ? "Choose the next lit hex." : `Choose a hex for ${name(chosen)}${legend(now.next, CARDS[chosen].kind === "god" && !state.view.gods[chosen])}`
     : plain.length ? "" : `${name(chosen)} can do nothing now.`;
   return `${words ? `<p>${words}</p>` : ""}${buttons}${done}`;
 }
 
+/** What the colours of the lit hexes mean. */
+const MEANS = { go: "move", hit: "attack", take: "pick up", use: "ability" };
+function legend(next, enters) {
+  if (enters) return " to enter on.";
+  const kinds = Object.keys(MEANS).filter((kind) => [...next.values()].includes(kind));
+  return `<span class="legend">${kinds.map((kind) => `<i style="--c:#${LIGHT[kind].toString(16)}"></i>${CARDS[ui.chosen].kind === "god" ? MEANS[kind] : "play"}`).join(" ")}</span>`;
+}
+
 function drawInspect() {
   const id = ui.chosen ?? ui.shown;
-  set(at(".inspect"), id && CARDS[id] ? cardHtml(id, { tag: "div" }) : "");
+  set(at(".inspect"), id && CARDS[id] ? cardHtml(id, { tag: "div" }) + brief(id) : "");
 }
 
 function drawMenu({ ready }) {
@@ -511,8 +546,10 @@ function drawFront() {
       <button data-do="guide">How to play</button>
       ${state.link ? '<button data-do="link">Copy the link to this table</button>' : ""}
       <button data-do="graphics">Graphics: ${settings.fine ? "full" : "simple"}</button>
-      ${v.result || state.me === null ? "" : '<button class="grave" data-do="resign">Give up this game</button>'}
+      ${v.result || state.me === null ? "" : '<button class="grave" data-do="giveUp">Give up this game</button>'}
       <button data-do="leave">Leave the table</button>`);
+  else if (sheet === "resign" && !v.result)
+    html = panel("Give up this game?", `${SIDES[1 - state.me]} victory. This cannot be undone.`, '<button class="main" data-do="close">Keep playing</button><button class="grave" data-do="resign">Give up</button>');
   else if (v.result && ui.still && sheet !== "seen") {
     const [head, why] = ending(v.result);
     const offer = state.rematch;
@@ -576,6 +613,7 @@ const commands = {
     }
     location.reload();
   },
+  giveUp: () => open("resign"),
   resign() {
     open(null);
     attempt(ui.table.resign());
@@ -620,6 +658,7 @@ function sit(table) {
   sheet = null;
   build();
   document.body.classList.add("playing");
+  ui.arrived = table.state.online && !looking();
   // Two people at one device, and no computer between them.
   stage.clear();
   scene.look("board");
@@ -640,7 +679,10 @@ function sit(table) {
       clear();
       ui.shown = null;
     }
-    if (before?.view && state.view && before.view.turn.number !== state.view.turn.number) clear();
+    if (before?.view && state.view && before.view.turn.number !== state.view.turn.number) {
+      clear();
+      ui.shown = null;
+    }
     const moved = before?.view?.log.length !== state.view?.log.length || first;
     // A phone held upright fits the board only when it is seen lengthwise.
     if (first && innerWidth < innerHeight * 0.9) scene.look("behind", state.me === 1 ? 1 : -1);
@@ -665,6 +707,7 @@ function leave() {
   hud.innerHTML = "";
   set(front, "");
   history.replaceState(null, "", location.pathname);
+  drawTitle();
   door();
 }
 /** Until the last move has been shown, or for ten seconds: a page nobody looks at stands still. */

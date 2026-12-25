@@ -30,7 +30,7 @@ ul, ol { list-style: none; padding: 0; }
 [hidden] { display: none !important; }
 #world, #tags, #hud, #front, #cast { position: fixed; inset: 0; }
 #world canvas { display: block; width: 100%; height: 100%; touch-action: none; outline: none; }
-#tags, #hud, #cast { pointer-events: none; overflow: hidden; }
+#tags, #hud, #cast { pointer-events: none; overflow: clip; }
 #hud :is(button, input, .drawer, .hand .card) { pointer-events: auto; }
 #world canvas { opacity: 0; transition: opacity 1.4s; } .seen #world canvas { opacity: 1; }
 body { background: radial-gradient(ellipse at 22% 60%, #17325c, #0000 55%), radial-gradient(ellipse at 78% 45%, #6b4a45, #0000 60%), #0b0e1e; }
@@ -139,6 +139,7 @@ button.grave { border-image-source: url(art/ui/button-red.webp) !important; }
 footer:has(.hand .card:hover) .ask { opacity: 0; }
 .ask p { padding: 5px 44px; text-align: center; font-weight: 700; text-shadow: 0 1px 4px #000; background: linear-gradient(90deg, #080b1a00, #080b1ae0 18%, #080b1ae0 82%, #080b1a00); border: solid; border-width: 1px 0; border-image: linear-gradient(90deg, #0000, var(--line) 25%, var(--line) 75%, #0000) 1; }
 .ask:empty { display: none; }
+.legend i { display: inline-block; width: 13px; height: 15px; margin: 0 5px 0 14px; vertical-align: -2px; background: var(--c); clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); }
 .ask button { padding: 0.7em 1.3em; } .ask button small { font: 700 14px/1 Alegreya; letter-spacing: 0; margin-left: 4px; }
 .ask .seen { display: flex; gap: 16px; flex-basis: 100%; justify-content: center; }
 .ask .seen .card { --card: 226px; padding: 0; border-image: none; } .ask .seen .card:hover { filter: brightness(1.12); }
@@ -163,8 +164,10 @@ footer:has(.hand .card:hover) .ask { opacity: 0; }
 @keyframes beckon { 50% { filter: brightness(1.12) drop-shadow(0 0 12px #ffbf5a); } }
 
 /* Beside the board */
-.inspect { position: absolute; left: 18px; bottom: 18px; } .inspect .card { --card: clamp(200px, 17vw, 278px); animation: come 0.25s cubic-bezier(0.2, 0.8, 0.3, 1); box-shadow: 0 14px 44px #000c; }
+.inspect { position: absolute; left: 18px; bottom: 18px; } .inspect .card { --card: clamp(180px, 14.2vw, 260px); animation: come 0.25s cubic-bezier(0.2, 0.8, 0.3, 1); box-shadow: 0 14px 44px #000c; }
 @keyframes come { from { opacity: 0; transform: translateX(-24px) rotate(-3deg); } }
+.brief { display: none; padding: 7px 11px 8px; background: linear-gradient(#1b2240f0, #0d1125f0); box-shadow: inset 0 0 0 1px var(--line), 0 6px 20px #0009; font-size: 13px; line-height: 1.2; }
+.brief b { font: 700 14px/1.2 Cinzel, serif; color: var(--gold); margin-right: 8px; } .brief span { white-space: nowrap; margin-right: 7px; font-weight: 800; } .brief .i { color: #cfd8ea; margin-right: 2px; } .brief .i.health { color: #e8413c; } .brief p { margin-top: 3px; }
 #hud aside { position: absolute; right: 18px; top: 128px; bottom: 210px; display: flex; flex-direction: column; align-items: end; gap: 8px; pointer-events: none; }
 .tab { --wide: 12px; padding: 0.7em 1.1em; font-size: 14px; display: flex; gap: 7px; align-items: center; } .tab .sign { width: 17px; height: 17px; }
 .tab i { font: 800 13px/18px Alegreya; background: #b8261f; color: #fff; border-radius: 9px; padding: 0 6px; }
@@ -249,8 +252,11 @@ nav button { width: 44px; height: 42px; display: grid; place-items: center; colo
   #hud header { padding: 6px 8px; gap: 6px; } .side { --crest: 52px; column-gap: 6px; } .side .who { font-size: 14px; } .side h2, .norse h2 { font-size: 16px !important; } .life { height: 26px; margin-bottom: 4px; } .life b { font-size: 14px; } .piles span { display: none; } .piles { font-size: 13px; }
   .roster { gap: 5px; } .roster button { font-size: 15px; } .roster b { font-size: 11px; height: 14px; min-width: 14px; line-height: 14px; }
   .turn { padding: 8px 20px 7px; margin-top: -6px; gap: 2px; } .turn p { font-size: 14px; } .points, .points img { min-height: 0; height: 25px; }
-  .inspect { bottom: calc(var(--card) * 1.2 + 60px); left: 8px; } .inspect .card { --card: 168px; }
-  .hand { padding: 0 146px 0 14px; justify-self: start; } .tools { width: 138px; right: 6px; bottom: 6px; gap: 4px; } .tools button { padding: 0.5em 0.2em; } .tools .end { padding: 0.8em 0.3em; } .tools .end b { font-size: 15px; } .tools .end small { font-size: 13px; }
+  /* No room for a whole card beside the board: its words alone, next to the hand. */
+  .tools button:not(.end) svg { display: none; }
+  .inspect .card { display: none; } .brief { display: block; }
+  .inspect { left: auto; right: 152px; bottom: 8px; width: min(330px, calc(100vw - 152px - var(--card) * 5 - 6px)); }
+  .hand { padding: 0 146px 0 26px; justify-self: start; } .tools { width: 138px; right: 6px; bottom: 6px; gap: 4px; } .tools button { padding: 0.5em 0.2em; } .tools .end { padding: 0.8em 0.3em; } .tools .end b { font-size: 15px; } .tools .end small { font-size: 13px; }
   #hud nav, #hud aside { top: 92px; } #hud nav { left: 8px; } #hud aside { right: 8px; } .ask { font-size: 16px; } .ask p { padding: 4px 26px; }
   .hand .card:hover { transform: translateY(-80%) scale(1.7); }
 }
@@ -269,7 +275,7 @@ nav button { width: 44px; height: 42px; display: grid; place-items: center; colo
   .hand .card:not(:hover, .chosen) .text { bottom: 8cqw; }
   .hand .card:hover { transform: translateY(-85%) scale(1.9); } .hand .card:first-child { transform-origin: 0 160%; } .hand .card:last-child { transform-origin: 100% 160%; }
   #hud footer { padding-bottom: 62px; } .tools { inset: auto 6px 6px; width: auto; grid-template-columns: 1fr 1fr 1.7fr; align-items: stretch; } .tools .end { grid-column: auto; } .tools .end b { font-size: 14px; }
-  .inspect { bottom: calc(var(--card) * 1.4 + 116px); }
+  .inspect { left: 52px; right: 112px; top: 126px; bottom: auto; width: auto; }
   .title img { height: 19vw; } .title img:first-child { margin-bottom: -4vw; } .call { font-size: 15px; }
   .ways button { --wide: 14px; padding: 0.9em 0.8em; gap: 10px; font-size: 14px; letter-spacing: 0; min-height: 74px; } .ways .sign { width: 24px; height: 24px; } .ways small { font-size: 14px; }
   .sheet { padding: 38px 32px 36px; gap: 13px; } .sheet::after { border-image-width: 56px; } .sheet::before { inset: 12px; } .sheet h1 { font-size: 24px; } .sheet.end h1 { font-size: 30px; }
@@ -282,16 +288,19 @@ nav button { width: 44px; height: 42px; display: grid; place-items: center; colo
   #hud aside { top: 158px; }
   :root { --card: clamp(166px, 9.8vw, 230px); } .hand { padding: 0 270px 0 180px; }
 }
-/* A phone on its side. */
-@media (max-height: 480px) and (min-width: 641px) {
+/* Low windows. */
+@media (max-height: 640px) and (min-width: 641px) {
   .side { grid-template: "home who" auto "life life" auto "army piles" auto / auto minmax(0, 1fr); } .side.greek { grid-template: "who home" auto "life life" auto "piles army" auto / minmax(0, 1fr) auto; }
   .piles { justify-content: end; margin-top: 0; } .greek .piles { justify-content: start; }
+}
+/* A phone on its side. */
+@media (max-height: 480px) and (min-width: 641px) {
   .ways { grid-template-columns: repeat(4, minmax(0, 1fr)); width: 100%; gap: 6px; } .ways button { --wide: 14px; padding: 0.7em; gap: 9px; font-size: 14px; } .ways .sign { width: 22px; height: 22px; } .ways small { font-size: 13px; }
   .title img { height: 18vh; } .call { font-size: 15px; }
   .turn p { font-size: 13px; } .ask { min-height: 40px; padding-bottom: 6px; }
   #hud nav { top: 88px; } #hud nav button { width: 36px; height: 34px; }
-  .tools button:not(.end) svg { display: none; } .tools .end b { font-size: 13.500px; }
-  #hud aside { bottom: 104px; } .inspect { left: 52px; bottom: auto; top: 88px; } .inspect .card { --card: 128px; }
+  .tools .end b { font-size: 13.500px; }
+  #hud aside { bottom: 104px; }
   .sheet { padding: 34px 40px 30px; gap: 9px; } .sheet::after { border-image-width: 52px; } .sheet::before { inset: 11px; } .sheet h1 { font-size: 22px; } .sheet > .crest, .sheet.end > .crest { width: 60px; margin: 0 auto; }
   .sheet .buttons:has(> :nth-child(3)) { grid-template-columns: 1fr 1fr; } .banners .crest, .banners i { width: 44px; height: 44px; } #front { place-items: start center; } #front > .sheet { margin: auto; }
 }

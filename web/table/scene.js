@@ -252,13 +252,20 @@ export function createScene(canvas, { fine = true } = {}) {
   function draw(now) {
     keepUp(now);
     step(now);
+    // Shadows cost as much as the picture itself, so while nothing happens
+    // they are only drawn now and then, for models that arrive late.
+    renderer.shadowMap.needsUpdate = api.moving() || ++still % 10 === 0;
     camera.position.add(offset);
     if (composer) composer.render();
     else renderer.render(scene, camera);
     camera.position.sub(offset);
   }
 
-  return {
+  let still = 0;
+  renderer.shadowMap.autoUpdate = false;
+  const api = {
+    /** Whether something moves on the table. The stage knows. */
+    moving: () => true,
     THREE,
     scene,
     camera,
@@ -283,4 +290,5 @@ export function createScene(canvas, { fine = true } = {}) {
       goHome(true);
     },
   };
+  return api;
 }
