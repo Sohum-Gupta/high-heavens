@@ -368,11 +368,9 @@ function nextTurn(s) {
     }
 }
 
-/** Play one choice by its id, and answer with the new state. */
-export function play(before, seat, id) {
-  const choice = decision(before, seat).choices.find((c) => c.id === id);
-  if (!choice) throw new RuleError("That is not one of the choices now");
-  const s = structuredClone(before);
+/** Does what `choice` says, in place. */
+export function act(s, choice) {
+  const { seat } = s.turn;
   if (choice.type === "end") cleanUp(s);
   else if (choice.type === "discard") {
     fromHand(s, seat, choice.card);
@@ -390,8 +388,17 @@ export function play(before, seat, id) {
     s.turn.points -= free ? 0 : (choice.cost ?? 1);
     perform[choice.type](s, choice);
     checkEnd(s);
-    // The turn ends by itself once nothing is left to choose.
-    if (!s.result && !s.task && actions(s).length === 1) cleanUp(s);
   }
+}
+
+/** Play one choice by its id, and answer with the new state. */
+export function play(before, seat, id) {
+  const choice = decision(before, seat).choices.find((c) => c.id === id);
+  if (!choice) throw new RuleError("That is not one of the choices now");
+  const s = structuredClone(before);
+  act(s, choice);
+  // The turn ends by itself once nothing is left to choose.
+  const acting = choice.type !== "draw" && s.phase === "actions";
+  if (acting && !s.result && !s.task && actions(s).length === 1) cleanUp(s);
   return s;
 }

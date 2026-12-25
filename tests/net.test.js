@@ -299,3 +299,65 @@ test("one device plays by the same interface, and goes on later", async () => {
     ["playing", "Ben"],
   );
 });
+
+test("the computer plays one seat of a table on this device", async () => {
+  const kept = storage();
+  const options = { first: "norse", storage: kept };
+  const computer = { seat: 1, level: "easy", pause: 5 };
+  const table = keep(
+    createLocal({ names: ["Ana", "Computer"], computer, ...options }),
+  );
+  const states = [];
+  table.subscribe((state) => states.push(state));
+  const myTurn = (s) => s.view.result || s.view.turn.seat === s.me;
+  for (let i = 0; i < 60 && !table.state.view.result; i++) {
+    const { view } = await when(table, myTurn);
+    if (view.result) break;
+    await table.choose(pick(view.decision));
+    if (!table.state.canUndo) continue;
+    await table.undo();
+    assert.deepEqual(table.state.view, view);
+    await table.redo();
+  }
+  let itsChoices = 0;
+  for (const { me, view, players, canUndo } of states) {
+    assert.equal(me, 0);
+    assert.equal(view.seats[1].hand, null);
+    assert.deepEqual(
+      players.map((p) => p.computer),
+      [null, "easy"],
+    );
+    if (view.result || view.turn.seat === 0) continue;
+    itsChoices += 1;
+    assert.equal(view.decision.kind, "wait");
+    assert.equal(canUndo, false);
+  }
+  assert.ok(itsChoices > 5);
+
+  // The same opponent after a reload, and on the other side after a swap.
+  await when(table, myTurn);
+  table.leave();
+  const later = keep(createLocal({ ...options, resume: true }));
+  assert.equal(later.state.me, 0);
+  assert.equal(later.state.players[1].computer, "easy");
+  await later.resign();
+  assert.equal(later.state.view.result.winner, 1);
+  await later.rematch({ swap: true });
+  assert.equal(later.state.me, 1);
+  assert.equal(later.state.players[0].computer, "easy");
+  // Norse begins, so the computer does.
+  assert.equal(await later.choose("end"), false);
+  await when(later, myTurn);
+});
+
+test("the computer waits before each choice, and stops when we leave", async () => {
+  const computer = { seat: 0, level: "easy", pause: 60 };
+  const table = createLocal({ first: "norse", computer, storage: storage() });
+  const start = performance.now();
+  await when(table, (s) => s.move === 2);
+  assert.ok(performance.now() - start > 110);
+  table.leave();
+  const { state } = table;
+  await new Promise((done) => setTimeout(done, 200));
+  assert.equal(table.state, state);
+});

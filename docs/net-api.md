@@ -22,6 +22,8 @@ if (invitationIn(location.hash)) {
   });
 }
 // On one device: table = createLocal({ names: ["Ana", "Ben"], first: "random" });
+// Against the computer, which plays Greek here:
+// table = createLocal({ names: ["Ana", "Computer"], computer: { seat: 1, level: "hard" } });
 
 table.subscribe((state) => draw(state));
 await table.choose(state.view.decision.choices[0].id);
@@ -59,6 +61,22 @@ await table.choose(state.view.decision.choices[0].id);
 - Names and chat are what people typed. Show them as text, never as HTML.
 
 Failed calls throw an `Error` with a message for the player.
+
+## Against the computer
+
+`createLocal({ computer: { seat, level, pause } })` lets the computer play one
+seat (0 Norse, 1 Greek). `level` is `"easy"`, `"medium"` or `"hard"`.
+
+- `me` stays the seat of the person, and `view` never shows the computer's hand.
+- The computer makes one choice at a time, each a new state, with at least
+  `pause` milliseconds before each (900 unless given). While it plays,
+  `view.decision.kind` is `"wait"`, and `choose`, `undo` and `redo` answer false.
+- `undo` takes back only the person's own choices, until they end their turn.
+- `players[seat].computer` is the level, or null for a person.
+- `createLocal({ resume: true })` goes on with the same opponent. `rematch({ swap:
+  true })` gives it the other side.
+- Call `table.leave()` when the table closes, or the computer plays on.
+- It thinks in a web worker (`game/bot-worker.js`), so animations keep running.
 
 ## Files
 

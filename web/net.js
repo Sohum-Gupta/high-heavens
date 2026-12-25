@@ -15,7 +15,10 @@
 //   client.open(id)                             -> table, with a seat we have
 //   client.myTables()                           -> [{ id, name, at }], newest first
 //   client.forget(id)
-//   createLocal({ names, first, resume })       -> table on this device
+//   createLocal({ names, first, resume, computer })  -> table on this device
+//        computer: { seat, level, pause } lets the computer play that seat;
+//                  level: "easy" | "medium" | "hard"
+//                  pause: ms before each of its choices, 900 unless given
 //
 // `link` is a whole invitation link or just its last part, as in location.hash
 // (`invitationIn(text)` tells whether there is one).
@@ -28,6 +31,7 @@
 //   await table.undo()  .redo()
 //        These three answer true, or false if the table had already moved on or
 //        another choice was still on its way. Then just show the new state.
+//        Against the computer they answer false while it is its turn.
 //   await table.resign()
 //   await table.rematch({ swap })   online, the other player has to agree
 //   await table.say(text)
@@ -42,8 +46,10 @@
 //   problem   why the table is gone, or null
 //   me        our seat (0 Norse, 1 Greek), or null for somebody who watches. On
 //             one device it is whoever has to choose, so it changes by itself.
+//             Against the computer it stays the seat of the person.
 //   view      viewFor(game, me), or null before the game
-//   players   [norse, greek], each { name, host, here } or null while free
+//   players   [norse, greek], each { name, host, here } or null while free.
+//             On one device also { computer }: its level, or null for a person
 //   busy      a choice is on its way
 //   canUndo, canRedo
 //   clock     null, or { minutes, left: [ms, ms], running: seat or null }; see
@@ -56,6 +62,7 @@
 //   line      { up, since }: whether we hear from the server, and since when not
 //
 // Names and chat are what people typed: show them as text, never as HTML.
+import { choose } from "../game/bot.js";
 import { actorOf, createGame } from "../game/engine.js";
 import { play, redo, startSession, undo } from "../game/history.js";
 import { viewFor } from "../game/view.js";
@@ -402,11 +409,46 @@ function readLocal(storage) {
   }
 }
 
-/** `first` is "random", "norse" or "greek". */
+/** The computer's thoughts, in a worker where there is one. */
+function newThinker() {
+  let worker = null;
+  let broken = !globalThis.Worker;
+  return {
+    think: (view, level) =>
+      new Promise((done) => {
+        const here = () => done(choose(view, { level }));
+        if (broken) return here();
+        worker ??= new Worker(
+          new URL("../game/bot-worker.js", import.meta.url),
+          { type: "module" },
+        );
+        worker.onerror = () => {
+          broken = true;
+          here();
+        };
+        const { port1, port2 } = new MessageChannel();
+        port1.onmessage = ({ data }) => {
+          port1.close();
+          done(data);
+        };
+        worker.postMessage({ view, level }, [port2]);
+      }),
+    stop() {
+      worker?.terminate();
+      worker = null;
+    },
+  };
+}
+
+/**
+ * `first` is "random", "norse" or "greek". A resumed game keeps the names and
+ * the computer that it was saved with.
+ */
 export function createLocal({
   names = ["Norse", "Greek"],
   first = "random",
   resume = false,
+  computer = null,
   storage = globalThis.localStorage,
 } = {}) {
   const deal = () =>
@@ -419,16 +461,23 @@ export function createLocal({
   const saved = resume ? readLocal(storage) : null;
   let players = saved?.names ?? names;
   let session = saved?.session ?? deal();
+  let rival = saved ? saved.computer : computer;
 
   function look(me) {
     const seat = actorOf(session.game);
+    const ours = rival ? 1 - rival.seat : (seat ?? me);
     return {
       status: session.game.result ? "over" : "playing",
-      me: seat ?? me,
-      view: viewFor(session.game, seat ?? me),
-      players: players.map((name) => ({ name, host: true, here: true })),
-      canUndo: seat !== null && session.undo.length > 0,
-      canRedo: seat !== null && session.redo.length > 0,
+      me: ours,
+      view: viewFor(session.game, ours),
+      players: players.map((name, i) => ({
+        name,
+        host: true,
+        here: true,
+        computer: rival?.seat === i ? rival.level : null,
+      })),
+      canUndo: seat === ours && session.undo.length > 0,
+      canRedo: seat === ours && session.redo.length > 0,
       move: session.revision,
     };
   }
@@ -448,27 +497,44 @@ export function createLocal({
   function show(next) {
     session = next;
     try {
-      storage.setItem(LOCAL, JSON.stringify({ names: players, session }));
+      storage.setItem(
+        LOCAL,
+        JSON.stringify({ names: players, session, computer: rival }),
+      );
     } catch {
       // Then it lasts as long as the page.
     }
     table.update(look(table.state.me));
+    letComputerPlay();
+  }
+
+  const thinker = newThinker();
+  let left = false;
+  /** One choice of the computer, if it is its turn. `show` asks for the next. */
+  async function letComputerPlay() {
+    const before = session;
+    if (left || !rival || actorOf(before.game) !== rival.seat) return;
+    const { seat, level, pause: ms = 900 } = rival;
+    const [id] = await Promise.all([
+      thinker.think(viewFor(before.game, seat), level),
+      pause(ms),
+    ]);
+    // Meanwhile somebody may have left, resigned or dealt again.
+    if (!left && session === before) show(play(session, seat, id));
   }
   show(session);
+
+  /** Does one step in the game for the person whose turn it is. */
+  async function step(how, ...more) {
+    if (rival && actorOf(session.game) === rival.seat) return false;
+    show(how(session, table.state.me, ...more));
+    return true;
+  }
   const nothing = async () => {};
   return Object.assign(table, {
-    async choose(id) {
-      show(play(session, table.state.me, id));
-      return true;
-    },
-    async undo() {
-      show(undo(session, table.state.me));
-      return true;
-    },
-    async redo() {
-      show(redo(session, table.state.me));
-      return true;
-    },
+    choose: (id) => step(play, id),
+    undo: () => step(undo),
+    redo: () => step(redo),
     async resign() {
       const { game } = session;
       if (game.result) return;
@@ -478,10 +544,14 @@ export function createLocal({
     },
     async rematch({ swap = false } = {}) {
       if (swap) players = [...players].reverse();
+      if (swap && rival) rival = { ...rival, seat: 1 - rival.seat };
       show(deal());
     },
     say: nothing,
     admit: nothing,
-    leave() {},
+    leave() {
+      left = true;
+      thinker.stop();
+    },
   });
 }
