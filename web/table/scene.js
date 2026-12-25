@@ -120,7 +120,9 @@ export function createScene(canvas, { fine = true } = {}) {
   const moon = new THREE.DirectionalLight(0x6fa8ff, 1.7);
   moon.position.set(-11, 7, -5);
   const fill = new THREE.HemisphereLight(0x9fb6e8, 0x2a2338, 0.65);
-  scene.add(sun, moon, fill);
+  // Comes from the viewer, so that figures seen against the sun keep their colours.
+  const lamp = new THREE.DirectionalLight(0xffe6cc, 0);
+  scene.add(sun, moon, fill, lamp);
 
   // --- camera --------------------------------------------------------------
   const controls = new OrbitControls(camera, canvas);
@@ -220,6 +222,8 @@ export function createScene(canvas, { fine = true } = {}) {
     moon.intensity = 1.7 + flash * 9;
     if (glide) gliding(dt);
     controls.update();
+    lamp.position.copy(camera.position);
+    lamp.intensity = Math.max(0, (-camera.position.x / camera.position.length()) * 1.9);
     shake = Math.max(0, shake - dt * 1.4);
     offset.set(Math.sin(now * 0.071), Math.sin(now * 0.093), 0).multiplyScalar(shake * shake * 0.35);
   }
