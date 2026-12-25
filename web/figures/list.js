@@ -2,6 +2,7 @@
 // Written by tools/figures/collect.js.
 export const FIGURES = [
  "odin",
+ "loki",
  "thor",
  "baldr",
  "freyr",
