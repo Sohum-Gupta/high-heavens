@@ -666,12 +666,16 @@ function leave() {
   history.replaceState(null, "", location.pathname);
   door();
 }
+/** Until the last move has been shown, or for ten seconds: a page nobody looks at stands still. */
+async function settled() {
+  for (let i = 0; i < 100 && stage.isBusy(); i++) await new Promise((done) => setTimeout(done, 100));
+}
 function door() {
   const tall = innerWidth < innerHeight * 0.9;
   const armies = showcase(tall);
   stage.show(armies);
   scene.look("door");
-  openDoor({ root: front, say, sit });
+  openDoor({ root: front, say, sit, settled });
   return Promise.all(Object.keys(armies.gods).map((id) => stage.gods.get(id)?.figure?.userData.ready));
 }
 

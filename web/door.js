@@ -33,7 +33,7 @@ const SIDE = choice(
 );
 const FIRST = (me, other) => choice({ name: "first", words: "First turn" }, [["random", "Random"], [me, "Me"], [other, "Them"]], "random");
 
-export function openDoor({ root, say, sit }) {
+export function openDoor({ root, say, sit, settled }) {
   const client = connectTo();
   let hosted = false;
   let gone = false;
@@ -95,14 +95,14 @@ export function openDoor({ root, say, sit }) {
       page(`${GUIDE}<div class="buttons">${back}</div>`, null, "How to play");
       root.firstChild.classList.add("wide");
     },
-    resume: () => enter(createLocal({ resume: true })),
+    resume: () => enter(createLocal({ resume: true, settled })),
     open: ({ id }) => wait(client.open(id)),
     computer() {
       page(`${nameField()}${SIDE}${choice({ name: "level", words: "The computer plays" }, [["easy", "Easy"], ["medium", "Medium"], ["hard", "Hard"]], "medium")}
         <div class="buttons"><button class="main">Start</button>${back}</div>`, ({ name, side, level }) => {
         const me = side === "norse" ? 0 : side === "greek" ? 1 : Math.round(Math.random());
         const names = me ? ["Computer", name] : [name, "Computer"];
-        enter(createLocal({ names, computer: { seat: 1 - me, level } }));
+        enter(createLocal({ names, computer: { seat: 1 - me, level }, settled }));
       }, "Play the computer");
     },
     together() {

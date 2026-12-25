@@ -18,7 +18,8 @@
 //   createLocal({ names, first, resume, computer })  -> table on this device
 //        computer: { seat, level, pause } lets the computer play that seat;
 //                  level: "easy" | "medium" | "hard"
-//                  pause: ms before each of its choices, 900 unless given
+//                  pause: ms before each of its choices, 900 unless given;
+//        settled() is waited for as well, such as the end of an animation
 //
 // `link` is a whole invitation link or just its last part, as in location.hash
 // (`invitationIn(text)` tells whether there is one).
@@ -450,6 +451,7 @@ export function createLocal({
   resume = false,
   computer = null,
   storage = globalThis.localStorage,
+  settled = async () => {},
 } = {}) {
   const deal = () =>
     startSession(
@@ -519,6 +521,7 @@ export function createLocal({
       thinker.think(viewFor(before.game, seat), level),
       pause(ms),
     ]);
+    await settled(); // the last move has been shown
     // Meanwhile somebody may have left, resigned or dealt again.
     if (!left && session === before) show(play(session, seat, id));
   }
