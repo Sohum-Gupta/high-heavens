@@ -22,7 +22,7 @@ Sources, strongest first: photos of the printed cards, the 2014 rulebook, the pu
 - Damage hits friends as well (beta rulebook, errata). A splash or an earthquake can hurt your own base. You cannot aim a god's attack at your own base.
 - An effect that hits a hex hits everything on it: the god, and also the trap under it.
 - Attack bonuses and Berserk also count for a power of 0 (rulebook p. 1: a bonus raises both melee and range damage). So Artemis can then hit in melee, and Loki and Hodr at range. A god with a printed range of 0 or 1 still has no ranged attack (rulebook p. 3).
-- Loki may raise movement, melee power, range or range power. Health would do nothing.
+- Loki may raise movement, melee power, range or range power. Health would do nothing, and so would any of them once his player has no action left, so it is not offered then.
 - A god next to its target may still use its ranged attack.
 - Baldr is damaged only by ranged attacks and their splashes. Powers do nothing to him. Poison still works.
 - Everything in one attack lands, even if Vidar fells the attacker halfway.
