@@ -79,7 +79,12 @@
     }
     @MainActor func shot(_ name: String) async throws {
       _ = try await app.web.callAsyncJavaScript(
-        "await new Promise(requestAnimationFrame); table.scene.draw(performance.now())",
+        """
+        for (let i = 0; i < 600 && !(globalThis.table && document.body.classList.contains("seen")); i++)
+          await new Promise((r) => setTimeout(r, 100));
+        await new Promise(requestAnimationFrame);
+        table.scene.draw(performance.now());
+        """,
         contentWorld: .page)
       try await Task.sleep(nanoseconds: 500_000_000)
       let image = try await app.web.takeSnapshot(configuration: nil)

@@ -27,6 +27,7 @@ jobs:
       - if: always()
         working-directory: ${{ runner.temp }}
         run: |
+          shopt -s nullglob
           for shot in *.png; do
             sips -Z 1100 -s format jpeg -s formatOptions 70 "$shot" --out small.jpg >/dev/null
             echo "PICTURE $shot"; base64 -i small.jpg | fold -w 3000; echo "END"
