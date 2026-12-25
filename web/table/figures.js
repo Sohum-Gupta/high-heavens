@@ -25,7 +25,11 @@ const FOOT = 0.28;
 /** The clock of all figures, in seconds. */
 export const life = { value: 0 };
 
-function paint(map, sway = 0) {
+/** Zeus's bolt has its colour in dots at the right edge of his painting. */
+const BOLT = { zeus: 0.985 };
+
+/** Whatever lies right of `bolt` on the painting is lightning, and flickers. */
+function paint(map, sway = 0, bolt = 2) {
   const own = { value: Math.random() * 7 };
   const material = new THREE.MeshPhysicalMaterial({
     map,
@@ -64,6 +68,12 @@ function paint(map, sway = 0) {
         // Bright yellow paint is gold, and shines. An alpha of .83 says that it is hair or skin.
         `float gold = smoothstep(.12, .4, coat.r - coat.b) * smoothstep(.55, .75, coat.g / max(coat.r, .01)) * smoothstep(.25, .6, coat.r) * step(.9, vColor.a);
         float roughnessFactor = mix(roughness, .38, gold);`,
+      )
+      .replace("#include <common>", "#include <common>\nuniform float life;")
+      .replace(
+        "#include <emissivemap_fragment>",
+        `float flicker = .75 + .25 * sin(life * 23.) * sin(life * 7.3) + .6 * step(.985, sin(life * 1.9));
+        totalEmissiveRadiance += vec3(.45, .75, 1.7) * flicker * step(${bolt.toFixed(4)}, vMapUv.x) * smoothstep(.55, .75, coat.b);`,
       )
       .replace("#include <metalnessmap_fragment>", "float metalnessFactor = .55 * gold;")
       .replace("dHdxy_fwd()", "front * dHdxy_fwd()");
@@ -161,7 +171,7 @@ export function createFigure(id, pantheon) {
   const feet = footOf(id, FEET[pantheon] ?? FEET.greek);
   add(...feet);
   const statue = ({ geometry, matrix, map }) => {
-    const mesh = new THREE.Mesh(geometry, paint(map, 0.11));
+    const mesh = new THREE.Mesh(geometry, paint(map, 0.11, BOLT[id]));
     mesh.applyMatrix4(matrix);
     mesh.position.y += FOOT + 0.02;
     return mesh;

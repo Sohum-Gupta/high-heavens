@@ -11,6 +11,7 @@ export const FIGURES = [
  "athena",
  "kronos",
  "hades",
- "heracles"
+ "heracles",
+ "zeus"
 ];
 export const BUILDINGS = ["asgard","olympus"];
