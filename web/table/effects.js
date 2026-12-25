@@ -194,7 +194,7 @@ const RUNES = [
   [[0, 0, 0, 1], [0, 0.75, 0.4, 0.5], [0.4, 0.5, 0, 0.25]], [[0, 0, 0, 1], [0, 1, 0.45, 0.75], [0, 0.7, 0.45, 0.45]],
   [[0, 0, 0, 1], [0, 1, 0.4, 0.75], [0.4, 0.75, 0, 0.5], [0, 0.5, 0.45, 0]], [[0.4, 1, 0, 0.5], [0, 0.5, 0.4, 0]],
   [[0, 0, 0.5, 1], [0.5, 0, 0, 1]], [[0, 0, 0, 1], [0.5, 0, 0.5, 1], [0, 0.65, 0.5, 0.35]],
-  [[0.2, 0, 0.2, 1], [0, 0.8, 0.2, 1], [0.2, 1, 0.4, 0.8]], [[0.2, 0, 0.2, 1], [0, 0.35, 0.4, 0.65]],
+  [[0, 0, 0, 1], [0.5, 0, 0.5, 1], [0, 1, 0.5, 0.6], [0.5, 1, 0, 0.6]], [[0.2, 0, 0.2, 1], [0, 0.35, 0.4, 0.65]],
 ];
 const seals = {};
 function sealOf(kind) {
@@ -227,20 +227,17 @@ function sealOf(kind) {
       pen.stroke();
       pen.restore();
     }
-    // Three triangles through each other.
-    pen.lineWidth = 5;
+    // Three loops through each other.
+    pen.lineWidth = 6;
     for (let i = 0; i < 3; i++) {
       pen.save();
       pen.rotate((i * Math.PI * 2) / 3);
       pen.beginPath();
-      for (let k = 0; k < 3; k++) {
-        const a = (k * Math.PI * 2) / 3 - Math.PI / 2;
-        pen[k ? "lineTo" : "moveTo"](Math.cos(a) * 92, Math.sin(a) * 92 - 48);
-      }
-      pen.closePath();
+      pen.ellipse(0, -38, 44, 88, 0, 0, 7);
       pen.stroke();
       pen.restore();
     }
+    circle(140, 3);
   } else {
     for (let i = 0; i < 24; i++) {
       pen.save();

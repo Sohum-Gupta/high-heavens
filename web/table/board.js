@@ -65,7 +65,7 @@ const TIDE = /* glsl */ `
       // A sharp front and a long tail.
       float glow = run < 0. ? exp(run * 5.) : exp(-run * .85);
       glow *= smoothstep(8.4, 5., far) * smoothstep(0., .6, beat);
-      c += (i == 0 ? cold : warm) * glow * (cut * 1.15 + vein * .75 + .045);
+      c += (i == 0 ? cold : warm) * glow * (cut * 1.15 + vein * .75 + .045) * (1. - .55 * middle);
     }
     float drift = texture2D(grain, at.xz * .045 + time * vec2(.006, .0035)).r;
     float wander = smoothstep(.5, .72, drift);
@@ -73,7 +73,7 @@ const TIDE = /* glsl */ `
     c += side * wander * (cut * .3 + vein * .4);
     // The four hexes in the middle always glow a little, and answer the waves.
     float answer = exp(-max(0., beat - 2.7) * .8) * step(2.7, beat);
-    c += vec3(1., .62, .22) * middle * (cut * (.42 + .1 * sin(time * 1.7) + answer * 1.3) + .035 + answer * .07);
+    c += vec3(1., .62, .22) * middle * (cut * (.42 + .1 * sin(time * 1.7) + answer * .5) + .035 + answer * .025);
     return c;
   }`;
 
