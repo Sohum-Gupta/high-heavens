@@ -109,6 +109,10 @@ export function line(e) {
       return `${name(god)} gets ${n} poison.`;
     case "poisoned":
       return `Poison costs ${name(god)} ${n} health.`;
+    case "gain":
+      return `${name(god)} gains ${n} ${e.what === "armor" ? "armor" : "attack"}.`;
+    case "free":
+      return `${name(god)} can act again.`;
     case "disable":
       return `${name(god)} is disabled.`;
     case "destroy":
