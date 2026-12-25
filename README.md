@@ -26,6 +26,7 @@ straight down, or look from behind your own side.
 | `server/` | Tables, seats, clocks and saving for online play ([docs/net-api.md](docs/net-api.md)) |
 | `web/` | The page: 3D table (`web/table/`), figures (`web/figures/`), art, sounds |
 | `tools/figures/` | How the painted figures are made |
+| `tools/sounds/` | How the sounds are made; who recorded them: `web/sounds/CREDITS.md` |
 | `docs/rulings.md` | How open rules questions were settled |
 
 ## Checking

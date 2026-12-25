@@ -16,7 +16,7 @@ export const acts = {
   async turn(t, { seat }) {
     t.casting = null;
     t.rage(null);
-    t.sound("turn");
+    t.sound("turn", { key: kindOf(seat) });
     const { at } = t.homeOf(seat);
     const color = t.colorOf(seat);
     t.wave(at, color, 3, 1);
@@ -304,7 +304,7 @@ export const acts = {
 
   async build(t, { hex, n }) {
     const at = t.placeOf(hex);
-    t.sound("quake");
+    t.sound("quake", { key: "columns" });
     t.crack(at, { color: 0xffd98a, big: 1.2 });
     t.extra.rising(hex, 0);
     t.change(hex, "arch", n);
