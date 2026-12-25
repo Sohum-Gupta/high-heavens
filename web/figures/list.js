@@ -16,6 +16,7 @@ export const FIGURES = [
  "kronos",
  "hades",
  "apollo",
+ "hephaestus",
  "heracles",
  "poseidon",
  "zeus"
