@@ -33,6 +33,7 @@ straight down, or look from behind your own side.
 ```sh
 npm test                               # rules, cards, server
 npm run simulate                       # many random games
+npm run compare                        # the engine beside a second version of the rules (tests/reference.js)
 node scripts/clicks.js 1 1 together    # whole games in a browser by mouse clicks (needs Playwright);
                                        # also "computer" and "online"
 ```
