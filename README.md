@@ -15,8 +15,10 @@ npm start          # then open the address it prints
 ```
 
 You can play a friend online, play the computer (easy, medium, hard), or share one screen.
-Drag to turn the table, scroll to come closer. The buttons on the left show the whole board, look
-straight down, or look from behind your own side.
+Drag to turn the table, scroll to come closer. The buttons on the left show the whole board or look
+from behind your own side. M opens the strategic map: the whole war flat and at a glance. Point at a
+god there to see how far it walks and strikes; D shows where the enemy can strike next. The game can
+be played on either, and changed over at any moment. Browsers without 3D get the map alone.
 
 ## What is where
 
@@ -25,7 +27,7 @@ straight down, or look from behind your own side.
 | `game/` | The rules, without any screen: board, gods, powers, what each player may see, the computer player |
 | `game/pantheons/` | One file per pantheon with its cards. An expansion starts here |
 | `server/` | Tables, seats, clocks and saving for online play ([docs/net-api.md](docs/net-api.md)) |
-| `web/` | The page: 3D table (`web/table/`), figures (`web/figures/`), art, sounds |
+| `web/` | The page: 3D table (`web/table/`), strategic map (`web/map/`), figures (`web/figures/`), art, sounds |
 | `mac/` | The Mac app: a window around the page, which runs the launcher |
 | `tools/figures/` | How the painted figures are made |
 | `tools/sounds/` | How the sounds are made; who recorded them: `web/sounds/CREDITS.md` |
