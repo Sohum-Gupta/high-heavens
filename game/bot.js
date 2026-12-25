@@ -8,7 +8,7 @@
 //
 // A plan is found with a beam search: try every action, keep the most promising
 // positions, and go on from those. `worth` says how promising one is.
-import { BASES, HEXES, INVOKING, NEIGHBOURS, distance } from "./board.js";
+import { BASES, HEXES, NEIGHBOURS, distance } from "./board.js";
 import { CARDS, deckOf, isGod } from "./cards.js";
 import { act, actorOf, decision } from "./engine.js";
 import { HAND, godsOf, groundAt, isTrapped } from "./state.js";
@@ -96,14 +96,15 @@ const INDEX = Object.fromEntries(HEXES.map(({ id }, i) => [id, i]));
 const FAR = 99;
 const NEXT = HEXES.map(({ id }) => NEIGHBOURS[id].map((hex) => INDEX[hex]));
 
-/** What a power is worth in hand. */
+/** What a power is worth in hand. One that is not listed is worth 2.5. */
+// prettier-ignore
 const POWER = {
-  ...{ valkyrie: 4, doubleAxe: 4, battleAxe: 2.5, armored: 1.5, snare: 3.5 },
-  ...{ ringOfFire: 3, disable: 3, morph: 2.5, odinsEye: 2, berserk: 4 },
-  ...{ norseEarthquake: 3, apparate: 2.5, greekEarthquake: 3, pipes: 2 },
-  ...{ gifts: 4, blessing: 4, ensorcel: 4, columns: 1, aresArmor: 3 },
-  ...{ kopis: 2.5, thunderbolt: 4, sickle: 3 },
+  valkyrie: 4, doubleAxe: 4, berserk: 4, snare: 3.5, ringOfFire: 3, disable: 3,
+  norseEarthquake: 3, odinsEye: 2, armored: 1.5,
+  gifts: 4, blessing: 4, ensorcel: 4, thunderbolt: 4, greekEarthquake: 3,
+  aresArmor: 3, sickle: 3, pipes: 2, columns: 1,
 };
+const powerWorth = (id) => POWER[id] ?? 2.5;
 
 /** What a god is worth on the board while it is unharmed. */
 const GOD = {};
@@ -118,13 +119,16 @@ for (const [id, card] of Object.entries(CARDS)) {
 /** A base that is nearly gone is worth more for each point. */
 const baseWorth = (health) => health + 0.7 * Math.min(health, 12);
 
+const bodyWorth = (id, health) =>
+  GOD[id] * (0.35 + (0.65 * health) / CARDS[id].health);
+
 function godWorth(s, god) {
   const full = GOD[god.id];
   if (god.fallen) return 0.1 * full;
   // Poison takes its share again every turn.
   const health = god.health - 2 * god.poison;
   if (health <= 0) return 0.15 * full;
-  let worth = full * (0.35 + (0.65 * health) / CARDS[god.id].health);
+  let worth = bodyWorth(god.id, health);
   worth += 1.5 * god.armor + 2 * god.attack;
   const { trap } = groundAt(s, god.hex);
   // Laying and breaking traps must not go on for ever, so they come to matter
@@ -151,7 +155,7 @@ function wealth(s, seat) {
   let waiting = 0;
   for (const id of hand)
     if (isGod(id)) sum += (0.35 * GOD[id]) / (1 + 0.5 * waiting++);
-    else sum += 0.5 * POWER[id];
+    else sum += 0.5 * powerWorth(id);
   for (const id of draw) if (isGod(id)) waiting += 1;
   return sum - 15 / (standing + waiting + 0.5); // no gods left is a loss
 }
@@ -206,8 +210,8 @@ function threat(s, seat, points, now, walls) {
     const { movement, melee, range, rangePower, shot } = CARDS[god.id];
     const more = god.attack + (now ? s.turn.fury : 0);
     const steps = stepsFrom(INDEX[god.hex], walls);
-    const special =
-      shot && !(now && s.turn.used.includes(god.id)) && shot.when?.(s) !== false;
+    const spent = now && s.turn.used.includes(god.id);
+    const special = shot && !spent && shot.when?.(s) !== false;
     /** Damage to something `far` steps away that takes `armor` off each hit. */
     const harm = (far, armor, immune) => {
       const left = (reach) =>
@@ -234,7 +238,7 @@ function threat(s, seat, points, now, walls) {
       const hit = harm(steps[INDEX[foe.hex]], foe.armor, CARDS[foe.id].immune);
       if (!hit) continue;
       const share = Math.min(1, hit / foe.health);
-      const all = GOD[foe.id] * (0.35 + (0.65 * foe.health) / CARDS[foe.id].health);
+      const all = bodyWorth(foe.id, foe.health);
       count(share === 1 ? all : 0.65 * share * all);
     }
   }
@@ -271,12 +275,12 @@ function sensible(s, seat) {
     NEIGHBOURS[hex].some((h) => theirs.has(h) || h === BASES[foe]);
   const onFoe = (key) => theirs.has(key.split(">")[0]);
   const trap = (hex) => theirs.has(hex) && !groundAt(s, hex).trap;
+  const own = (hex) => mine.has(hex);
+  // prettier-ignore
   const aims = {
-    ...{ norseEarthquake: near, greekEarthquake: near, thunderbolt: near },
-    ...{ doubleAxe: (hex) => mine.has(hex), battleAxe: (hex) => mine.has(hex) },
-    ...{ armored: (hex) => mine.has(hex), aresArmor: (hex) => mine.has(hex) },
-    ...{ kopis: (hex) => mine.has(hex), snare: trap, artemis: trap },
-    ...{ ringOfFire: onFoe, ensorcel: onFoe },
+    norseEarthquake: near, greekEarthquake: near, thunderbolt: near,
+    doubleAxe: own, battleAxe: own, kopis: own, armored: own, aresArmor: own,
+    snare: trap, artemis: trap, ringOfFire: onFoe, ensorcel: onFoe,
     columns: (hex) =>
       distance(hex, BASES[seat]) < 3 &&
       distance(hex, BASES[foe]) < distance(BASES[seat], BASES[foe]),
@@ -296,8 +300,9 @@ function* tries(s) {
 }
 
 /**
- * Plans the rest of this turn, or `depth` choices of it. Answers with the positions it may end in, best
- * first, each with the first choice on the way: [{ s, first, value }].
+ * Plans the rest of this turn, or `depth` choices of it. Answers with the
+ * positions it may end in, best first, each with the first choice on the way:
+ * [{ s, first, value }].
  */
 function plan(start, { width, depth = 12 }, late) {
   const seat = actorOf(start);
@@ -352,7 +357,8 @@ function judge(ends, seat, { deals, reply }, late, random) {
 
 /** What a card in hand is worth at the end of a turn. */
 function cardWorth(s, seat, id) {
-  if (!isGod(id)) return id === "blessing" && s.seats[seat].base > 26 ? 2 : POWER[id];
+  if (id === "blessing" && s.seats[seat].base > 26) return 2;
+  if (!isGod(id)) return powerWorth(id);
   const others = s.seats[seat].hand.filter((c) => c !== id && isGod(c)).length;
   const standing = godsOf(s, seat).filter((g) => !g.fallen).length;
   return GOD[id] * (others + standing > 4 ? 0.25 : 0.5);
