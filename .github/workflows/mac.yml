@@ -1,0 +1,40 @@
+name: Mac app
+# Makes the Mac app and starts a game in it, on one of GitHub's Macs. The
+# repository is private, so its minutes come out of a small free allowance, and
+# Mac minutes count ten times. That is why only a change to the app runs this.
+on:
+  pull_request:
+    paths:
+      - mac/**
+      - .github/workflows/mac.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: mac-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  mac:
+    if: github.event.pull_request.draft != true
+    runs-on: macos-26 # the Intel ones have no graphics that can draw the table
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - run: mac/build.sh --check
+        env:
+          SHOTS: ${{ runner.temp }}
+      # In the log, as smaller copies, because Claude can read only that.
+      - if: always()
+        working-directory: ${{ runner.temp }}
+        run: |
+          shopt -s nullglob
+          for shot in *.png; do
+            sips -Z 1100 -s format jpeg -s formatOptions 70 "$shot" --out small.jpg >/dev/null
+            echo "PICTURE $shot"; base64 -i small.jpg | fold -w 3000; echo "END"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots-mac
+          path: ${{ runner.temp }}/*.png
+          retention-days: 3

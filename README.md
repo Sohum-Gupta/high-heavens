@@ -7,7 +7,8 @@ publisher, all rights reserved.
 ## Playing
 
 On a Mac, double-click **Play High Heavens.command**. It starts the game and makes a free Cloudflare
-link for your friend; see [docs/hosting.md](docs/hosting.md). Anywhere else, with Node 22 or newer:
+link for your friend; see [docs/hosting.md](docs/hosting.md). `mac/build.sh` makes a Mac app that
+does the same in a window of its own. Anywhere else, with Node 22 or newer:
 
 ```sh
 npm start          # then open the address it prints
@@ -25,6 +26,7 @@ straight down, or look from behind your own side.
 | `game/pantheons/` | One file per pantheon with its cards. An expansion starts here |
 | `server/` | Tables, seats, clocks and saving for online play ([docs/net-api.md](docs/net-api.md)) |
 | `web/` | The page: 3D table (`web/table/`), figures (`web/figures/`), art, sounds |
+| `mac/` | The Mac app: a window around the page, which runs the launcher |
 | `tools/figures/` | How the painted figures are made |
 | `tools/sounds/` | How the sounds are made; who recorded them: `web/sounds/CREDITS.md` |
 | `docs/rulings.md` | How open rules questions were settled |
@@ -37,6 +39,7 @@ npm run simulate                       # many random games
 npm run compare                        # the engine beside a second version of the rules (tests/reference.js)
 node scripts/clicks.js 1 1 together    # whole games in a browser by mouse clicks (needs Playwright);
                                        # also "computer" and "online"
+mac/build.sh --check                   # on a Mac: makes the app, opens an online game in it
 ```
 
 `/web/figures.html?thor,athena&turn=0,1.57,3.14` shows single figures.

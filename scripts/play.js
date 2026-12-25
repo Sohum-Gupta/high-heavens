@@ -4,6 +4,7 @@
 //
 //   node scripts/play.js          your friend can be anywhere
 //   node scripts/play.js --home   your friend is on the same Wi-Fi
+//   node scripts/play.js --app    run by the Mac app (mac/), see talkToApp
 //
 // Everything this writes stays in the game's own folder, under var/.
 import { spawn, spawnSync } from "node:child_process";
@@ -29,6 +30,11 @@ const SUMS = {
 const USUAL_PORT = 4747;
 const mac = process.platform === "darwin";
 const atHome = process.argv.includes("--home");
+const inApp = process.argv.includes("--app");
+/** Tells the host how it goes: in Terminal, or in the title bar of the app. */
+const tell = (text) => console.log(inApp ? `@note ${text}` : text);
+/** The last thing told is over. The app takes it away. */
+const over = (text) => (inApp ? tell("") : text && console.log(text));
 const dir =
   process.env.DATA_DIR ?? fileURLToPath(new URL("../var", import.meta.url));
 mkdirSync(join(dir, "tmp"), { recursive: true });
@@ -49,7 +55,7 @@ async function tunnelProgram() {
   const kept = join(dir, `cloudflared-${VERSION}`);
   if (existsSync(kept)) return kept;
   if (!mac) throw new Error("cloudflared is not installed");
-  console.log("Getting Cloudflare's tunnel program, once (about 20 MB). On slow internet this takes a minute or two...");
+  tell("Getting Cloudflare's tunnel program, once (about 20 MB). On slow internet this takes a minute or two...");
   const chip = process.arch === "arm64" ? "arm64" : "x64";
   const file = `cloudflared-darwin-${chip === "x64" ? "amd64" : chip}.tgz`;
   const response = await fetch(
@@ -116,7 +122,8 @@ async function openTunnel() {
       done(found);
     });
   });
-  await listed(url);
+  if (await listed(url)) over();
+  else setTimeout(over, 60_000).unref();
   return { url, gone };
 }
 
@@ -137,10 +144,11 @@ async function listed(url) {
     )
       .then((x) => x.json())
       .catch(() => null);
-    if (answer?.Status === 0 && answer.Answer?.length) return;
+    if (answer?.Status === 0 && answer.Answer?.length) return true;
     await pause(750);
   }
-  console.log("The address is slow to appear. Give it a minute first.");
+  tell("The address is slow to appear. Give it a minute first.");
+  return false;
 }
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 
@@ -155,14 +163,14 @@ async function keepAddress(settled) {
       settled();
       await gone;
       if (closing) return;
-      console.log("The public address stopped working. Getting a new one...");
+      tell("The public address stopped working. Getting a new one...");
       [address, opening] = [null, true];
       app.refresh();
     } catch (error) {
       tunnel?.kill();
       if (closing) return;
-      console.log(
-        `No public address yet (${error.message}). Trying again in ${wait / 1000} seconds.`,
+      tell(
+        `No link for friends yet (${error.message}). Trying again in ${wait / 1000} seconds.`,
       );
       settled();
       await pause(wait);
@@ -208,6 +216,10 @@ try {
   if (running?.game === "high-heavens") {
     // Two servers must not share the saved games.
     console.log("High Heavens is already running in another window.");
+    if (inApp) {
+      console.log("Close that window, then try again here.");
+      process.exit(1);
+    }
     port = wanted;
     show();
     process.exit(0);
@@ -228,6 +240,7 @@ for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, stop);
 // A sleeping Mac would drop your friend.
 if (mac)
   spawn("caffeinate", ["-i", "-w", String(process.pid)], { stdio: "ignore" });
+if (inApp) talkToApp();
 if (atHome) {
   const { address: here } =
     Object.values(networkInterfaces())
@@ -235,10 +248,11 @@ if (atHome) {
       .find((x) => x.family === "IPv4" && !x.internal) ?? {};
   address = here ? `http://${here}:${port}` : null;
 } else {
-  console.log("Opening an address for your friend...");
+  if (!inApp) console.log("Opening an address for your friend...");
   await new Promise((settled) => keepAddress(settled));
 }
-console.log(`
+if (!inApp) {
+  console.log(`
 High Heavens is running.
 
   You:          ${local()}
@@ -249,7 +263,8 @@ Keep this window open while you play. Closing it stops the game, and your
 tables are still there next time. The address is new each time, so send the
 table's link again then.
 `);
-show();
+  show();
+}
 if (!atHome) watch();
 
 /** Says so in this window when friends cannot reach the game, and when they can again. */
@@ -263,9 +278,34 @@ async function watch() {
       .then((x) => x.ok)
       .catch(() => false);
     if (closing || asked !== address) continue;
-    if (fine && missed > 1) console.log("The connection is back. Go on playing.");
+    if (fine && missed > 1) over("The connection is back. Go on playing.");
     missed = fine ? 0 : missed + 1;
     if (missed === 2)
-      console.log("Your friend cannot reach the game right now. Check your internet connection. It goes on by itself when the connection is back.");
+      tell("Your friend cannot reach the game right now. Check your internet connection. It goes on by itself when the connection is back.");
   }
+}
+
+/**
+ * The Mac app runs this program and reads its output. Plain lines are for
+ * people, shown when something stops the game. Lines with an @ are news for the
+ * app: @ready <address>, @guests yes|no, and @note <text>, for the title bar.
+ * The app closes our input when it goes away, however that happens.
+ */
+function talkToApp() {
+  console.log(`@ready ${local()}`);
+  process.stdin.on("end", stop).on("error", stop).resume();
+
+  let seen = -Infinity;
+  let before = "no";
+  app.server.on("request", ({ headers, socket, url }) => {
+    const here = /^(::1|(::ffff:)?127\.)/.test(socket.remoteAddress ?? "");
+    // Our own look at the public address, in `watch`, is not a guest.
+    if (url === "/api/health") return;
+    if (headers["cf-connecting-ip"] || !here) seen = Date.now();
+  });
+  // An open table asks for news at least every 10 seconds.
+  setInterval(() => {
+    const now = Date.now() - seen < 40_000 ? "yes" : "no";
+    if (now !== before) console.log(`@guests ${(before = now)}`);
+  }, 2000);
 }
