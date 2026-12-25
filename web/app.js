@@ -27,6 +27,12 @@ try {
 
 const scene = createScene(canvas, settings);
 const stage = createStage(scene, { sound, say: float });
+/** The buttons for the ways to look at the board. */
+const LOOKS = [
+  ["board", "See the whole board", "M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"],
+  ["above", "Straight down from above", "M12 3v11m-4-4 4 4 4-4M4 16l8 5 8-5"],
+  ["behind", "From behind your own side", "M3 20 9 6h6l6 14M12 9v2m0 3v3"],
+];
 const LIGHT = { hit: 0xff4b36, go: 0x55b4ff, take: 0xffc04d, use: 0xb98cff, here: 0xe8efff, picked: 0xffe9a8 };
 
 const ui = {
@@ -154,7 +160,7 @@ canvas.addEventListener("pointerleave", () => {
   stage.board.hover(null);
   drawTip();
 });
-canvas.addEventListener("dblclick", () => !ui.chosen && scene.goHome());
+canvas.addEventListener("dblclick", () => !ui.chosen && scene.look());
 
 /** Where a point of the world is on the page. */
 const spot = new THREE.Vector3();
@@ -237,7 +243,7 @@ function build() {
       <div class="drawer"><ol class="log" aria-label="What happened"></ol>
       <form class="chat" hidden><ol></ol><input maxlength="300" placeholder="Say something" aria-label="Chat"></form></div></aside>
     <nav><button data-do="menu" title="Menu" aria-label="Menu"><svg viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
-      <button data-do="home" title="See the whole board" aria-label="See the whole board"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+      ${LOOKS.map(([name, words, path]) => `<button data-do="look" data-view="${name}" title="${words}" aria-label="${words}"><svg viewBox="0 0 24 24"><path d="${path}"/></svg></button>`).join("")}
       <button data-do="sound" aria-label="Sound"></button></nav>
     <footer><div class="ask" role="status"></div><div class="hand"></div>
       <div class="tools"><button data-do="undo">Undo</button><button data-do="redo">Redo</button><button class="end" data-id="end"></button></div></footer>
@@ -467,7 +473,7 @@ function drawFront() {
       : offer && !own ? `<p>${safe(offer.by)} wants to play again${offer.swap ? " with the sides swapped" : ""}.</p><button class="main" data-do="rematch" data-swap="${offer.swap ? 1 : ""}">Accept</button>`
       : own ? "<p>Waiting for the other player.</p>"
       : '<button class="main" data-do="rematch">Play again</button><button data-do="rematch" data-swap="1">Swap sides</button>';
-    html = panel(head, why, `${again}<button data-do="look">Look at the board</button><button data-do="leave">Leave</button>`, v.result.winner === null ? "" : ["norse", "greek"][v.result.winner]);
+    html = panel(head, why, `${again}<button data-do="seen">Look at the board</button><button data-do="leave">Leave</button>`, v.result.winner === null ? "" : ["norse", "greek"][v.result.winner]);
   } else if (ui.curtain) html = panel(`${player(state.me)}, your turn`, `Pass the screen over. Only the ${SIDES[state.me]} player should look now.`, '<button class="main" data-do="ready">I am ready</button>', ["norse", "greek"][state.me]);
   set(front, html);
 }
@@ -479,7 +485,10 @@ const commands = {
     ui.drawer = !ui.drawer;
     draw();
   },
-  home: () => scene.goHome(),
+  look({ view: name }) {
+    const seat = ui.state?.me ?? 0;
+    scene.look(name, seat === 0 ? -1 : 1);
+  },
   sound() {
     setSound(!soundOn());
     drawSound();
@@ -495,7 +504,7 @@ const commands = {
   menu: () => open("menu"),
   discard: ({ seat }) => open(`discard:${seat}`),
   close: () => open(null),
-  look: () => open("seen"),
+  seen: () => open("seen"),
   ready() {
     ui.curtain = false;
     draw();
@@ -601,7 +610,7 @@ function leave() {
   hud.innerHTML = "";
   set(front, "");
   history.replaceState(null, "", location.pathname);
-  scene.goHome();
+  scene.look("board");
   door();
 }
 function door() {

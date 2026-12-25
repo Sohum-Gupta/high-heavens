@@ -8,8 +8,16 @@ import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { paintClouds, paintSky } from "./noise.js";
 
-const HOME = new THREE.Vector3(0, 13.2, 15.4);
-const LOOK = new THREE.Vector3(0, 0.2, 0.95);
+/**
+ * The ways to look at the board. `side` is -1 for a player whose home is in the
+ * west, 1 for the east. `wide` is what has to fit: how wide it is against how
+ * tall, as seen from there.
+ */
+const VIEWS = {
+  board: () => ({ from: [0, 13.2, 15.4], at: [0, 0.2, 0.95], wide: 1.78 }),
+  above: () => ({ from: [0, 22, 1.02], at: [0, 0, 1], wide: 1.8 }),
+  behind: (side) => ({ from: [side * 18.4, 10.2, 0], at: [side * 1.9, 0, 0], wide: 1.2 }),
+};
 
 /** `fine` is off for slow graphics: fewer pixels, no glow. */
 export function createScene(canvas, { fine = true } = {}) {
@@ -26,7 +34,7 @@ export function createScene(canvas, { fine = true } = {}) {
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(33, 1, 0.5, 260);
-  camera.position.copy(HOME);
+  camera.position.set(0, 13, 15);
 
   // --- sky -----------------------------------------------------------------
   const sky = paintSky(renderer, fine ? 4096 : 2048);
@@ -116,23 +124,51 @@ export function createScene(canvas, { fine = true } = {}) {
 
   // --- camera --------------------------------------------------------------
   const controls = new OrbitControls(camera, canvas);
-  controls.target.copy(LOOK);
   controls.enableDamping = true;
   controls.dampingFactor = 0.09;
-  controls.minPolarAngle = 0.15;
+  controls.minPolarAngle = 0;
   controls.maxPolarAngle = 1.32;
   controls.minDistance = 6;
   controls.maxDistance = 34;
   controls.zoomToCursor = true;
   controls.addEventListener("change", () => {
-    controls.target.clamp({ x: -7, y: -0.5, z: -3.5 }, { x: 7, y: 1.5, z: 3.5 });
+    controls.target.clamp({ x: -8, y: -0.5, z: -4 }, { x: 8, y: 1.5, z: 4 });
   });
-  let distance = 1;
-  /** Back to the view of the whole board, whatever the window's shape. */
-  function goHome() {
-    controls.target.copy(LOOK);
-    camera.position.copy(HOME).sub(LOOK).multiplyScalar(distance).add(LOOK);
+  let looking = { name: "board", side: -1 };
+  let glide = null;
+  /** The place of the camera for the chosen view, whatever the window's shape. */
+  function wanted() {
+    const { from, at, wide } = VIEWS[looking.name](looking.side);
+    const target = new THREE.Vector3(...at);
+    // Step back when the window is too narrow for the board.
+    const back = Math.max(1, wide / camera.aspect);
+    const arm = new THREE.Vector3(...from).sub(target).multiplyScalar(back);
+    return { target, arm: new THREE.Spherical().setFromVector3(arm) };
+  }
+  function put(target, arm) {
+    controls.target.copy(target);
+    camera.position.setFromSpherical(arm).add(target);
     controls.update();
+  }
+  function goHome(smooth) {
+    const end = wanted();
+    if (!smooth) return put(end.target, end.arm);
+    const target = controls.target.clone();
+    const arm = new THREE.Spherical().setFromVector3(camera.position.clone().sub(target));
+    // Turn the short way round.
+    const turn = Math.atan2(Math.sin(end.arm.theta - arm.theta), Math.cos(end.arm.theta - arm.theta));
+    glide = { at: 0, target, arm, end, turn };
+  }
+  function gliding(dt) {
+    glide.at = Math.min(1, glide.at + dt / 0.9);
+    const t = glide.at * glide.at * (3 - 2 * glide.at);
+    const { target, arm, end, turn } = glide;
+    const mix = THREE.MathUtils.lerp;
+    put(
+      target.clone().lerp(end.target, t),
+      new THREE.Spherical(mix(arm.radius, end.arm.radius, t), mix(arm.phi, end.arm.phi, t), arm.theta + turn * t),
+    );
+    if (glide.at === 1) glide = null;
   }
 
   // --- picture -------------------------------------------------------------
@@ -150,7 +186,10 @@ export function createScene(canvas, { fine = true } = {}) {
   }
 
   let atHome = true;
-  controls.addEventListener("start", () => (atHome = false));
+  controls.addEventListener("start", () => {
+    atHome = false;
+    glide = null;
+  });
   function resize() {
     const { clientWidth: width, clientHeight: height } = canvas.parentElement;
     if (!width || !height) return;
@@ -158,8 +197,6 @@ export function createScene(canvas, { fine = true } = {}) {
     composer?.setPixelRatio(renderer.getPixelRatio());
     composer?.setSize(width, height);
     camera.aspect = width / height;
-    // The board is about twice as wide as it is deep. Step back when narrow.
-    distance = Math.max(1, 1.78 / camera.aspect);
     camera.updateProjectionMatrix();
     if (atHome) goHome();
   }
@@ -181,6 +218,7 @@ export function createScene(canvas, { fine = true } = {}) {
     flash = Math.max(0, flash - dt * 3.2);
     dome.material.uniforms.flash.value = sea.material.uniforms.flash.value = flash;
     moon.intensity = 1.7 + flash * 9;
+    if (glide) gliding(dt);
     controls.update();
     shake = Math.max(0, shake - dt * 1.4);
     offset.set(Math.sin(now * 0.071), Math.sin(now * 0.093), 0).multiplyScalar(shake * shake * 0.35);
@@ -211,9 +249,11 @@ export function createScene(canvas, { fine = true } = {}) {
     },
     shake: (n) => (shake = Math.max(shake, n)),
     flash: (n) => (flash = Math.max(flash, n)),
-    goHome() {
+    /** Looks from "board", "above" or "behind", which needs a side. */
+    look(name = looking.name, side = looking.side) {
+      looking = { name, side };
       atHome = true;
-      goHome();
+      goHome(true);
     },
   };
 }
