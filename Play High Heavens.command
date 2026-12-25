@@ -5,6 +5,11 @@
 set -e
 cd "$(dirname "$0")"
 
+# The newest version first. Without a connection the game starts as it is.
+if [ -d .git ] && command -v git >/dev/null; then
+  GIT_TERMINAL_PROMPT=0 git -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=10 pull --ff-only --quiet 2>/dev/null || echo "Starting without looking for updates."
+fi
+
 VERSION=v24.24.0
 KEEP="$PWD/var"
 
