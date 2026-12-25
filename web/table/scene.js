@@ -182,6 +182,10 @@ export function createScene(canvas, { fine = true } = {}) {
       new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }),
     );
     bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.42, 0.55, 0.92);
+    // The glow comes from no more than this much light, so that a flash or one
+    // stray dazzling dot cannot wash out the whole picture.
+    const { materialHighPassFilter: bright } = bloom;
+    bright.fragmentShader = bright.fragmentShader.replace(/(vec4 texel = [^;]+;)/, "$1 texel = vec4(clamp(texel.rgb, 0., 5.), texel.a);");
     composer.addPass(new RenderPass(scene, camera));
     composer.addPass(bloom);
     composer.addPass(new OutputPass());

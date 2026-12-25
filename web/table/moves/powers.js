@@ -41,7 +41,8 @@ const gift = (prop, color, { spins = 2, big = 1.3 } = {}) =>
     const thing = t.propOf(prop);
     const end = t.show(thing);
     t.sound("shimmer");
-    t.beam(at, color, 1.1, 0.8);
+    t.seal(at, god?.seat ? "greek" : "norse", color, { seconds: 1.4, turn: 2.5 });
+    t.gather(to, { count: 40, color, reach: 1.6, seconds: 0.5 });
     const armor = /shield/i.test(prop);
     const cut = t.ribbon(() => thing.position, { color, wide: 0.12, long: 20 });
     await t.run(0.5, (n) => {
@@ -234,21 +235,21 @@ export const powers = {
     const spot = at.clone().setY(3);
     t.sound("ghost");
     const color = 0x7fd4ff;
-    const lids = [1, -1].map((side) => {
-      const points = [];
-      const cut = t.ribbon(() => points.at(-1) ?? spot, { color, wide: 0.07, long: 60, glow: 2.2 });
-      return [side, points, cut];
+    t.beam(at, color, 1.5, 1.1);
+    const eye = t.plate(eyeOf(t), 3.4, 1.7);
+    const end = t.show(eye, { shape: true, order: 7 });
+    await t.run(1.25, (n) => {
+      eye.position.copy(spot);
+      eye.quaternion.copy(t.camera.quaternion);
+      // It opens, looks to both sides, and shuts.
+      const open = Math.min(1, n * 6, (1 - n) * 6);
+      eye.rotateY(Math.sin(n * 9) * 0.35 * open);
+      eye.scale.set(0.75 + 0.25 * open, Math.max(0.02, open), 1);
+      eye.material.opacity = Math.min(1, open * 2);
+      for (let i = 0; i < 2; i++) t.spark(spot, vec(spread() * 0.6, -2.2 - Math.random() * 2, spread() * 0.6), { color, life: 0.8, big: 0.08 });
     });
-    t.beam(at, color, 1.3, 1.2);
-    await t.run(0.42, (n) => {
-      for (const [side, points] of lids) points.push(vec(spot.x - 1.3 + n * 2.6, spot.y + side * Math.sin(n * Math.PI) * 0.62, spot.z));
-    }, smooth);
-    t.flare(spot, color, 3.2, 0.9);
-    for (const big of [0.52, 0.42, 0.18]) t.slash(spot, vec(1, 0, 0), vec(0, 1, 0), { color: big < 0.2 ? 0xffffff : color, big, sweep: 6.28, inner: big < 0.2 ? 0.05 : 0.75, start: 0, seconds: 0.9 });
-    for (let i = 0; i < 40; i++) t.spark(spot, vec(spread() * 0.7, -2.4 - Math.random() * 2, spread() * 0.7), { color, life: 0.8, big: 0.08 });
-    await t.wait(0.6);
-    for (const [, , cut] of lids) cut();
-    t.flare(spot, color, 1.6, 0.25);
+    end();
+    t.flare(spot, color, 1.4, 0.25);
   },
 
   /** Red mist over every god of the side; it stays until the turn ends. */
@@ -378,6 +379,48 @@ export const powers = {
   },
 };
 
+let gaze = null;
+/** The eye that Odin gave for wisdom, drawn once. */
+function eyeOf(t) {
+  if (gaze) return gaze;
+  const sheet = Object.assign(document.createElement("canvas"), { width: 512, height: 256 });
+  const pen = sheet.getContext("2d");
+  const lid = () => {
+    pen.beginPath();
+    pen.moveTo(16, 128);
+    pen.quadraticCurveTo(256, -70, 496, 128);
+    pen.quadraticCurveTo(256, 326, 16, 128);
+    pen.closePath();
+  };
+  pen.shadowColor = "#5fc8ff";
+  pen.shadowBlur = 16;
+  lid();
+  pen.fillStyle = "rgba(8, 26, 52, .82)";
+  pen.fill();
+  pen.save();
+  pen.clip();
+  const iris = pen.createRadialGradient(256, 128, 10, 256, 128, 84);
+  for (const [at, color] of [[0, "#06101f"], [0.3, "#06101f"], [0.36, "#e8fbff"], [0.6, "#4fc0ff"], [0.9, "#1560b0"], [1, "rgba(120,220,255,.9)"]]) iris.addColorStop(at, color);
+  pen.fillStyle = iris;
+  pen.beginPath();
+  pen.arc(256, 128, 84, 0, 7);
+  pen.fill();
+  pen.strokeStyle = "rgba(225,250,255,.55)";
+  pen.lineWidth = 2;
+  for (let i = 0; i < 40; i++) {
+    const a = (i / 40) * Math.PI * 2;
+    pen.beginPath();
+    pen.moveTo(256 + Math.cos(a) * 34, 128 + Math.sin(a) * 34);
+    pen.lineTo(256 + Math.cos(a) * (i % 2 ? 62 : 76), 128 + Math.sin(a) * (i % 2 ? 62 : 76));
+    pen.stroke();
+  }
+  pen.restore();
+  pen.strokeStyle = "#d8f6ff";
+  pen.lineWidth = 7;
+  lid();
+  pen.stroke();
+  return (gaze = t.sheet(sheet));
+}
 let back = null;
 /** The back of a card, drawn once. */
 function backOf(t) {

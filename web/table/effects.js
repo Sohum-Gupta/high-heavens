@@ -74,7 +74,7 @@ const SLASH = /* glsl */ `
     float tail = smoothstep(.62, 0., behind) * step(0., behind);
     float blade = smoothstep(0., .5, at.y) * smoothstep(1., .93, at.y);
     float hair = .62 + .38 * noise(vec3(at.y * 24., at.x * 2.5, 1.));
-    float a = tail * blade * hair * sin(3.1415927 * clamp(at.x * 1.02, 0., 1.)) ;
+    float a = 1.5 * tail * blade * hair * sin(3.1415927 * clamp(at.x * 1.02, 0., 1.)) ;
     float edge = smoothstep(.74, .92, at.y) * tail;
     gl_FragColor = vec4(mix(rim, core, clamp(edge + tail * tail * .4, 0., 1.)) * (1.2 + edge * 3.), clamp(a * 1.5, 0., 1.) * power);
     ${END}
@@ -108,6 +108,18 @@ const WARD = /* glsl */ `
 const WARD_PLACE =
   "varying vec3 n, eye, own; void main() { own = position; n = normalMatrix * normal; vec4 p = modelViewMatrix * vec4(position, 1.); eye = -p.xyz; gl_Position = projectionMatrix * p; }";
 
+/** A pillar of light: brightest in its middle, without an edge. */
+const PILLAR = /* glsl */ `
+  varying vec3 n, eye, own; uniform vec3 core; uniform float power, time; ${NOISE}
+  void main() {
+    vec3 a = normalize(n), b = normalize(eye);
+    float middle = pow(clamp(abs(dot(normalize(a.xz + 1e-5), normalize(b.xz + 1e-5))), 0., 1.), 2.4);
+    float motes = .65 + .7 * noise(vec3(own.x * 5., own.y * .55 - time * 2.4, own.z * 5.));
+    float high = pow(clamp(1. - own.y / 14., 0., 1.), .7) * smoothstep(0., .25, own.y + .05);
+    gl_FragColor = vec4(core * (1. + middle), clamp(middle * motes * high * power, 0., 1.));
+    ${END}
+  }`;
+
 const color3 = (c) => new THREE.Color(c);
 
 /** The moulds: one material each, copied for every use so that nothing has to be built mid-game. */
@@ -128,12 +140,14 @@ const MOULDS = {
   pool: shaded(POOL, { core: color3(1), rim: color3(1), time: 0, power: 1 }, { blending: THREE.NormalBlending }),
   slash: shaded(SLASH, { core: color3(1), rim: color3(1), head: 0, power: 1 }),
   flare: shaded(FLARE, { core: color3(1), power: 1, seed: 0 }, { depthTest: false }),
+  pillar: shaded(PILLAR, { core: color3(1), power: 1, time: 0 }, { vertexShader: WARD_PLACE.replace("normalMatrix * normal", "normalize((modelViewMatrix * vec4(normal, 0.)).xyz)"), side: THREE.FrontSide }),
   ward: shaded(WARD, { core: color3(1), facing: vec(0, 0, 1), power: 1 }, { vertexShader: WARD_PLACE, side: THREE.FrontSide }),
 };
 const flat = new THREE.PlaneGeometry(2, 2);
 const lying = flat.clone().rotateX(-Math.PI / 2);
 const bubble = new THREE.SphereGeometry(1, 40, 28);
 const tube = new THREE.CylinderGeometry(1, 1, 1, 48, 12, true).translate(0, 0.5, 0);
+const shaft = new THREE.CylinderGeometry(0.62, 0.7, 14, 40, 1, true).translate(0, 7, 0);
 const ring = hexRing(1, 0.86);
 
 /** A stroke in the plane of x and y, from the angle 0 on, against the clock. */
@@ -542,7 +556,7 @@ export function createEffects(stage) {
     const end = show(made);
     return run(seconds, (t) => {
       made.scale.setScalar(0.2 + reach * easeOut(t));
-      made.material.opacity = (1 - t) ** 1.5;
+      made.material.opacity = (1 - t) ** 1.5 * Math.min(1, 2.6 / reach);
     }).then(end);
   }
 
@@ -610,7 +624,7 @@ export function createEffects(stage) {
   }
 
   /** The stroke of a blade around `at`, in the plane of `along` and `over`. */
-  function slash(at, along, over, { color = 0xffffff, rim = color, big = 1.1, sweep = 3.4, start = -sweep / 2, inner = 0.45, seconds = 0.24 } = {}) {
+  function slash(at, along, over, { color = 0xffffff, rim = color, big = 1.1, sweep = 3.4, start = -sweep / 2, inner = 0.25, seconds = 0.24 } = {}) {
     const made = mesh(strokeShape(sweep, inner), "slash", { core: color, rim }, 5);
     const x = along.clone().normalize();
     const z = x.clone().cross(over).normalize();
@@ -632,39 +646,32 @@ export function createEffects(stage) {
     made.position.copy(at);
     return run(seconds, (t) => {
       made.scale.set(big, big * 1.15, big).multiplyScalar(0.92 + 0.08 * easeOut(Math.min(1, t * 5)));
-      made.material.uniforms.power.value = Math.min(1, t * 14) * (1 - t) ** 1.3 * 1.3;
+      made.material.uniforms.power.value = Math.min(1, t * 14) * (1 - t) ** 1.3 * 0.9;
     }).then(made.userData.end);
   }
 
   /** A pillar of light from the sky. */
   function beam(at, color, seconds = 0.9, wide = 1) {
-    const made = new THREE.Mesh(pillarOf(), shining(color));
-    made.material.vertexColors = true;
+    const made = mesh(shaft, "pillar", { core: color }, 4);
     made.position.copy(at);
-    const end = show(made);
     shine(at, color, 1);
+    const { uniforms } = made.material;
     return run(seconds, (t) => {
-      made.material.opacity = Math.min(1, t * 8) * (1 - t) * 0.85;
-      made.scale.set((1 - t * 0.5) * wide, 1, (1 - t * 0.5) * wide);
+      uniforms.power.value = Math.min(1, t * 8) * (1 - t) * 0.95;
+      uniforms.time.value = clock;
+      made.scale.set((1.15 - t * 0.5) * wide, 1, (1.15 - t * 0.5) * wide);
       if (Math.random() < 0.7) spark(p.set(at.x + spread() * 0.45, at.y + Math.random() * 1.5, at.z + spread() * 0.45), v.set(0, 1.4, 0), { color, life: 0.7, big: 0.05 });
-    }).then(end);
-  }
-  let pillar = null;
-  function pillarOf() {
-    if (pillar) return pillar;
-    pillar = new THREE.CylinderGeometry(0.5, 0.62, 14, 32, 1, true).translate(0, 7, 0);
-    const { position } = pillar.attributes;
-    const fade = Float32Array.from({ length: position.count * 3 }, (_, i) => (position.getY(Math.floor(i / 3)) > 1 ? 0 : 1));
-    pillar.setAttribute("color", new THREE.BufferAttribute(fade, 3));
-    return pillar;
+    }).then(made.userData.end);
   }
   const RAINBOW = [0xff3b30, 0xff9f1a, 0xffe14d, 0x4be36b, 0x35b8ff, 0x7a5cff];
   /** The bridge of Heimdallr comes down from the side of Asgard. */
   function bifrost(at, seconds = 0.8, side = -1) {
     const from = vec(at.x + side * 9, 11, at.z - 3);
     const mid = vec(at.x + side * 2.4, 9.5, at.z - 1.2);
+    // It turns its broad side to whoever is looking.
+    const across = at.clone().sub(mid).cross(camera.position.clone().sub(at)).normalize();
     const strips = RAINBOW.map((color, i) => {
-      const off = (i - 2.5) * 0.13;
+      const off = (i - 2.5) * 0.2;
       const line = new THREE.QuadraticBezierCurve3(from, mid, at);
       const n = 26;
       const place = [];
@@ -673,8 +680,8 @@ export function createEffects(stage) {
       for (let k = 0; k <= n; k++) {
         const spot = line.getPoint(k / n);
         const seen = 0.25 + 0.75 * (k / n);
-        for (const half of [-0.075, 0.075]) {
-          place.push(spot.x + (off + half) * 0.7, spot.y, spot.z + (off + half) * 0.9);
+        for (const half of [-0.11, 0.11]) {
+          place.push(...spot.clone().addScaledVector(across, off + half).toArray());
           shade.push(seen, seen, seen);
         }
         if (k < n) index.push(k * 2, k * 2 + 1, k * 2 + 2, k * 2 + 1, k * 2 + 3, k * 2 + 2);
@@ -685,7 +692,6 @@ export function createEffects(stage) {
       shape.setIndex(index);
       const made = new THREE.Mesh(shape, shining(color));
       made.material.vertexColors = true;
-      made.material.color.multiplyScalar(1.5);
       made.userData.all = index.length;
       return Object.assign(made, { frustumCulled: false });
     });
@@ -696,13 +702,13 @@ export function createEffects(stage) {
         const head = Math.round(Math.min(1, t * 3.2) * (s.userData.all / 6)) * 6;
         const tail = Math.round(Math.max(0, (t - 0.62) / 0.38) * (s.userData.all / 6)) * 6;
         s.geometry.setDrawRange(tail, Math.max(0, head - tail));
-        s.material.opacity = 0.85 * Math.min(1, (1 - t) * 4);
+        s.material.opacity = (0.4 + 0.1 * Math.sin(clock * 9)) * Math.min(1, (1 - t) * 4);
       }
     }).then(() => ends.forEach((end) => end()));
   }
 
   /** Lightning between two points, or down from the sky. */
-  function bolt(to, { from = null, color = 0xa9d4ff, wide = 0.05, seconds = 0.42, branches = 3, flash = 0.12 } = {}) {
+  function bolt(to, { from = null, color = 0xa9d4ff, wide = 0.05, seconds = 0.42, branches = 3, flash = 0.12, lit = true } = {}) {
     const start = from ?? vec(to.x + spread() * 1.5, 13, to.z - 2 + spread());
     const line = (a, b, width, twigs) => {
       const count = Math.max(4, Math.round(a.distanceTo(b) * 2.2));
@@ -725,7 +731,7 @@ export function createEffects(stage) {
     };
     const parts = line(start, to, wide, branches);
     const ends = parts.map((one) => show(one, { shape: true, order: 5 }));
-    shine(to, color, 0.9);
+    if (lit) shine(to, color, 0.9);
     if (!from && !calm) stage.flash(flash);
     return run(seconds, (t) => {
       for (const one of parts) one.material.opacity = Math.random() < 0.2 ? 0.25 : (1 - t) ** 0.7;
@@ -815,14 +821,15 @@ export function createEffects(stage) {
   // Everything is drawn once, out of sight, so that the first blow of a game does
   // not wait for the graphics card.
   const warm = new THREE.Group();
-  const shapes = { ward: bubble };
+  const shapes = { ward: bubble, pillar: shaft };
   for (const [name, mould] of Object.entries(MOULDS)) warm.add(new THREE.Mesh(shapes[name] ?? flat, mould));
+  const strips = flat.clone().setAttribute("color", new THREE.BufferAttribute(new Float32Array(12), 3));
   const lined = shining(0);
   lined.vertexColors = true;
   const mapped = shining(0);
   mapped.map = sealOf("norse");
   sealOf("greek");
-  warm.add(new THREE.Mesh(flat, shining(0)), new THREE.Mesh(pillarOf(), lined), new THREE.Mesh(flat, mapped));
+  warm.add(new THREE.Mesh(flat, shining(0)), new THREE.Mesh(strips, lined), new THREE.Mesh(flat, mapped));
   warm.position.y = -30;
   warm.scale.setScalar(0.001);
   warm.traverse((one) => (one.frustumCulled = false));

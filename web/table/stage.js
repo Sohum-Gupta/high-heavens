@@ -24,6 +24,8 @@ const RINGS = {
   black: { color: 0x15131b, roughness: 0.18, emissive: 0x100818 },
 };
 const MOST = 170;
+/** How fast the moves are played. Below 1 leaves the eye more time. */
+const PACE = 0.88;
 const STILL = { x: 0, y: 0, z: 0, bx: 0, bz: 0, twist: 0, squash: 0, yaw: 0 };
 /** Lines of the record that begin something; the lines after them come of it. */
 const STARTS = new Set(["turn", "invoke", "attack", "ability", "power", "over", "poisoned", "draw"]);
@@ -156,7 +158,7 @@ export function createStage(scene3d, { sound = () => {}, say = () => {} } = {}) 
   /** Lets a figure glow for a moment. */
   function glow(god, color, strength = 1.4, seconds = 0.3) {
     const mark = (god.last.flash = {});
-    const light = new THREE.Color(color).multiplyScalar(strength);
+    const light = new THREE.Color(color).multiplyScalar(strength * 0.55);
     return run(seconds, (t) => god.last.flash === mark && god.look.flash.value.copy(light).multiplyScalar((1 - t) ** 2));
   }
   /** Dissolves a figure (to 1) or brings it back (to 0). */
@@ -250,7 +252,7 @@ export function createStage(scene3d, { sound = () => {}, say = () => {} } = {}) 
       if (god.fallen || !god.node.visible || god.look.gone.value > 0.3) continue;
       const { style } = god;
       if (often(style.aura ?? 0)) spark(around(god, 0.5, 1.4), v.set(0, 0.35, 0), { color: style.color, life: 1.3, big: 0.045, glow: 1.4 });
-      if (god.id === "zeus" && often(0.35)) effects.bolt(around(god, 0.6, 0.2).clone(), { from: god.node.position.clone().setY(god.lift + 1.2), wide: 0.012, seconds: 0.2, branches: 1 });
+      if (god.id === "zeus" && often(0.35)) effects.bolt(around(god, 0.6, 0.2).clone(), { from: god.node.position.clone().setY(god.lift + 1.2), wide: 0.012, seconds: 0.2, branches: 1, lit: false });
       if (god.poison && often(3 + god.poison * 3)) spark(around(god, 0.55, 0.6), v.set(0, 0.5, 0), { color: 0x6bff4a, life: 1.1, big: 0.07, glow: 1.2 });
       if (god.disabled !== null && often(9)) {
         const a = time * 2.4 + Math.floor(Math.random() * 3) * 2.09;
@@ -387,7 +389,6 @@ export function createStage(scene3d, { sound = () => {}, say = () => {} } = {}) 
       god.node.position.copy(placeOf(hex)).setY(heights[hex]);
       god.look.stone.value = fallen ? 1 : 0;
       if (god.look.gone.value) dissolve(god, 0, 0.001);
-      if (Object.entries(god.pose).some(([key, n]) => key !== "yaw" && Math.abs(n) > 0.02)) rest(god, 0.25);
     }
     ground.clear();
     for (const [hex, lying] of Object.entries(view.ground)) ground.set(hex, { ...lying });
@@ -399,6 +400,11 @@ export function createStage(scene3d, { sound = () => {}, say = () => {} } = {}) 
       node.rotation.set(fallen ? 0.12 : 0, 0, fallen ? 0.16 : 0);
     }
     fury = view.turn.fury ? view.turn.seat : null;
+    // Moves come to rest by themselves; this is for one that was cut short.
+    run(0.7).then(() => {
+      if (busy) return;
+      for (const god of gods.values()) if (Object.values(god.pose).some((n) => Math.abs(n) > 0.02)) rest(god);
+    });
   }
 
   let shown = null; // the last view that was acted out
@@ -451,7 +457,7 @@ export function createStage(scene3d, { sound = () => {}, say = () => {} } = {}) 
     }
   }
   /** The more there is still to show, the faster it goes. */
-  const hurry = (view) => effects.hurry(wanted ? Math.min(2.2, 1.1 + Math.max(0, wanted.log.length - view.log.length) * 0.15) : 1);
+  const hurry = (view) => effects.hurry(wanted ? Math.min(2.2, 1.1 + Math.max(0, wanted.log.length - view.log.length) * 0.15) : PACE);
   async function follow() {
     if (busy) return;
     busy = true;
@@ -471,7 +477,7 @@ export function createStage(scene3d, { sound = () => {}, say = () => {} } = {}) 
           console.error(error);
         }
         watch();
-        effects.hurry(1);
+        effects.hurry(PACE);
       }
       shown = view;
       settle(view);

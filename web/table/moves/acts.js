@@ -129,7 +129,7 @@ export const acts = {
     const hard = Math.min(1, 0.4 + n * 0.14);
     t.throwRings(god, "health", n, dir);
     god.health = Math.max(0, god.health - n);
-    t.glow(god, color ?? 0xff5030, 0.7, 0.32);
+    t.glow(god, color ?? 0xff5030, 0.35, 0.3);
     t.burst(chest(god, 0.5), { count: 8 + n * 6, color: 0xff2a2a, dir, force: 2.2, up: 1.8, big: 0.08 });
     t.pose(god, { bx: push.x * 0.6 * hard, bz: push.z * 0.6 * hard, x: push.x * 0.13 * hard, z: push.z * 0.13 * hard, twist: spread() * 0.5 * hard }, 0.07, easeOut).then(() => t.rest(god, 0.4, outBack));
     await t.run(0.26);
