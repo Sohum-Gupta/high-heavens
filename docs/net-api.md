@@ -1,0 +1,67 @@
+# What the table uses to play: `web/net.js`
+
+Everything the table shows comes from one object, a **table**. Online tables and
+games on one device have the same interface. The full list of fields is at the
+top of [`web/net.js`](../web/net.js).
+
+```js
+import { connectTo, createLocal, invitationIn, timeLeft } from "./net.js";
+
+const client = connectTo();
+let table;
+if (invitationIn(location.hash)) {
+  const { open, players } = await client.door(location.hash);
+  // Show a name field if `open`. Otherwise offer "That is me" and "Watch".
+  table = await client.join(location.hash, { name: "Ben" });
+} else {
+  table = await client.create({
+    name: "Ana",
+    side: "random", // "norse", "greek"
+    first: "random", // "host", "guest"
+    minutes: 0, // or 5 to 180 for each player
+  });
+}
+// On one device: table = createLocal({ names: ["Ana", "Ben"], first: "random" });
+
+table.subscribe((state) => draw(state));
+await table.choose(state.view.decision.choices[0].id);
+```
+
+| To                               | Call                                                                    |
+| -------------------------------- | ----------------------------------------------------------------------- |
+| go back to a table               | `client.myTables()`, then `client.open(id)`                             |
+| get a lost seat back             | `client.reclaim(link, { seat, name }, signal)`: a table, or null for no |
+| only watch                       | `client.watch(link)`                                                    |
+| answer "That is me"              | `table.admit(ask.id, true)` for each of `state.asks`                    |
+| play, take back                  | `table.choose(id)`, `table.undo()`, `table.redo()`                      |
+| give up, play again              | `table.resign()`, `table.rematch({ swap })`                             |
+| chat                             | `table.say(text)`                                                       |
+| stop listening                   | `table.leave()`; the seat stays yours                                   |
+| go on with a game on this device | `hasLocal()`, then `createLocal({ resume: true })`                      |
+
+## What to show when
+
+- `status` is `"connecting"`, then `"lobby"` (show `link`, or "Getting an
+  address" while it is null), `"playing"`, `"over"`, or `"gone"` (show `problem`).
+- `view` is all that this player may see. `me` is their seat, or null for
+  somebody who watches. On one device `me` changes with the turn, which is the
+  moment to ask for the device to be passed on.
+- `line.up` is false while the server does not answer. It mends itself. Show it,
+  and leave the table as it is.
+- `busy` is true while a choice is on its way. A second one is ignored, so no
+  click counts twice. `choose` answers false when the table had moved on.
+- `rematch` tells who offers another game and whether they want to swap sides. The
+  other player accepts by calling `rematch` with the same `swap`.
+- `timeLeft(state)` gives both clocks now. Ask it a few times a second.
+- `view.result.by` can also be `"resign"` or `"time"`, besides what the rules know.
+- A move by the other player arrives as a new state. Compare `view.log` with the
+  one before to know what happened, and mind that undo makes it shorter.
+- Names and chat are what people typed. Show them as text, never as HTML.
+
+Failed calls throw an `Error` with a message for the player.
+
+## Files
+
+Put models and pictures anywhere under `web/`. The server compresses text, `.glb`,
+`.hdr` and `.wasm` by itself, and browsers download a file again only when it has
+changed.

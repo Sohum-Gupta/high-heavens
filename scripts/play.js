@@ -1,0 +1,252 @@
+// Hosts a game from this computer: starts the server, opens a temporary public
+// address through a Cloudflare quick tunnel (free, no account), and opens the
+// table. Everything stops when this program does.
+//
+//   node scripts/play.js          your friend can be anywhere
+//   node scripts/play.js --home   your friend is on the same Wi-Fi
+//
+// Everything this writes stays in the game's own folder, under var/.
+import { spawn, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { networkInterfaces } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { createApp } from "../server/app.js";
+
+const VERSION = "2026.12.2";
+const SUMS = {
+  arm64: "9a01239dc2fbdb1af4b7ea7230db612069ae2e6a2ca4466ee70e18b04b7156e3",
+  x64: "f64432dc7b116f78f70853900cc2bb2fd8bc2d9b38acd704b23dcdce2cacfa97",
+};
+const USUAL_PORT = 4747;
+const mac = process.platform === "darwin";
+const atHome = process.argv.includes("--home");
+const dir =
+  process.env.DATA_DIR ?? fileURLToPath(new URL("../var", import.meta.url));
+mkdirSync(join(dir, "tmp"), { recursive: true });
+
+let port = null;
+let tunnel = null;
+let address = null;
+let opening = !atHome;
+let closing = false;
+
+// ------------------------------------------------------------------ Tunnel
+
+/** The tunnel program: installed already, kept from last time, or downloaded. */
+async function tunnelProgram() {
+  if (process.env.CLOUDFLARED) return process.env.CLOUDFLARED;
+  if (spawnSync("cloudflared", ["--version"], ownFolder).status === 0)
+    return "cloudflared";
+  const kept = join(dir, `cloudflared-${VERSION}`);
+  if (existsSync(kept)) return kept;
+  if (!mac) throw new Error("cloudflared is not installed");
+  console.log("Getting Cloudflare's tunnel program, once (about 20 MB)...");
+  const chip = process.arch === "arm64" ? "arm64" : "x64";
+  const file = `cloudflared-darwin-${chip === "x64" ? "amd64" : chip}.tgz`;
+  const response = await fetch(
+    `https://github.com/cloudflare/cloudflared/releases/download/${VERSION}/${file}`,
+  );
+  if (!response.ok) throw new Error("the download failed");
+  const data = Buffer.from(await response.arrayBuffer());
+  if (createHash("sha256").update(data).digest("hex") !== SUMS[chip])
+    throw new Error("the download is not the file we expected");
+  const packed = join(dir, file);
+  writeFileSync(packed, data);
+  if (spawnSync("tar", ["-xzf", packed, "-C", dir]).status !== 0)
+    throw new Error("the download could not be unpacked");
+  renameSync(join(dir, "cloudflared"), kept);
+  rmSync(packed);
+  return kept;
+}
+/** Makes the program use our folder as its home, and no settings from yours. */
+const ownFolder = {
+  env: { ...process.env, HOME: dir, TMPDIR: join(dir, "tmp") },
+};
+
+/** Resolves once friends can reach the address, and fails if that never works. */
+async function openTunnel() {
+  const program = await tunnelProgram();
+  if (closing) throw new Error("it is closing");
+  const settings = join(dir, "cloudflared.yml");
+  writeFileSync(settings, "no-autoupdate: true\n");
+  const mine = (tunnel = spawn(
+    program,
+    [
+      "tunnel",
+      "--config",
+      settings,
+      "--no-autoupdate",
+      "--url",
+      `http://127.0.0.1:${port}`,
+    ],
+    { stdio: ["ignore", "ignore", "pipe"], ...ownFolder },
+  ));
+  const gone = new Promise((done) => {
+    mine.on("exit", done);
+    mine.on("error", done);
+  });
+  const url = await new Promise((done, fail) => {
+    const slow = setTimeout(() => fail(new Error("no answer")), 40_000);
+    gone.then(() => {
+      clearTimeout(slow);
+      fail(new Error("the tunnel program stopped"));
+    });
+    let text = "";
+    let found = null;
+    mine.stderr.on("data", (part) => {
+      // After a long sleep Cloudflare may have given the address up. The
+      // program would go on asking for it forever.
+      if (/Unauthorized/.test(part)) mine.kill();
+      if (text === null) return;
+      text += part;
+      found ??= text.match(/https:\/\/[a-z0-9-]+\.trycloudflare\.com/)?.[0];
+      // The address works once a connection is registered behind it.
+      if (!found || !text.includes("Registered tunnel connection")) return;
+      text = null;
+      clearTimeout(slow);
+      done(found);
+    });
+  });
+  await listed(url);
+  return { url, gone };
+}
+
+/**
+ * Waits until the new name can be looked up everywhere. Opening a link before
+ * that makes a network remember "not found" for a minute. So this asks a public
+ * directory over HTTPS, and never this computer's own.
+ */
+async function listed(url) {
+  const { hostname } = new URL(url);
+  for (let i = 0; i < 40 && !closing; i++) {
+    const answer = await fetch(
+      `https://cloudflare-dns.com/dns-query?name=${hostname}&type=A`,
+      {
+        headers: { accept: "application/dns-json" },
+        signal: AbortSignal.timeout(3000),
+      },
+    )
+      .then((x) => x.json())
+      .catch(() => null);
+    if (answer?.Status === 0 && answer.Answer?.length) return;
+    await pause(750);
+  }
+  console.log("The address is slow to appear. Give it a minute first.");
+}
+const pause = (ms) => new Promise((done) => setTimeout(done, ms));
+
+/** Keeps a public address open. Calls `settled` after the first attempt. */
+async function keepAddress(settled) {
+  let wait = 5000;
+  while (!closing) {
+    try {
+      const { url, gone } = await openTunnel();
+      [address, opening, wait] = [url, false, 5000];
+      app.refresh();
+      settled();
+      await gone;
+      if (closing) return;
+      console.log("The public address stopped working. Getting a new one...");
+      [address, opening] = [null, true];
+      app.refresh();
+    } catch (error) {
+      tunnel?.kill();
+      if (closing) return;
+      console.log(
+        `No public address yet (${error.message}). Trying again in ${wait / 1000} seconds.`,
+      );
+      settled();
+      await pause(wait);
+      wait = Math.min(wait * 2, 300_000);
+    }
+  }
+}
+
+// ------------------------------------------------------------------ Server
+
+const app = createApp({
+  dir,
+  address: () => address,
+  opening: () => opening,
+});
+const local = () => `http://localhost:${port}/web/`;
+function show() {
+  if (mac && !process.env.NO_BROWSER) spawnSync("open", [local()]);
+}
+const listen = (wanted) =>
+  new Promise((done, fail) => {
+    app.server.once("error", fail);
+    // Only a game at home needs to be reachable from the network itself.
+    app.server.listen(wanted, atHome ? "0.0.0.0" : "127.0.0.1", () => {
+      app.server.off("error", fail);
+      done(app.server.address().port);
+    });
+  });
+
+// The port stays the same when it can, as browsers keep seats by address.
+const portFile = join(dir, "port");
+const lastPort = existsSync(portFile) ? Number(readFileSync(portFile)) : 0;
+const wanted = Number(process.env.PORT) || lastPort || USUAL_PORT;
+try {
+  port = await listen(wanted);
+} catch (error) {
+  if (error.code !== "EADDRINUSE") throw error;
+  const running = await fetch(`http://localhost:${wanted}/api/health`, {
+    signal: AbortSignal.timeout(2000),
+  })
+    .then((x) => x.json())
+    .catch(() => null);
+  if (running?.game === "high-heavens") {
+    // Two servers must not share the saved games.
+    console.log("High Heavens is already running in another window.");
+    port = wanted;
+    show();
+    process.exit(0);
+  }
+  port = await listen(0);
+}
+writeFileSync(portFile, String(port));
+
+async function stop() {
+  if (closing) return;
+  closing = true;
+  tunnel?.kill();
+  await app.close();
+  process.exit(0);
+}
+for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, stop);
+
+// A sleeping Mac would drop your friend.
+if (mac)
+  spawn("caffeinate", ["-i", "-w", String(process.pid)], { stdio: "ignore" });
+if (atHome) {
+  const { address: here } =
+    Object.values(networkInterfaces())
+      .flat()
+      .find((x) => x.family === "IPv4" && !x.internal) ?? {};
+  address = here ? `http://${here}:${port}` : null;
+} else {
+  console.log("Opening an address for your friend...");
+  await new Promise((settled) => keepAddress(settled));
+}
+console.log(`
+High Heavens is running.
+
+  You:          ${local()}
+  Your friend:  open a table and send them its link.
+                ${atHome ? "It works on the same Wi-Fi only." : address ? `It starts with ${address}` : "It appears at the table as soon as there is an address."}
+
+Keep this window open while you play. Closing it stops the game, and your
+tables are still there next time. The address is new each time, so send the
+table's link again then.
+`);
+show();

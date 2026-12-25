@@ -1,0 +1,48 @@
+# Playing with a friend
+
+One person hosts on their computer. The other only opens a link in a browser,
+from anywhere. It costs nothing and needs no account.
+
+## On a Mac
+
+1. Double-click **Play High Heavens.command**. The first time, it gets the free
+   tunnel program from Cloudflare (about 20 MB), and Node.js if you do not have
+   it (about 50 MB).
+2. The table opens in your browser. Open a table, choose your side, who goes
+   first and whether to use a clock.
+3. Send your friend the link the table shows. When they open it and take their
+   seat, the game starts.
+
+Keep the Terminal window open while you play, and the lid of a laptop too.
+Closing the window stops the game.
+
+If macOS refuses to open the file the first time, open System Settings, Privacy
+& Security, scroll down and choose **Open Anyway**.
+
+## With a terminal
+
+You need [Node.js](https://nodejs.org/) 22 or newer.
+
+| Command                  | Who can join                                                                          |
+| ------------------------ | ------------------------------------------------------------------------------------- |
+| `npm run play`           | A friend anywhere. On Windows and Linux, install `cloudflared` first.                 |
+| `npm run play -- --home` | A friend on the same Wi-Fi. Nothing goes over the internet.                           |
+| `npm start`              | Nobody else: only browsers on this computer, for one device or for trying things out. |
+
+## Good to know
+
+- **The first load takes a while.** Your friend downloads the whole table from
+  your computer. After that their browser keeps it for as long as the address
+  stays the same.
+- **The address is new at every start.** Your games are still there. Send the
+  table's link again, and your friend chooses their name to get their seat back.
+  You then see a question at the table, and say yes.
+- **Lost connections mend themselves.** Nothing is lost, and a clock stands still
+  while one of you is away. If the tunnel itself gets a new address in the middle
+  of a game, send the new link.
+- **Anybody with the link can watch**, but sees neither hand. Only the first one
+  to sit down plays.
+- **The host could cheat.** The games are saved on the host's computer, with both
+  hands in them. Your friend has to trust you with that, as at a real table.
+- Everything is kept in the `var` folder inside the game's folder: saved games and
+  the downloaded programs. Delete it to start from nothing.
