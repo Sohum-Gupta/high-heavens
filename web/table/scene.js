@@ -198,7 +198,7 @@ export function createScene(canvas, { fine = true } = {}) {
     composer?.setSize(width, height);
     camera.aspect = width / height;
     camera.updateProjectionMatrix();
-    if (atHome) goHome();
+    if (atHome && !glide) goHome();
   }
   new ResizeObserver(resize).observe(canvas.parentElement);
   resize();
@@ -223,7 +223,22 @@ export function createScene(canvas, { fine = true } = {}) {
     shake = Math.max(0, shake - dt * 1.4);
     offset.set(Math.sin(now * 0.071), Math.sin(now * 0.093), 0).multiplyScalar(shake * shake * 0.35);
   }
+  // A computer that cannot keep up gets fewer pixels, step by step.
+  let sharp = renderer.getPixelRatio();
+  const pace = { from: 0, pictures: 0 };
+  function keepUp(now) {
+    // After a pause, such as a hidden page, the count starts again.
+    if (now - last > 500) Object.assign(pace, { from: now, pictures: 0 });
+    if (++pace.pictures < 90) return;
+    const each = (now - pace.from) / pace.pictures;
+    Object.assign(pace, { from: now, pictures: 0 });
+    if (each < 30 || sharp <= 0.75) return;
+    sharp = Math.max(0.75, sharp * 0.8);
+    renderer.setPixelRatio(sharp);
+    resize();
+  }
   function draw(now) {
+    keepUp(now);
     step(now);
     camera.position.add(offset);
     if (composer) composer.render();
