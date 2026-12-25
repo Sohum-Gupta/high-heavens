@@ -14,15 +14,8 @@ import { styleOf } from "./moves/gods.js";
 import { acts } from "./moves/acts.js";
 import { powers } from "./moves/powers.js";
 import { PROPS, propOf } from "./props.js";
+import { createRings, RING } from "./rings.js";
 
-const RING = 0.092;
-const RINGS = {
-  poison: { color: 0x55c638, emissive: 0x174a08 },
-  health: { color: 0x9c0d14, emissive: 0x1c0102 },
-  attack: { color: 0xff8a1f, emissive: 0x5a2400 },
-  armor: { color: 0xc9d2de, metalness: 0.95, roughness: 0.22 },
-  black: { color: 0x15131b, roughness: 0.18, emissive: 0x100818 },
-};
 const MOST = 170;
 /** How fast the moves are played. Below 1 leaves the eye more time. */
 const PACE = 0.88;
@@ -38,25 +31,7 @@ export function createStage(scene3d, { sound = () => {}, say = () => {} } = {}) 
   for (const name of PROPS) effects.warm(propOf(name));
 
   // --- rings -------------------------------------------------------------------
-  const profile = [];
-  for (let i = 0; i <= 14; i++) {
-    const a = (i / 14) * Math.PI * 2;
-    profile.push(new THREE.Vector2(0.45 + Math.cos(a) * 0.12, Math.sin(a) * RING * 0.5));
-  }
-  const ringShape = new THREE.LatheGeometry(profile, 40);
-  const rings = Object.fromEntries(
-    Object.entries(RINGS).map(([kind, look]) => {
-      const mesh = new THREE.InstancedMesh(
-        ringShape,
-        new THREE.MeshStandardMaterial({ roughness: 0.32, metalness: 0.05, side: THREE.DoubleSide, ...look }),
-        MOST,
-      );
-      mesh.castShadow = mesh.receiveShadow = true;
-      mesh.frustumCulled = false;
-      scene.add(mesh);
-      return [kind, mesh];
-    }),
-  );
+  const rings = createRings(scene, MOST);
   const matrix = new THREE.Matrix4();
   /** The rings of a stack from the bottom up. */
   const stackOf = (x) =>
@@ -196,7 +171,7 @@ export function createStage(scene3d, { sound = () => {}, say = () => {} } = {}) 
       god.lift += (height - god.lift) * Math.min(1, dt * 11);
       const hop = god.id === chosen && !god.fallen ? 0.05 + Math.sin(time * 3.4) * 0.035 : 0;
       const side = god.seat ? -1 : 1;
-      figure.position.set(-0.62 * god.tilt * side + p.x, god.lift + hop + 0.16 * god.tilt + p.y, p.z);
+      figure.position.set(0.62 * god.tilt * side + p.x, god.lift + hop + 0.16 * god.tilt + p.y, p.z);
       figure.rotation.set(0, god.facing + p.yaw, god.tilt * 1.42 * side);
       figure.scale.set(god.size * (1 + p.squash * 0.5), god.size * (1 - p.squash), god.size * (1 + p.squash * 0.5));
       look.root.value.copy(node.position).add(figure.position);

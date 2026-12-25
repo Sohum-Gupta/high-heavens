@@ -13,7 +13,7 @@ import { placeOf } from "./table/board.js";
 import { loadFigures } from "./table/figures.js";
 import { createScene } from "./table/scene.js";
 import { createStage } from "./table/stage.js";
-import { HOMES, SIDES, ending, label, line, name } from "./words.js";
+import { HOMES, SIDES, deeds, ending, label, line, name } from "./words.js";
 
 const $ = (selector) => document.querySelector(selector);
 const [world, tags, hud, cast, front, notes] = ["#world", "#tags", "#hud", "#cast", "#front", "#notes"].map($);
@@ -99,7 +99,7 @@ async function choose(id) {
   ui.hover = null;
   if (!(await attempt(ui.table.choose(id)))) return draw();
   // A god that still stands stays chosen, for its next action.
-  if (keep && !view()?.gods[keep]) ui.chosen = null;
+  if (keep && !view()?.gods[keep]) ui.chosen = ui.shown = null;
   draw();
 }
 
@@ -437,12 +437,13 @@ function ask(now) {
   const buttons = plain.map((c) => {
     const [what, more] = label(c, state.view);
     return `<button data-id="${safe(c.id)}">${what}${more ? ` <small>${more}</small>` : ""}</button>`;
-  }).join("");
-  const words = ui.menu ? `What should ${name(chosen)} do here?`
+  });
+  const row = buttons.length > 2 ? `<div class="many">${buttons.join("")}</div>` : buttons.join("");
+  const words = ui.menu ? `What should ${name(chosen)} do here?${now.next.size ? " Or choose another lit hex." : ""}`
     : now.next.size
     ? decision.kind === "step" || ui.picks.length ? "Choose the next lit hex." : `Choose a hex for ${name(chosen)}${legend(now.next, CARDS[chosen].kind === "god" && !state.view.gods[chosen])}`
     : plain.length ? "" : `${name(chosen)} can do nothing now.`;
-  return `${words ? `<p>${words}</p>` : ""}${buttons}${done}`;
+  return `${words ? `<p>${words}</p>` : ""}${row}${done}`;
 }
 
 /** What the colours of the lit hexes mean. */
@@ -561,19 +562,24 @@ function drawFront() {
   else if (sheet === "resign" && !v.result)
     html = panel("Give up this game?", `${SIDES[1 - state.me]} victory. This cannot be undone.`, '<button class="main" data-do="close">Keep playing</button><button class="grave" data-do="resign">Give up</button>');
   else if (v.result && ui.still && sheet !== "seen") {
-    const [head, why] = ending(v.result);
+    const [won, why] = ending(v.result);
+    // Two people at one screen have no side of their own.
+    const own = state.online || state.players.some((p) => p?.computer);
+    const head = own && state.me !== null && v.result.winner === state.me ? "Victory is yours" : won;
     const offer = state.rematch;
-    const own = offer && offer.by === state.players[state.me]?.name;
+    const asked = offer && offer.by === state.players[state.me]?.name;
     const again = state.me === null ? ""
-      : offer && !own ? `<p>${safe(offer.by)} wants to play again${offer.swap ? " with the sides swapped" : ""}.</p><button class="main" data-do="rematch" data-swap="${offer.swap ? 1 : ""}">Accept</button>`
-      : own ? "<p>Waiting for the other player.</p>"
+      : offer && !asked ? `<p>${safe(offer.by)} wants to play again${offer.swap ? " with the sides swapped" : ""}.</p><button class="main" data-do="rematch" data-swap="${offer.swap ? 1 : ""}">Accept</button>`
+      : asked ? "<p>Waiting for the other player.</p>"
       : '<button class="main" data-do="rematch">Play again</button><button data-do="rematch" data-swap="1">Swap sides</button>';
-    html = panel(head, why, `${again}<button data-do="seen">Look at the board</button><button data-do="leave">Leave</button>`, v.result.winner === null ? "" : PEOPLE[v.result.winner], "end");
+    const { turns, best } = deeds(v.log);
+    const told = best.length ? `<ul class="deeds">${best.map(({ id, damage }) => `<li class="${CARDS[id].pantheon}">${face(id)}<b>${name(id)}</b><small>${damage} damage</small></li>`).join("")}</ul>` : "";
+    html = panel(head, `${why} The war took ${turns} turns.`, `${again}<button data-do="seen">Look at the board</button><button data-do="leave">Leave</button>`, v.result.winner === null ? "" : PEOPLE[v.result.winner], "end", told);
   } else if (ui.curtain) html = panel(`${player(state.me)}, your turn`, `Pass the screen over. Only the ${SIDES[state.me]} player should look now.`, '<button class="main" data-do="ready">I am ready</button>', PEOPLE[state.me]);
   set(front, html);
 }
-const panel = (head, text, buttons, side = "", kind = "") =>
-  `<div class="sheet ${side} ${kind}">${side ? crest(side) : ""}<h1>${head}</h1>${text ? `<p>${text}</p>` : ""}<div class="buttons">${buttons}</div></div>`;
+const panel = (head, text, buttons, side = "", kind = "", more = "") =>
+  `<div class="sheet ${side} ${kind}">${side ? crest(side) : ""}<h1>${head}</h1>${text ? `<p>${text}</p>` : ""}${more}<div class="buttons">${buttons}</div></div>`;
 
 const commands = {
   turnTo: ({ god }) => select(god),

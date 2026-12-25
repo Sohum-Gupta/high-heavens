@@ -60,9 +60,9 @@ function smites(key) {
   const fallen = key.split(":")[1];
   return fallen ? `finishes ${list(fallen.split("+").map(name))}` : "";
 }
-const RAISES = { movement: "movement", melee: "melee power", range: "range", rangePower: "range power" };
+const RAISES = { movement: "Movement", melee: "Melee", range: "Range", rangePower: "Ranged power" };
 function abilityLabel({ god, key }, view) {
-  if (RAISES[key]) return [`Raise ${RAISES[key]}`, "by 1 this turn"];
+  if (RAISES[key]) return [`${RAISES[key]} +1`, ""];
   const [how, kind] = key.split(" ");
   if (how === "steal") return [`Steal 1 ${kind}`, ""];
   if (how === "give") return [`Give 1 ${kind}`, ""];
@@ -153,4 +153,17 @@ export function ending({ winner, by }) {
     time: `The ${SIDES[loser]} side ran out of time.`,
   };
   return [`${SIDES[winner]} victory`, why[by]];
+}
+
+/** What a finished game is remembered for: its turns, and the fiercest god of each side. */
+export function deeds(log) {
+  const dealt = {};
+  let turns = 0;
+  for (const e of log) {
+    if (e.type === "turn") turns = e.number;
+    if ((e.type === "damage" || e.type === "base") && CARDS[e.by]?.kind === "god") dealt[e.by] = (dealt[e.by] ?? 0) + e.n;
+  }
+  const best = ["norse", "greek"].map((side) =>
+    Object.entries(dealt).filter(([id]) => CARDS[id].pantheon === side).sort((a, b) => b[1] - a[1])[0]);
+  return { turns, best: best.filter(Boolean).map(([id, damage]) => ({ id, damage })) };
 }

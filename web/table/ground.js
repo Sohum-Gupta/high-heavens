@@ -28,8 +28,36 @@ function drumShape(radius, top) {
 const box = (w, h, y, turn = 0) => new THREE.BoxGeometry(w, h, w).rotateY(turn).translate(0, y + h / 2, 0).toNonIndexed().deleteAttribute("uv");
 const disc = (r, R, h, y) => new THREE.CylinderGeometry(R, r, h, 32).translate(0, y + h / 2, 0).toNonIndexed().deleteAttribute("uv");
 
+/** Marble with grey veins and weather in it, the same whichever way it is cut. */
+function veins(shader) {
+  shader.vertexShader = shader.vertexShader
+    .replace("#include <common>", "#include <common>\nvarying vec3 vAt;")
+    .replace("#include <begin_vertex>", "#include <begin_vertex>\nvAt = (modelMatrix * instanceMatrix * vec4(position, 1.)).xyz;");
+  shader.fragmentShader = shader.fragmentShader
+    .replace(
+      "#include <common>",
+      `#include <common>
+      varying vec3 vAt;
+      float grit(vec3 p) { p = fract(p * .3183099 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+      float grain(vec3 x) {
+        vec3 i = floor(x), f = fract(x); f = f * f * (3. - 2. * f);
+        return mix(mix(mix(grit(i), grit(i + vec3(1,0,0)), f.x), mix(grit(i + vec3(0,1,0)), grit(i + vec3(1,1,0)), f.x), f.y),
+          mix(mix(grit(i + vec3(0,0,1)), grit(i + vec3(1,0,1)), f.x), mix(grit(i + vec3(0,1,1)), grit(i + vec3(1,1,1)), f.x), f.y), f.z);
+      }`,
+    )
+    .replace(
+      "#include <color_fragment>",
+      `#include <color_fragment>
+      float cloud = grain(vAt * 5.) * .6 + grain(vAt * 13.) * .4;
+      float vein = smoothstep(.09, .0, abs(grain(vAt * 3.1 + cloud * 1.6) - .5));
+      diffuseColor.rgb *= .72 + cloud * .5;
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.2, .21, .27), vein * .55);`,
+    );
+}
+
 export function createGround({ scene }, { ground, gods, placeOf }) {
-  const marble = new THREE.MeshStandardMaterial({ color: 0xd9cfbc, roughness: 0.42, metalness: 0.02 });
+  const marble = new THREE.MeshStandardMaterial({ color: 0x9c9382, roughness: 0.5, metalness: 0.02 });
+  marble.onBeforeCompile = veins;
   const make = (shape, material, n) => {
     const mesh = new THREE.InstancedMesh(shape, material, n);
     mesh.castShadow = mesh.receiveShadow = true;
