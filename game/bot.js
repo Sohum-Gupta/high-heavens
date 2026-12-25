@@ -3,7 +3,7 @@
 // deals the cards it cannot see at random and plays on with the real rules.
 //
 //   easy    looks at one action at a time, and misjudges a little
-//   medium  plans its whole turn
+//   medium  plans its whole turn, and misjudges a little less
 //   hard    plans more widely, and looks at the other player's best answer
 //
 // A plan is found with a beam search: try every action, keep the most promising
@@ -15,7 +15,7 @@ import { HAND, godsOf, groundAt, isTrapped } from "./state.js";
 
 const LEVELS = {
   easy: { width: Infinity, depth: 1, noise: 3 },
-  medium: { width: 4 },
+  medium: { width: 2, noise: 1.5 },
   hard: { width: 10, plans: 8, deals: 2, reply: { width: 2 } },
 };
 export const BOT_LEVELS = Object.keys(LEVELS);
