@@ -227,7 +227,7 @@ const FORCED = {
   async hades(t, god, end, dir, far) {
     const lord = t.gods.get("hades");
     const color = 0xa44bff;
-    t.sound("chain");
+    t.sound("chain", { by: "hades" });
     if (lord) {
       const hand = lord.node.position.clone().setY(lord.lift + 1.1);
       await t.missile(hand, chest(god), { color, big: 0.2, arc: 0.4, wide: 0.12 });

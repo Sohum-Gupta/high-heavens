@@ -8,7 +8,7 @@ import { openDoor } from "./door.js";
 import { GUIDE } from "./guide.js";
 import { timeLeft } from "./net.js";
 import { showcase } from "./showcase.js";
-import { setSound, sound, soundOn } from "./sound.js";
+import { hearFrom, setSound, sound, soundOn } from "./sound.js";
 import { placeOf } from "./table/board.js";
 import { loadFigures } from "./table/figures.js";
 import { createScene } from "./table/scene.js";
@@ -29,6 +29,7 @@ try {
 
 const scene = createScene(canvas, settings);
 const stage = createStage(scene, { sound, say: float });
+hearFrom(scene.camera);
 /** The buttons for the ways to look at the board. */
 const LOOKS = [
   ["board", "See the whole board"],
