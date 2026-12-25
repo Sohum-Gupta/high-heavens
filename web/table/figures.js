@@ -183,6 +183,9 @@ export function createFigure(id, pantheon) {
   const statue = ({ geometry, matrix, map }) => {
     const mesh = new THREE.Mesh(geometry, paint(map, 0.11, GLOW[id]));
     mesh.applyMatrix4(matrix);
+    const size = id === "hermes" ? 1.2 : 1; // his raised arms count in his height
+    mesh.scale.multiplyScalar(size);
+    mesh.position.multiplyScalar(size);
     mesh.position.y += FOOT + 0.02;
     return mesh;
   };
