@@ -36,3 +36,17 @@ export const NEIGHBOURS = Object.fromEntries(
 );
 
 export const adjacent = (a, b) => NEIGHBOURS[a].includes(b);
+
+/** Hexes between two hexes, counting the last one. */
+export function distance(from, to) {
+  const a = hexAt(from);
+  const b = hexAt(to);
+  const rows = Math.abs(a.r - b.r);
+  return rows + Math.max(0, Math.abs(a.x - b.x) - rows) / 2;
+}
+
+/** The next hex in the row, one step towards a seat's own side. */
+export function homeward(hex, seat) {
+  const { r, c } = hexAt(hex);
+  return hexAt(`${r},${c + (seat === 0 ? -1 : 1)}`)?.id ?? null;
+}

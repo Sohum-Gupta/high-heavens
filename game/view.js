@@ -9,6 +9,7 @@ export const viewFor = (s, seat = null) =>
     phase: s.phase,
     turn: s.turn,
     seats: s.seats.map((p, i) => ({
+      pantheon: p.pantheon,
       base: p.base,
       entered: p.entered,
       hand: i === seat ? p.hand : null,
@@ -18,6 +19,8 @@ export const viewFor = (s, seat = null) =>
     })),
     gods: s.gods,
     ground: s.ground,
+    snares: s.snares,
+    spent: s.spent,
     chips: s.chips,
     decision: decision(s, seat),
     result: s.result,

@@ -28,8 +28,13 @@ export function check(s) {
   }
   s.seats.forEach((p, seat) => {
     const all = [...p.hand, ...p.draw, ...p.discard, ...gods.filter((g) => g.seat === seat).map((g) => g.id)];
-    if (all.sort().join() !== deckOf(seat).sort().join()) problems.push(`seat ${seat} lost a card`);
-    if (p.hand.length > 5) problems.push(`seat ${seat} holds too many cards`);
+    if (all.sort().join() !== deckOf(p.pantheon).sort().join()) problems.push(`seat ${seat} lost a card`);
+    // Hel can add one Baldr to a hand of five.
+    if (p.hand.length > 6) problems.push(`seat ${seat} holds too many cards`);
+    if (p.base < 0 || p.base > 30) problems.push(`base ${seat} is at ${p.base}`);
   });
+  for (const hex of s.snares) if (!s.ground[hex]?.trap) problems.push(`no snare left on ${hex}`);
+  for (const [hex, x] of Object.entries(s.ground))
+    if (x.trap && x.arch) problems.push(`a trap and a column on ${hex}`);
   return problems;
 }

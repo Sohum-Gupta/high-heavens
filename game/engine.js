@@ -1,11 +1,12 @@
 // The rules. A game is plain data; `decision` lists every legal choice for the
 // seat to move, and `play` answers with the next state. Nothing else changes a
 // game, so a client only ever sends back the id of a choice it was offered.
-import { INVOKING, NEIGHBOURS } from "./board.js";
+import { HEXES, INVOKING, NEIGHBOURS } from "./board.js";
 import { CARDS, isGod } from "./cards.js";
 import {
   BONUS_LIMIT,
   HAND,
+  NEW_TURN,
   RuleError,
   addBonus,
   available,
@@ -24,11 +25,13 @@ import {
   reach,
   returnChips,
   shuffle,
-  standingAt,
+  stat,
+  strength,
   takeChips,
   targetKey,
   targetsAt,
 } from "./state.js";
+import { pathKey, travel, walks } from "./travel.js";
 
 export { RuleError };
 
@@ -54,67 +57,69 @@ export const actorOf = (s) => (s.result ? null : s.turn.seat);
 
 // --- choices ---------------------------------------------------------------
 
-/** Every place a god can stop, and the fallen gods it may smite on the way. */
-function moves(s, god) {
-  const steps = CARDS[god.id].movement;
-  const penned = s.seats[god.seat].entered < 2;
-  const start = { hex: god.hex, smite: [] };
-  const key = (n) => `${n.hex}|${n.smite.join("+")}`;
-  const seen = new Set([key(start)]);
-  const found = [];
-  let edge = [start];
-  for (let d = 0; d < steps; d++) {
-    const next = [];
-    for (const at of edge)
-      for (const hex of NEIGHBOURS[at.hex]) {
-        if (hex !== god.hex && isOccupied(s, hex)) continue;
-        if (penned && !INVOKING[god.seat].includes(hex)) continue;
-        const new_ = fallenAt(s, hex)
-          .map((g) => g.id)
-          .filter((id) => !at.smite.includes(id));
-        const node = { hex, smite: [...at.smite, ...new_].sort() };
-        if (seen.has(key(node))) continue;
-        seen.add(key(node));
-        next.push(node);
-        if (hex !== god.hex || node.smite.length) found.push(node);
-      }
-    edge = next;
-  }
-  return found;
+const attackable = (seat) => (target) =>
+  target.kind !== "base" || target.seat !== seat;
+
+function meleeAttacks(s, god) {
+  const power = strength(s, god, stat(s, god, "melee"));
+  if (!power) return [];
+  const targets = NEIGHBOURS[god.hex]
+    .flatMap((hex) => targetsAt(s, hex))
+    .filter(attackable(god.seat));
+  const list = targets.map((target) => ({
+    id: `melee:${god.id}:${targetKey(target)}`,
+    type: "melee",
+    hex: target.hex,
+    hits: [{ target, power }],
+  }));
+  if (!CARDS[god.id].splits) return list;
+  for (const [i, one] of targets.entries())
+    for (const two of targets.slice(i + 1)) {
+      if (one.hex === two.hex) continue;
+      for (let n = 1; n < power; n++)
+        list.push({
+          id: `split:${god.id}:${targetKey(one)}=${n}+${targetKey(two)}=${power - n}`,
+          type: "melee",
+          hex: one.hex,
+          split: true,
+          hits: [
+            { target: one, power: n },
+            { target: two, power: power - n },
+          ],
+        });
+    }
+  return list;
 }
 
-const strength = (god, power) => (power > 0 ? power + god.attack : 0);
-
-function attacks(s, god) {
-  const card = CARDS[god.id];
-  const list = [];
-  const melee = strength(god, card.melee);
-  if (melee)
-    for (const hex of NEIGHBOURS[god.hex])
-      for (const target of targetsAt(s, hex))
-        list.push({ type: "melee", target, power: melee });
-  const ranged = card.range >= 2 ? strength(god, card.rangePower) : 0;
-  if (ranged)
-    for (const hex of reach(s, god.hex, card.range).keys())
-      for (const target of targetsAt(s, hex)) {
-        const spike = card.spike && !s.turn.used.includes(god.id);
-        if (spike)
-          list.push({
-            type: "range",
-            target,
-            power: ranged + card.spike,
-            spike: true,
-          });
-        list.push({ type: "range", target, power: ranged });
-      }
-  return list
-    .filter((a) => a.target.kind !== "base" || a.target.seat !== god.seat)
-    .map((a) => ({
-      ...a,
-      id: `${a.spike ? "spike" : a.type}:${god.id}:${targetKey(a.target)}`,
-      god: god.id,
-      hex: a.target.hex,
-    }));
+function rangedAttacks(s, god) {
+  const { shot, rangePower, range } = CARDS[god.id];
+  // A range of 1 is only the melee reach printed again.
+  if (range < 2) return [];
+  const aim = (kind, distance, base) => {
+    const power = strength(s, god, base);
+    if (!power) return [];
+    return [...reach(s, god.hex, distance).keys()]
+      .flatMap((hex) => targetsAt(s, hex))
+      .filter(attackable(god.seat))
+      .map((target) => ({
+        id: `${kind}:${god.id}:${targetKey(target)}`,
+        type: "range",
+        hex: target.hex,
+        shot: kind === "shot",
+        hits: [{ target, power }],
+      }));
+  };
+  const usual = aim("range", range, stat(s, god, "rangePower"));
+  if (!shot || s.turn.used.includes(god.id) || shot.when?.(s) === false)
+    return usual;
+  const special = aim(
+    "shot",
+    shot.range ?? range,
+    shot.power ?? rangePower + (shot.plus ?? 0),
+  );
+  // A shot that is only longer is worth offering only beyond the usual range.
+  const near = new Set(shot.range ? usual.map((a) => a.hex) : []);
+  return [...special.filter((a) => !near.has(a.hex)), ...usual];
 }
 
 function acquisitions(s, god) {
@@ -138,7 +143,8 @@ function acquisitions(s, god) {
 }
 
 function invocations(s, seat) {
-  const free = INVOKING[seat].filter((hex) => !isOccupied(s, hex));
+  const where = s.turn.anywhere ? HEXES.map((h) => h.id) : INVOKING[seat];
+  const free = where.filter((hex) => !isOccupied(s, hex));
   return s.seats[seat].hand.filter(isGod).flatMap((id) => {
     const { health, needs = {} } = CARDS[id];
     const enough = Object.entries({ health, ...needs }).every(([kind, n]) =>
@@ -154,6 +160,13 @@ function invocations(s, seat) {
   });
 }
 
+/** A god that is disabled or trapped may still use a free ability. */
+const mayUse = (s, god, { cost, once }) =>
+  cost <= s.turn.points &&
+  (!cost || canAct(s, god)) &&
+  !(once === "turn" && s.turn.used.includes(god.id)) &&
+  !(once === "game" && s.spent.includes(god.id));
+
 function actions(s) {
   const { seat, points } = s.turn;
   const list = [];
@@ -161,8 +174,7 @@ function actions(s) {
   for (const god of godsOf(s, seat)) {
     if (god.fallen) continue;
     const { ability } = CARDS[god.id];
-    // A god that is disabled or trapped may still use a free ability.
-    if (ability && ability.cost <= points && (!ability.cost || canAct(s, god)))
+    if (ability && mayUse(s, god, ability))
       for (const key of ability.options(s, god))
         list.push({
           id: `ability:${god.id}:${key}`,
@@ -172,15 +184,17 @@ function actions(s) {
           cost: ability.cost,
         });
     if (!points || !canAct(s, god)) continue;
-    for (const { hex, smite } of moves(s, god))
+    for (const path of walks(s, god, stat(s, god, "movement")))
       list.push({
-        id: `move:${god.id}:${hex}${smite.length ? `:${smite.join("+")}` : ""}`,
+        id: `move:${god.id}:${pathKey(path)}`,
         type: "move",
         god: god.id,
-        hex,
-        smite,
+        hex: path.hex,
+        smite: path.smite,
       });
-    list.push(...attacks(s, god), ...acquisitions(s, god));
+    for (const attack of [...meleeAttacks(s, god), ...rangedAttacks(s, god)])
+      list.push({ ...attack, god: god.id });
+    list.push(...acquisitions(s, god));
   }
   for (const id of new Set(s.seats[seat].hand)) {
     const card = CARDS[id];
@@ -198,9 +212,29 @@ function actions(s) {
   return list;
 }
 
+const stepOf = (task) => {
+  const card = CARDS[task.card];
+  return (card.ability ?? card).steps[task.step];
+};
+
+/** The next choice of a card that is only half played. */
+function step(s) {
+  const task = s.task;
+  const { options, optional } = stepOf(task);
+  const choices = options(s, task).map((key) => ({
+    id: `pick:${task.card}:${key}`,
+    type: "pick",
+    card: task.card,
+    key,
+  }));
+  if (optional) choices.push({ id: "done", type: "done" });
+  return { kind: "step", card: task.card, step: task.step, task, choices };
+}
+
 /** What `seat` may choose now; no choices when it is not their move. */
 export function decision(s, seat) {
   if (s.result || seat !== s.turn.seat) return { kind: "wait", choices: [] };
+  if (s.task) return step(s);
   if (s.phase === "actions") return { kind: "act", choices: actions(s) };
   return {
     kind: "discard",
@@ -217,13 +251,10 @@ export function decision(s, seat) {
 
 // --- playing a choice ------------------------------------------------------
 
-function place(s, god, hex) {
-  for (const other of fallenAt(s, hex)) {
-    log(s, "smite", { god: other.id, by: god.id, hex });
-    perish(s, other);
-  }
-  log(s, "step", { god: god.id, from: god.hex, to: hex });
-  god.hex = hex;
+/** A card that needs one more choice leaves a task behind. */
+function follow(s, card, task) {
+  s.task = task ? { card, seat: s.turn.seat, ...task } : null;
+  if (s.task && !stepOf(s.task).options(s, s.task).length) s.task = null;
 }
 
 const fromHand = (s, seat, card) => {
@@ -253,26 +284,20 @@ const perform = {
       log(s, "smite", { god: other.id, by: id, hex });
       perish(s, other);
     }
+    if (!INVOKING[seat].includes(hex)) s.turn.anywhere -= 1;
     s.gods[id] = god;
     s.seats[seat].entered += 1;
     onInvoke?.(s, god);
   },
-  move(s, { god, hex, smite }) {
-    for (const id of smite) {
-      if (s.gods[id].hex === hex) continue; // place() deals with the last hex
-      log(s, "smite", { god: id, by: god, hex: s.gods[id].hex });
-      perish(s, s.gods[id]);
-    }
-    place(s, s.gods[god], hex);
+  move: (s, { god, hex, smite }) => travel(s, s.gods[god], { hex, smite }),
+  melee(s, { god, hex, hits }) {
+    log(s, "attack", { god, hex, how: "melee" });
+    for (const { target, power } of hits) damage(s, target, power, { by: god });
   },
-  melee(s, { god, target, power }) {
-    log(s, "attack", { god, hex: target.hex, how: "melee" });
-    damage(s, target, power, { by: god });
-  },
-  range(s, { god, target, power, spike }) {
-    if (spike) s.turn.used.push(god);
-    log(s, "attack", { god, hex: target.hex, how: "range" });
-    damage(s, target, power, { by: god });
+  range(s, { god, hex, hits: [{ target, power }], shot }) {
+    if (shot) s.turn.used.push(god);
+    log(s, "attack", { god, hex, how: "range" });
+    damage(s, target, power, { by: god, ranged: true });
     CARDS[god].onRange?.(s, s.gods[god], target);
   },
   acquire(s, { god: id, hex, ...take }) {
@@ -286,15 +311,25 @@ const perform = {
     log(s, "acquire", { god: id, hex, armor: take.armor, attack: take.attack });
   },
   ability(s, { god, key }) {
+    const { ability } = CARDS[god];
     log(s, "ability", { god });
-    CARDS[god].ability.use(s, s.gods[god], key, { place });
+    if (ability.once === "turn") s.turn.used.push(god);
+    if (ability.once === "game") s.spent.push(god);
+    follow(s, god, ability.use(s, s.gods[god], key));
   },
   power(s, { card, key }) {
     const { seat } = s.turn;
     fromHand(s, seat, card);
     s.seats[seat].discard.push(card);
     log(s, "power", { card, seat });
-    CARDS[card].use(s, seat, key, { place });
+    follow(s, card, CARDS[card].use(s, seat, key));
+  },
+  pick(s, { card, key }) {
+    const { task } = s;
+    follow(s, card, stepOf(task).use(s, task, key));
+  },
+  done(s) {
+    s.task = null;
   },
 };
 
@@ -327,7 +362,7 @@ function cleanUp(s) {
 function nextTurn(s) {
   const seat = 1 - s.turn.seat;
   s.phase = "actions";
-  s.turn = { seat, number: s.turn.number + 1, points: 3, used: [] };
+  s.turn = { seat, number: s.turn.number + 1, points: 3, ...NEW_TURN() };
   log(s, "turn", { seat, number: s.turn.number });
   for (const god of Object.values(s.gods))
     if (god.disabled === seat) enable(s, god);
@@ -351,16 +386,17 @@ export function play(before, seat, id) {
     checkEnd(s);
   } else if (choice.type === "draw") {
     const me = s.seats[seat];
-    const drawn = me.draw.splice(0, HAND - me.hand.length);
+    const drawn = me.draw.splice(0, Math.max(0, HAND - me.hand.length));
     me.hand.push(...drawn);
     log(s, "draw", { seat, n: drawn.length });
     nextTurn(s);
   } else {
-    s.turn.points -= choice.cost ?? 1;
+    const free = choice.type === "pick" || choice.type === "done";
+    s.turn.points -= free ? 0 : (choice.cost ?? 1);
     perform[choice.type](s, choice);
     checkEnd(s);
     // The turn ends by itself once nothing is left to choose.
-    if (!s.result && decision(s, seat).choices.length === 1) cleanUp(s);
+    if (!s.result && !s.task && actions(s).length === 1) cleanUp(s);
   }
   return s;
 }

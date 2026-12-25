@@ -1,6 +1,6 @@
 // The state of a game, and the small steps every rule is made of. Everything
 // here is plain data, so a game can be copied, saved and replayed.
-import { BASES, NEIGHBOURS } from "./board.js";
+import { BASES, INVOKING, NEIGHBOURS } from "./board.js";
 import { CARDS, deckOf } from "./cards.js";
 
 export const CHIPS = {
@@ -35,23 +35,39 @@ export function shuffle(s, list) {
 
 export const log = (s, type, data = {}) => s.log.push({ type, ...data });
 
-export function newState({ seed = 1, first = null } = {}) {
+/**
+ * What a turn remembers: gods that used their once-a-turn special, Berserk's
+ * bonus to every attack, single raised numbers, and gods that may be invoked
+ * anywhere.
+ */
+export const NEW_TURN = () => ({ used: [], fury: 0, boost: {}, anywhere: 0 });
+
+export function newState({
+  seed = 1,
+  first = null,
+  pantheons = ["norse", "greek"],
+} = {}) {
+  if (pantheons[0] === pantheons[1])
+    throw new RuleError("Two different pantheons have to meet");
   const s = {
     version: 1,
     rng: seed | 0,
     phase: "actions",
-    turn: { seat: 0, number: 1, points: 2, used: [] },
-    seats: [0, 1].map((seat) => ({
+    turn: { seat: 0, number: 1, points: 2, ...NEW_TURN() },
+    seats: pantheons.map((pantheon) => ({
+      pantheon,
       base: BASE_HEALTH,
       entered: 0,
       hand: [],
-      draw: deckOf(seat),
+      draw: deckOf(pantheon),
       discard: [],
     })),
     gods: {},
     ground: {},
+    snares: [],
+    spent: [],
     chips: { ...CHIPS },
-    pending: [],
+    task: null,
     result: null,
     log: [],
   };
@@ -83,12 +99,16 @@ export function changeGround(s, hex, kind, by) {
   if (now[kind] < 0) throw new RuleError(`No ${kind} there`);
   if (Object.values(now).some(Boolean)) s.ground[hex] = now;
   else delete s.ground[hex];
+  if (!now.trap) s.snares = s.snares.filter((h) => h !== hex);
 }
 
 // --- gods and hexes --------------------------------------------------------
 
 export const godsOf = (s, seat) =>
   Object.values(s.gods).filter((g) => g.seat === seat);
+
+export const standingGods = (s) =>
+  Object.values(s.gods).filter((g) => !g.fallen);
 
 export const standingAt = (s, hex) =>
   Object.values(s.gods).find((g) => g.hex === hex && !g.fallen) ?? null;
@@ -106,6 +126,14 @@ export function isOccupied(s, hex) {
 export const isTrapped = (s, god) => groundAt(s, god.hex).trap > 0;
 export const canAct = (s, god) =>
   !god.fallen && god.disabled === null && !isTrapped(s, god);
+
+/** One of a god's printed numbers, with anything that raises it this turn. */
+export const stat = (s, god, name) =>
+  CARDS[god.id][name] + (s.turn.boost[god.id] === name ? 1 : 0);
+
+/** A god's attack power. A god without that power does not gain it. */
+export const strength = (s, god, power) =>
+  power > 0 ? power + god.attack + s.turn.fury : 0;
 
 /**
  * Hexes within `range` of `from`, with their distance. The path has to run
@@ -146,7 +174,7 @@ export const targetKey = (t) =>
 // --- what happens to gods --------------------------------------------------
 
 export function addBonus(s, god, kind, n) {
-  const room = Math.min(n, BONUS_LIMIT - god[kind]);
+  const room = Math.min(n, BONUS_LIMIT - god[kind], s.chips[kind]);
   if (room <= 0) return 0;
   takeChips(s, kind, room);
   god[kind] += room;
@@ -170,6 +198,40 @@ export function perish(s, god) {
   delete s.gods[god.id];
   s.seats[god.seat].discard.push(god.id);
   log(s, "perish", { god: god.id, hex: god.hex });
+}
+
+export const fullHealth = (god) => CARDS[god.id].health;
+
+/** Give health back, never past the full number. A fallen god stands up. */
+export function heal(s, god, n) {
+  const got = Math.min(n, fullHealth(god) - god.health, s.chips.health);
+  if (!got) return;
+  takeChips(s, "health", got);
+  god.health += got;
+  god.fallen = false;
+  log(s, "heal", { god: god.id, hex: god.hex, n: got });
+}
+
+/** Put a god on a hex. Whoever lies there perishes; a snare poisons it. */
+export function place(s, god, hex) {
+  for (const other of fallenAt(s, hex)) {
+    if (other === god) continue;
+    log(s, "smite", { god: other.id, by: god.id, hex });
+    perish(s, other);
+  }
+  log(s, "step", { god: god.id, from: god.hex, to: hex });
+  god.hex = hex;
+  if (s.snares.includes(hex)) addPoison(s, god, 1);
+}
+
+/** Traps and columns may stand on any hex but a base or an invoking hex. */
+export const canBuild = (hex) =>
+  !BASES.includes(hex) && !INVOKING.flat().includes(hex);
+
+export function layTrap(s, hex, n) {
+  takeChips(s, "black", n);
+  changeGround(s, hex, "trap", n);
+  log(s, "trap", { hex, n });
 }
 
 /** Take `n` health, with nothing in the way. Used by poison too. */
@@ -197,22 +259,28 @@ export function enable(s, god) {
   god.disabled = null;
 }
 
-export function addPoison(s, god, n) {
+export function addPoison(s, god, wanted) {
+  const n = Math.min(wanted, s.chips.poison);
+  if (!n) return;
   takeChips(s, "poison", n);
   god.poison += n;
   log(s, "poison", { god: god.id, n });
 }
 
 /**
- * Deal damage to one target. `by` is the attacking god's id, if a god did it.
- * Returns what got through.
+ * Deal damage to one target. `how.by` is the attacking god's id, if a god did
+ * it; `ranged` marks a ranged attack; `pierce` ignores armor. Returns what got
+ * through.
  */
-export function damage(s, target, amount, { by = null } = {}) {
+export function damage(s, target, amount, how = {}) {
+  const { by = null, pierce = false } = how;
   let dealt = 0;
   if (target.kind === "god") {
     const god = s.gods[target.god];
     if (!god || god.fallen) return 0;
-    dealt = loseHealth(s, god, Math.max(0, amount - god.armor));
+    const immune = CARDS[god.id].immune?.(s, god, how);
+    const armor = pierce ? 0 : god.armor;
+    dealt = immune ? 0 : loseHealth(s, god, Math.max(0, amount - armor));
     log(s, "damage", { god: god.id, hex: target.hex, n: dealt, by });
     if (dealt) CARDS[god.id].onDamaged?.(s, god, by);
   } else if (target.kind === "base") {

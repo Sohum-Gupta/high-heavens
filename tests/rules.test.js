@@ -2,54 +2,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { BASES, CENTRAL, HEXES, INVOKING, NEIGHBOURS } from "../game/board.js";
 import { CARDS } from "../game/cards.js";
-import { actorOf, createGame, decision, play } from "../game/engine.js";
-import { check } from "../game/invariants.js";
-import { changeGround, takeChips } from "../game/state.js";
+import { createGame, decision } from "../game/engine.js";
+import { takeChips } from "../game/state.js";
 import { viewFor } from "../game/view.js";
-
-/** A table with the given gods on it and `seat` to move. */
-function table(gods, { seat = 0, hand = [], points = 3 } = {}) {
-  const s = createGame({ seed: 5, first: seat });
-  s.turn.points = points;
-  for (const p of s.seats) {
-    p.draw.push(...p.hand.splice(0));
-    p.entered = 2;
-  }
-  const fetch = (id) => {
-    const { draw } = s.seats[CARDS[id].seat];
-    draw.splice(draw.indexOf(id), 1);
-  };
-  for (const id of hand) {
-    fetch(id);
-    s.seats[CARDS[id].seat].hand.push(id);
-  }
-  for (const [id, hex, extra = {}] of gods) {
-    fetch(id);
-    const god = {
-      id, seat: CARDS[id].seat, hex, health: CARDS[id].health,
-      poison: 0, armor: 0, attack: 0, disabled: null, fallen: false, ...extra,
-    };
-    for (const kind of ["health", "poison", "armor", "attack"])
-      if (god[kind]) takeChips(s, kind, god[kind]);
-    if (god.disabled !== null) takeChips(s, "black", 1);
-    s.gods[id] = god;
-  }
-  assert.deepEqual(check(s), []);
-  return s;
-}
-const lay = (s, hex, kind, n) => {
-  takeChips(s, { trap: "black", arch: "arch" }[kind] ?? kind, n);
-  changeGround(s, hex, kind, n);
-};
-const ids = (s, prefix = "") =>
-  decision(s, actorOf(s)).choices.map((c) => c.id).filter((id) => id.startsWith(prefix));
-function go(s, ...list) {
-  for (const id of list) {
-    s = play(s, actorOf(s), id);
-    assert.deepEqual(check(s), []);
-  }
-  return s;
-}
+import { go, ids, lay, table } from "./table.js";
 
 test("the board has 44 hexes, and bases sit in front of their invoking hexes", () => {
   assert.equal(HEXES.length, 44);
@@ -175,9 +131,9 @@ test("losing the last god loses the game, once that god has perished", () => {
 
 test("Thor: Mjolnir adds 1 to one ranged attack a turn", () => {
   let s = table([["thor", "2,4"], ["apollo", "2,6"]]);
-  s = go(s, "spike:thor:2,6");
+  s = go(s, "shot:thor:2,6");
   assert.equal(s.gods.apollo.health, 6);
-  assert.deepEqual(ids(s, "spike"), []);
+  assert.deepEqual(ids(s, "shot"), []);
   s = go(s, "range:thor:2,6");
   assert.equal(s.gods.apollo.health, 3);
 });
