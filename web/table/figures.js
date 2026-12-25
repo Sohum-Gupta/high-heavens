@@ -28,7 +28,7 @@ function paint(map) {
     bumpMap: map,
     bumpScale: 1.4,
     roughness: 0.62,
-    clearcoat: 0.25,
+    clearcoat: 0.12,
     clearcoatRoughness: 0.45,
     vertexColors: true,
   });
@@ -46,7 +46,7 @@ function paint(map) {
         "#include <roughnessmap_fragment>",
         // Bright yellow paint is gold, and shines.
         `float gold = smoothstep(.12, .4, coat.r - coat.b) * smoothstep(.55, .75, coat.g / max(coat.r, .01)) * smoothstep(.25, .6, coat.r);
-        float roughnessFactor = mix(roughness, .3, gold);`,
+        float roughnessFactor = mix(roughness, .38, gold);`,
       )
       .replace("#include <metalnessmap_fragment>", "float metalnessFactor = .55 * gold;")
       .replace("dHdxy_fwd()", "front * dHdxy_fwd()");
