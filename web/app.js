@@ -27,7 +27,17 @@ try {
   // The defaults do.
 }
 
-const scene = createScene(canvas, settings);
+/** The table, or some advice where the browser cannot draw in 3D. */
+function openScene() {
+  try {
+    return createScene(canvas, settings);
+  } catch (error) {
+    front.innerHTML = `<div class="sheet"><h1>High Heavens</h1><p>This browser cannot show the table, because it cannot draw in 3D.</p>
+      <p>Turn on graphics or hardware acceleration in its settings, or try Chrome, Safari or Firefox on another computer.</p></div>`;
+    throw error;
+  }
+}
+const scene = openScene();
 const stage = createStage(scene, { sound, say: float });
 hearFrom(scene.camera);
 /** The buttons for the ways to look at the board. */
@@ -534,7 +544,7 @@ function drawFront() {
   const [asking] = state.asks ?? [];
   const player = (seat) => safe(state.players[seat]?.name ?? SIDES[seat]);
   let html = "";
-  if (state.status === "gone") html = panel("This table is closed", safe(state.problem), '<button class="main" data-do="leave">Back to the start</button>');
+  if (state.status === "gone") html = panel(/another browser/.test(state.problem) ? "Your seat is elsewhere" : "This table is closed", safe(state.problem), '<button class="main" data-do="leave">Back to the start</button>');
   else if (asking)
     html = panel("Somebody is at the door", `They say they are ${player(asking.seat)} and lost their place. Let them in only if you know it is them.`, `<button class="main" data-do="admit" data-ask="${safe(asking.id)}">Let them in</button><button data-do="refuse" data-ask="${safe(asking.id)}">No</button>`);
   else if (sheet?.startsWith("discard")) {
@@ -634,7 +644,7 @@ document.addEventListener("click", (event) => {
     sound("tap");
     return commands[button.dataset.do]?.(button.dataset);
   }
-  const choice = event.target.closest("[data-id]");
+  const choice = event.target.closest("#hud [data-id]");
   if (choice) return choose(choice.dataset.id);
   const card = event.target.closest(".hand [data-card]");
   if (!card) return;

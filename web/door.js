@@ -92,7 +92,7 @@ export function openDoor({ root, say, sit, settled }) {
         ${way("guide", "guide", "How to play", "The rules on one page")}</div>`);
     },
     guide() {
-      page(`${GUIDE}<div class="buttons">${back}</div>`, null, "How to play");
+      page(`${GUIDE}<div class="buttons"><button type="button" class="main" data-go="${invitationIn(location.hash) ? "invited" : "start"}">Back</button></div>`, null, "How to play");
       root.firstChild.classList.add("wide");
     },
     resume: () => enter(createLocal({ resume: true, settled })),
@@ -131,10 +131,10 @@ export function openDoor({ root, say, sit, settled }) {
         throw error;
       }
       const { open, players } = found;
-      const host = players.find((p) => p?.host);
+      const seat = players.findIndex(Boolean); // whoever opened the table
       if (open)
-        return page(`<p>Take your place in the war between Asgard and Olympus.</p>${nameField()}<div class="buttons"><button class="main">Sit down</button></div><p class="hint">New to it? Once you sit, the menu explains how to play.</p>`,
-          async ({ name }) => wait(await client.join(link, { name })), `${safe(host?.name ?? "A friend")} invites you`);
+        return page(`${crest(seat ? "norse" : "greek")}<p>${seat ? "You lead the Norse for Asgard." : "You lead the Greeks for Olympus."}</p>${nameField()}<div class="buttons"><button class="main">Sit down</button><button type="button" data-go="guide">How to play</button></div>`,
+          async ({ name }) => wait(await client.join(link, { name })), `${safe(players[seat]?.name ?? "A friend")} invites you`);
       page(`<p>Both seats at this table are taken. Did you lose yours?</p><div class="buttons">
         ${players.map((p, seat) => p ? `<button type="button" data-go="claim" data-seat="${seat}">I am ${safe(p.name)}</button>` : "").join("")}
         <button type="button" data-go="watch">Only watch</button></div>`, null, "The table is full");

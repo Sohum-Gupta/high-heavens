@@ -210,6 +210,7 @@ nav button { width: 44px; height: 42px; display: grid; place-items: center; colo
 .sheet > .crest { width: 118px; margin: -4px auto -6px; }
 .sheet .buttons { display: grid; gap: 8px; margin-top: 2px; }
 .sheet.wide { width: min(100%, 1060px); } .pile { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; max-height: 60vh; overflow-y: auto; padding: 4px; scrollbar-width: thin; scrollbar-color: #d6a55870 #0000; } .pile .card { --card: 176px; }
+.sheet.wide .buttons { justify-content: center; grid-template-columns: minmax(230px, max-content); }
 .sheet.wide > button { justify-self: center; min-width: 230px; }
 .sheet.end { width: min(100%, 560px); } .sheet.end h1 { font-size: 40px; } .sheet.end > .crest { width: 190px; margin-top: -96px; animation: triumph 1s cubic-bezier(0.2, 1.4, 0.4, 1); filter: drop-shadow(0 0 40px #ffb84a); } .sheet.end.norse > .crest { filter: drop-shadow(0 0 40px #58a9ff); }
 @keyframes triumph { from { transform: scale(0.2) rotate(-50deg); opacity: 0; } }
@@ -219,7 +220,7 @@ nav button { width: 44px; height: 42px; display: grid; place-items: center; colo
 .title { display: grid; justify-items: center; pointer-events: none; } .title img { display: block; height: min(15vh, 10.500vw); } .title img:first-child { margin-bottom: -2.600vh; }
 .call { font: 700 19px/1.2 Cinzel, serif; letter-spacing: 0.05em; text-shadow: 0 1px 6px #000, 0 0 20px #000; }
 .ways { grid-row: 4; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 10px; width: min(100%, 640px); }
-.door .buttons { grid-row: 3; align-self: end; display: grid; gap: 8px; width: min(100%, 330px); }
+.door .buttons { grid-row: 3; align-self: end; display: grid; gap: 8px; width: min(100%, 400px); white-space: nowrap; }
 .ways button { --wide: 20px; display: flex; align-items: center; gap: 15px; padding: 1em 1.500em; text-align: left; font-size: 18px; } .ways .sign { width: 30px; height: 30px; color: var(--gold); stroke-width: 1.500; }
 .ways b, .ways small { display: block; } .ways small { margin-top: 5px; font: 500 15px/1.1 Alegreya; letter-spacing: 0; color: var(--soft); }
 .door .buttons button { --wide: 18px; padding: 1.050em; font-size: 18px; } .door .buttons .sign { fill: currentColor; margin-right: 10px; } .door .buttons span, .door .buttons b { display: inline; }
