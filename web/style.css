@@ -276,8 +276,16 @@ nav button { width: 44px; height: 42px; display: grid; place-items: center; colo
   .banners span { align-content: start; line-height: 1.1; } .banners .crest, .banners i { width: 60px; height: 60px; }
   .pile .card { --card: 29vw; } .pile { gap: 8px; } .guide { padding-right: 4px; }
 }
+/* A big screen: the words grow with it. */
+@media (min-width: 1700px) and (min-height: 900px) {
+  #hud :is(header, nav, .tools, .ask, .tab, .drawer, .menu > *), .sheet, .door { zoom: 1.2; } .title { zoom: 0.9; } .tag { height: 25px; font-size: 16px; } .tag b, .tag.norse b { font-size: 14px; }
+  #hud aside { top: 158px; }
+  :root { --card: clamp(166px, 9.8vw, 230px); } .hand { padding: 0 270px 0 180px; }
+}
 /* A phone on its side. */
 @media (max-height: 480px) and (min-width: 641px) {
+  .side { grid-template: "home who" auto "life life" auto "army piles" auto / auto minmax(0, 1fr); } .side.greek { grid-template: "who home" auto "life life" auto "piles army" auto / minmax(0, 1fr) auto; }
+  .piles { justify-content: end; margin-top: 0; } .greek .piles { justify-content: start; }
   .ways { grid-template-columns: repeat(4, minmax(0, 1fr)); width: 100%; gap: 6px; } .ways button { --wide: 14px; padding: 0.7em; gap: 9px; font-size: 14px; } .ways .sign { width: 22px; height: 22px; } .ways small { font-size: 13px; }
   .title img { height: 18vh; } .call { font-size: 15px; }
   .turn p { font-size: 13px; } .ask { min-height: 40px; padding-bottom: 6px; }
