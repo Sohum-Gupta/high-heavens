@@ -21,15 +21,18 @@ Folders come from `HH_WORK` (~/hh-work), `HH_TRIPOSG` (~/TripoSG), `HH_ML` (~/ml
 `SEED=7 TAG=-s7 generate.py zeus-art` makes another try, `bake.py web/figures
 zeus=zeus-art-s7` uses it. `SEE=448` lets the generator look at the picture sharper.
 
-Two things are set by hand per god in `edits.json`, in pixels of the painting:
+Three things are set by hand per god in `edits.json`, in pixels of the painting:
 
 - `keep`: an outline of what belongs to the figure. Some paintings are cut off by the
   card's edge (Thor's fur). Everything with a straight, cut edge turns into a box, so leave
   it out or round it off. Follow hair and weapons closely; dark wedges become lumps.
 - `face`: a circle [x, y, radius] on the face, so that no face colours reach the back
   of the head.
+- `rods`: spears and staffs as [x1, y1, x2, y2, half their width]. The generator often
+  breaks them; this puts one straight round shaft through the pieces.
 
-Check the camera line that bake.py prints: an overlap above 0.88 is good. The painting
+Check the camera line that bake.py prints: an overlap above 0.85 is good, and
+above 0.93 after settling (the painting is slid a little to meet the model's outline). The painting
 only lands right when the model was made from the same picture as the bake uses.
 
 The card fades some paintings out, mostly at the feet, but the paint is still there
