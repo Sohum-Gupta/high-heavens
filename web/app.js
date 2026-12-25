@@ -187,8 +187,30 @@ const above = (hex) => {
 
 // --- tags over the gods ---------------------------------------------------------------
 const plates = new Map();
+/** Lifts names that would cover another; the ones nearest to the viewer stay put. */
+function spreadTags(spots) {
+  const placed = [];
+  for (const spot of spots.sort((a, b) => b.y - a.y)) {
+    const { plate, x } = spot;
+    plate.size ??= [plate.offsetWidth, plate.offsetHeight + 2];
+    const [w, h] = plate.size;
+    let y = spot.y;
+    for (const other of placed)
+      if (Math.abs(other.x - x) < (other.w + w) / 2 && y > other.y - other.h && y - h < other.y) y = other.y - other.h;
+    placed.push({ x, y, w, h });
+    // Glides there, so nothing jumps while the camera turns.
+    const lift = spot.y - y;
+    plate.lift = plate.lift === undefined ? lift : plate.lift + (lift - plate.lift) * 0.2;
+    plate.style.transform = `translate(${x.toFixed(1)}px, ${(spot.y - plate.lift).toFixed(1)}px) translate(-50%, -100%)`;
+    plate.style.zIndex = Math.round(spot.y);
+  }
+}
+addEventListener("resize", () => plates.forEach((plate) => (plate.size = undefined)));
+document.fonts.ready.then(() => plates.forEach((plate) => (plate.size = undefined)));
+
 function drawTags() {
   const seen = new Set();
+  const spots = [];
   if (ui.state)
     for (const god of stage.gods.values()) {
       if (!god.node.visible) continue;
@@ -208,12 +230,12 @@ function drawTags() {
       if (plate.dataset.html !== html) {
         plate.dataset.html = html;
         plate.innerHTML = html;
+        plate.size = undefined;
       }
       plate.className = `tag ${CARDS[god.id].pantheon}${god.fallen ? " fallen" : ""}${god.id === ui.chosen ? " chosen" : ""}`;
-      const { x, y } = onPage(stage.headOf(god));
-      plate.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -100%)`;
-      plate.style.zIndex = Math.round(y);
+      spots.push({ plate, ...onPage(stage.headOf(god)) });
     }
+  spreadTags(spots);
   for (const [id, plate] of plates)
     if (!seen.has(id)) {
       plate.remove();
