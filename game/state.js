@@ -177,6 +177,7 @@ export function addBonus(s, god, kind, n) {
   if (room <= 0) return 0;
   takeChips(s, kind, room);
   god[kind] += room;
+  log(s, "gain", { god: god.id, what: kind, n: room });
   return room;
 }
 

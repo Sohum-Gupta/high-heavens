@@ -290,12 +290,13 @@ const perform = {
   },
   move: (s, { god, hex, smite }) => travel(s, s.gods[god], { hex, smite }),
   melee(s, { god, hex, hits }) {
-    log(s, "attack", { god, hex, how: "melee" });
+    const also = hits[1] && { also: hits[1].target.hex };
+    log(s, "attack", { god, hex, how: "melee", ...also });
     for (const { target, power } of hits) damage(s, target, power, { by: god });
   },
   range(s, { god, hex, hits: [{ target, power }], shot }) {
     if (shot) s.turn.used.push(god);
-    log(s, "attack", { god, hex, how: "range" });
+    log(s, "attack", { god, hex, how: "range", ...(shot && { shot }) });
     damage(s, target, power, { by: god, ranged: true });
     CARDS[god].onRange?.(s, s.gods[god], target);
   },
@@ -307,7 +308,7 @@ const perform = {
   },
   ability(s, { god, key }) {
     const { ability } = CARDS[god];
-    log(s, "ability", { god });
+    log(s, "ability", { god, on: key });
     if (ability.once === "turn") s.turn.used.push(god);
     if (ability.once === "game") s.spent.push(god);
     follow(s, god, ability.use(s, s.gods[god], key));
@@ -316,7 +317,7 @@ const perform = {
     const { seat } = s.turn;
     fromHand(s, seat, card);
     s.seats[seat].discard.push(card);
-    log(s, "power", { card, seat });
+    log(s, "power", { card, seat, on: key });
     follow(s, card, CARDS[card].use(s, seat, key));
   },
   pick(s, { card, key }) {
@@ -360,7 +361,10 @@ function nextTurn(s) {
   s.turn = { seat, number: s.turn.number + 1, points: 3, ...NEW_TURN() };
   log(s, "turn", { seat, number: s.turn.number });
   for (const god of Object.values(s.gods))
-    if (god.disabled === seat) enable(s, god);
+    if (god.disabled === seat) {
+      enable(s, god);
+      log(s, "free", { god: god.id });
+    }
   for (const god of godsOf(s, seat))
     if (god.poison) {
       const n = loseHealth(s, god, god.poison);
