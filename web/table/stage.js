@@ -505,6 +505,11 @@ export function createStage(scene3d, { sound = () => {}, say = () => {} } = {}) 
       wanted = view;
       return follow();
     },
+    /** Shows a view as it is, without acting out how it came about. */
+    jump(view) {
+      if (!busy) shown = null;
+      return this.show(view);
+    },
     isBusy: () => busy,
     /** Calls back after every acted line, and with null once all is still. */
     onEvent: (ear) => ears.add(ear),

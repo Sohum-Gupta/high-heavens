@@ -1,0 +1,60 @@
+/* The strategic map: painted heavens on parchment, and flat medallions. */
+#map { pointer-events: none; position: absolute; inset: 0; width: 100%; height: 100%; visibility: hidden; opacity: 0; transform: scale(1.05); transition: opacity 0.35s, transform 0.45s, visibility 0s 0.45s; touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+.flat #map { pointer-events: auto; visibility: visible; opacity: 1; transform: none; transition: opacity 0.35s 0.3s, transform 0.5s 0.3s cubic-bezier(0.2, 0.8, 0.3, 1); }
+.flat #world canvas { opacity: 0; transition: opacity 0.35s 0.35s; }
+.flat #world::after { background: linear-gradient(#050817f2, #050817b8 11%, #05081700 17%, #05081700 74%, #050817b0); }
+.flat #tags .tag { display: none; }
+#map * { pointer-events: none; }
+#map .i { fill: currentColor; }
+
+/* The board */
+#map .under { fill: #2a1c14; }
+#map .rim { fill: none; stroke: #fff3d433; stroke-width: 3; }
+#map .gold { fill: url(#map-gold); }
+#map .gold-rim { fill: none; stroke: #ffdf95; stroke-width: 5; }
+#map .entry, #map .home { fill: #0d1f3e66; } #map :is(.entry, .home).seat1 { fill: #3c1b0a66; }
+#map .seal { fill: none; stroke: #cfe6ff; stroke-width: 2.500; opacity: 0.6; } #map .seat1 .seal { stroke: #ffe0a4; }
+#map .star { fill: none; stroke: #7a4a10; stroke-width: 3; opacity: 0.8; } #map .star .i { color: #7a4a10; stroke: none; opacity: 0.85; }
+#map .hover { fill: none; stroke: #fff; stroke-width: 5; stroke-linejoin: round; opacity: 0.85; }
+
+/* Hexes to click */
+#map .lit path { --c: #55b4ff; fill: color-mix(in srgb, var(--c) 40%, #0000); stroke: var(--c); stroke-width: 8; stroke-linejoin: round; animation: map-lit 2.2s infinite ease-in-out; }
+#map .lit .go { fill: color-mix(in srgb, var(--c) 24%, #0000); stroke-width: 5; } #map .lit .hit { --c: #ff3d28; } #map .lit .own { --c: #9a5a5a; } #map .lit .take { --c: #ffc04d; } #map .lit .use { --c: #a56cff; }
+#map .lit .here { --c: #fff; fill: #fff3; animation: none; } #map .lit .picked { --c: #ffe9a8; animation: none; }
+@keyframes map-lit { 50% { fill-opacity: 0.55; } }
+#map .signs circle { fill: #0a1226d9; stroke: #55b4ff; stroke-width: 3; } #map .signs .i { color: #cfe8ff; }
+#map .signs .hit circle { stroke: #ff5a45; } #map .signs .hit .i { color: #ffc4b8; } #map .signs .take circle { stroke: #ffc04d; } #map .signs .take .i { color: #ffe6b0; } #map .signs .use circle { stroke: #b98cff; } #map .signs .use .i { color: #e4d3ff; }
+
+/* How far a god reaches, and where danger waits */
+#map .zones path { stroke: none; }
+#map .zones .go { fill: #3a9df066; } #map .zones .hit { fill: #ff2e1838; } #map .zones .later { fill: #ff4a2a1c; }
+#map .zones .edge { fill: none; stroke-width: 8; stroke-linecap: round; }
+#map .zones .go.edge { stroke: #7cc8ff; } #map .zones .hit.edge { stroke: #ff5a40; } #map .zones .later.edge { stroke: #ff7a5a; stroke-width: 5; stroke-dasharray: 4 15; }
+#map .zones .danger { fill: #e0200c; }
+
+#map .counts text { font: 900 46px/1 Cinzel, serif; fill: #ffd9cc; opacity: 0.85; }
+
+/* Medallions */
+#map text { font: 800 25px/1 Alegreya, sans-serif; text-anchor: middle; fill: #fff; }
+#map .medal .back { fill: #14080a; stroke: #000a; stroke-width: 2; }
+#map .medal .lost, #map .medal .left { fill: none; stroke-width: 9; } #map .medal .lost { stroke: #5a2a2a; } #map .medal .left { stroke: #f0453a; }
+#map .aim { fill: none; stroke: none; stroke-width: 5; }
+#map .ready .aim { stroke: #ffd98a; opacity: 0.9; } #map .chosen .aim { stroke: #fff; stroke-width: 7; opacity: 1; }
+#map .plate { fill: #101730f2; stroke: #93b9e2; stroke-width: 2; } #map .greek .plate, #map .seat1 .plate { fill: #2a170cf2; stroke: #d9a451; }
+#map .name { font: 700 20px/1 Cinzel, serif; } #map .norse .name { font: 400 20px/1 Metamorphous, serif; }
+#map .heart .i { color: #c3201f; stroke: #ffc9ad; stroke-width: 1; } #map .heart text { font-size: 27px; }
+#map .pill rect { fill: #0a0e1ff2; stroke: #ffffff70; stroke-width: 2; } #map .pill .i { color: #fff; }
+#map .pill.armor .i { color: #d5dfec; } #map .pill.attack .i { color: #ffa548; } #map .pill.poison .i { color: #85e45f; } #map .pill.disabled .i { color: #bda1ff; } #map .pill.column .i { color: #f1e8d4; }
+#map .held circle { fill: #1c0f3cd9; stroke: #bda1ff; stroke-width: 3; } #map .held .i { color: #d9c8ff; }
+#map .fallen .name { fill: #c5bdc4; } #map .fallen .plate { fill: #1d1d28e6; stroke: #7d7f92; } #map .crack { fill: none; stroke: #0a0a12; stroke-width: 5; stroke-linejoin: round; }
+#map .keep .bar { fill: #2f7fd0; } #map .keep.seat1 .bar { fill: #c98325; } #map .keep.low .bar { fill: #c92a1f; }
+#map .keep text { font: 900 26px/1 Cinzel, serif; paint-order: stroke; stroke: #000a; stroke-width: 4; }
+#map .rising .i { color: #fff; } #map .rising .armor { color: #dfe9ff; } #map .rising .attack { color: #ffb05a; } #map .rising .poison { color: #8dff6a; }
+
+.tip.key { font-size: 14px; } .tip.key i { display: inline-block; width: 13px; height: 13px; margin: 0 5px 0 14px; vertical-align: -2px; border: 2px solid #7cc8ff; background: #3a9df099; } .tip.key i:first-child { margin-left: 0; }
+.tip.key .hit { border-color: #ff5a40; background: #ff2e1870; } .tip.key .later { border: 2px dotted #ff7a5a; background: none; }
+
+/* Its buttons */
+body:not(.flat) [data-do="danger"] { display: none; }
+[data-do="danger"][aria-pressed="true"] { color: #ff7a66; background: #ff3b2430; }
+@media (prefers-reduced-motion: reduce) { #map .lit path { fill-opacity: 0.8; } }

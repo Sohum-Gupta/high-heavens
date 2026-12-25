@@ -6,6 +6,9 @@ import { brief, cardHtml, crest, face, icon, safe, sign } from "./cards.js";
 import { offers, ownerOf } from "./choices.js";
 import { openDoor } from "./door.js";
 import { GUIDE } from "./guide.js";
+import { createMap } from "./map/map.js";
+import { flatOnly } from "./map/flat-only.js";
+import { dangers, reachOf } from "./map/reach.js";
 import { timeLeft } from "./net.js";
 import { showcase } from "./showcase.js";
 import { hearFrom, setSound, sound, soundOn } from "./sound.js";
@@ -27,23 +30,24 @@ try {
   // The defaults do.
 }
 
-/** The table, or some advice where the browser cannot draw in 3D. */
+/** The table in 3D, or null where the browser cannot draw it: then there is only the map. */
 function openScene() {
   try {
     return createScene(canvas, settings);
   } catch (error) {
-    front.innerHTML = `<div class="sheet"><h1>High Heavens</h1><p>This browser cannot show the table, because it cannot draw in 3D.</p>
-      <p>Turn on graphics or hardware acceleration in its settings, or try Chrome, Safari or Firefox on another computer.</p></div>`;
-    throw error;
+    console.warn(error);
+    return null;
   }
 }
-const scene = openScene();
-const stage = createStage(scene, { sound, say: float });
+const solid = openScene();
+const { scene, stage } = solid
+  // While the map is open, the table catches up without a sound.
+  ? { scene: solid, stage: createStage(solid, { sound: (...what) => ui.flat || sound(...what), say: (at, ...what) => ui.flat || float(onPage(at), ...what) }) }
+  : flatOnly();
 hearFrom(scene.camera);
 /** The buttons for the ways to look at the board. */
 const LOOKS = [
   ["board", "See the whole board"],
-  ["above", "Straight down from above"],
   ["behind", "From behind your own side"],
 ];
 const PEOPLE = ["norse", "greek"];
@@ -65,8 +69,20 @@ const ui = {
   acting: null, // the seat whose moves are being shown
   saying: "", // what happens in them just now
   arrived: false, // the friend came while nobody looked
+  flat: false, // the strategic map is open instead of the table
+  danger: false, // the map shows where the enemy can strike
 };
-globalThis.table = { ui, scene, stage }; // for the browser tests
+const map = createMap(world, {
+  sound,
+  tell: float,
+  tap,
+  point,
+  home: (seat, n) => ui.flat && showBase(seat, n),
+  event: (line) => ui.flat && heard(line),
+  card: (id, seat) => cardShown(id, seat),
+});
+tags.before(map.root);
+globalThis.table = { ui, scene, stage, map }; // for the browser tests
 
 export function say(text) {
   const note = document.createElement("p");
@@ -166,28 +182,33 @@ canvas.addEventListener("pointerup", (event) => {
   const moved = press && Math.hypot(event.clientX - press.x, event.clientY - press.y);
   press = null;
   if (event.button || moved === null || moved > 6 || !ui.state) return;
-  const { hex } = under(event);
-  if (hex) clickHex(hex);
-  else {
-    clear();
-    draw();
-  }
+  tap(under(event).hex);
 });
+function tap(hex) {
+  if (!ui.state) return;
+  if (hex) return clickHex(hex);
+  clear();
+  draw();
+}
 canvas.addEventListener("pointermove", (event) => {
   if (event.buttons || !ui.state) return;
   const { hex } = under(event);
   if (hex === ui.hover) return;
-  ui.hover = hex;
   stage.board.hover(hex);
   const god = Object.values(view()?.gods ?? {}).find((g) => g.hex === hex);
   canvas.style.cursor = choicesNow().next.has(hex) || god ? "pointer" : "";
-  drawTip();
+  point(hex);
 });
 canvas.addEventListener("pointerleave", () => {
-  ui.hover = null;
   stage.board.hover(null);
-  drawTip();
+  point(null);
 });
+function point(hex) {
+  if (hex === ui.hover) return;
+  ui.hover = hex;
+  drawTip();
+  drawArea();
+}
 canvas.addEventListener("dblclick", () => !ui.chosen && scene.look());
 
 /** Where a point of the world is on the page. */
@@ -200,6 +221,8 @@ const above = (hex) => {
   const god = [...stage.gods.values()].find((g) => g.hex === hex && !g.fallen);
   return god ? stage.headOf(god) : placeOf(hex).setY(0.4);
 };
+/** Where a sign that belongs to a hex goes on the page. */
+const spotOf = (hex) => (ui.flat ? map.above(hex) : onPage(above(hex)));
 
 // --- tags over the gods ---------------------------------------------------------------
 const plates = new Map();
@@ -263,11 +286,10 @@ function drawTags() {
 scene.onTick(drawTags);
 
 /** Numbers that rise from whoever was hit or healed. */
-function float(at, text, kind) {
+function float({ x, y }, text, kind) {
   const node = document.createElement("div");
   node.className = `float ${kind}`;
   node.textContent = text;
-  const { x, y } = onPage(at);
   node.style.left = `${x}px`;
   node.style.top = `${y}px`;
   tags.append(node);
@@ -275,7 +297,7 @@ function float(at, text, kind) {
 }
 
 /** Says what the other side does while the table shows it. */
-stage.onEventStart((e) => {
+function heard(e) {
   if (!e) ui.saying = "";
   else if (e.type === "turn") {
     Object.assign(ui, { acting: e.seat, saying: "" });
@@ -283,7 +305,8 @@ stage.onEventStart((e) => {
   }
   else if (!["draw", "discard"].includes(e.type)) ui.saying = line(e) || ui.saying;
   if (ui.state?.view && at(".ask")) set(at(".ask"), ask(choicesNow()));
-});
+}
+stage.onEventStart((e) => ui.flat || heard(e));
 
 /** Whether you play one side, not both at one screen, and do not only watch. */
 const hasSide = ({ online, me, players }) => me !== null && (online || players.some((p) => p?.computer));
@@ -297,11 +320,103 @@ function begin(state) {
   announce(seat, !hasSide(state) || state.me !== seat ? `The ${seat ? "Greeks" : "Norse"} begin` : "You begin");
 }
 
-stage.onCard((id, seat) => {
+function cardShown(id, seat) {
   cast.className = seat === 0 ? "west" : "east";
   cast.innerHTML = cardHtml(id, { tag: "div" });
   cast.firstChild.addEventListener("animationend", () => (cast.innerHTML = ""));
+}
+stage.onCard((id, seat) => ui.flat || cardShown(id, seat));
+
+// --- the strategic map in place of the table -------------------------------------------
+const KEY = "high-heavens-map";
+let lookedAt = "board"; // how the table was seen before the map came
+/** Whether the player had the map open the last time. */
+const likesMap = () => {
+  try {
+    return localStorage.getItem(KEY) === "on";
+  } catch {
+    return false;
+  }
+};
+/** The part of the page that is free for the map. */
+function placeMap() {
+  if (!ui.flat || !at("header")) return;
+  const top = at("header").getBoundingClientRect().bottom;
+  const hand = at(".hand").getBoundingClientRect();
+  const beside = innerWidth > innerHeight * 1.2 ? 74 : 6;
+  const words = innerHeight < 480 ? 46 : 58; // the line that says what to do
+  map.place({ left: beside, right: innerWidth - beside, top: top + 4, bottom: Math.max(top + 120, (hand.height ? hand.top : innerHeight - 90) - words) });
+  placeMenu();
+}
+addEventListener("resize", placeMap);
+let turning = null;
+/** Turns from the table to the map or back. Works at any moment, also while something moves. */
+function showMap(flat, { at: once = false } = {}) {
+  if (ui.flat === flat || (!solid && !flat && ui.state)) return;
+  ui.flat = flat;
+  clearTimeout(turning);
+  document.body.classList.toggle("flat", flat);
+  ui.hover = null;
+  const v = view();
+  if (flat) {
+    map.sit(ui.state?.me ?? 0);
+    placeMap();
+    map.jump(v).then(rested);
+    // What the table was still acting out ends unseen.
+    stage.effects.setSpeed(1000);
+    // The camera rises until it looks straight down; then the map lies there.
+    scene.look("above");
+    turning = setTimeout(rest, once ? 0 : 700);
+  } else {
+    if (v) stage.jump(v).then(() => {
+      if (!ui.flat) stage.effects.setSpeed(1);
+      rested();
+    });
+    if (v) map.jump(v);
+    scene.start();
+    scene.look(lookedAt, ui.state?.me === 1 ? 1 : -1);
+    stage.homes().forEach((n, seat) => showBase(seat, n));
+  }
+  draw();
+}
+const rested = () => {
+  ui.still = !busy();
+  if (ui.still) draw();
+};
+const busy = () => (ui.flat ? map : stage).isBusy();
+/** Lets the table stand still while the map is open: it is not drawn, and costs nothing. */
+async function rest() {
+  scene.stop();
+  while (ui.flat && stage.isBusy()) {
+    scene.step(performance.now());
+    await new Promise((done) => setTimeout(done, 5));
+  }
+}
+/** Where the table in 3D crawls, says once that the map does not. */
+const pace = { from: 0, pictures: 0, told: false };
+scene.onTick(() => {
+  if (pace.told || ui.flat || !ui.state || document.hidden) return (pace.pictures = 0);
+  const now = performance.now();
+  if (!pace.pictures++) pace.from = now;
+  if (now - pace.from < 6000) return;
+  pace.told = pace.pictures < 72; // fewer than 12 a second
+  pace.pictures = 0;
+  if (pace.told) say("The table moves slowly here. The strategic map (M) is much lighter.");
 });
+/** On the map: how far the chosen god or the one under the pointer reaches, and where danger waits. */
+function drawArea() {
+  const v = view();
+  if (!ui.flat || !v) return;
+  const danger = ui.danger ? dangers(v, ui.state.me ?? v.turn.seat) : null;
+  const seen = lookedInto();
+  map.area({ ...(seen && reachOf(v, seen)), danger });
+}
+/** On the map: the god whose reach is shown, unless one is about to act. */
+function lookedInto() {
+  const { gods } = view();
+  if (!ui.flat || ui.chosen || ui.menu) return null;
+  return Object.values(gods).find((g) => g.hex === ui.hover && !g.fallen)?.id ?? (gods[ui.shown]?.fallen === false ? ui.shown : null);
+}
 
 // --- the page over the table -------------------------------------------------------------
 function build() {
@@ -316,7 +431,8 @@ function build() {
       <div class="drawer"><ol class="log" aria-label="What happened"></ol>
       <form class="chat" hidden><ol></ol><input maxlength="300" placeholder="Say something" aria-label="Chat"></form></div></aside>
     <nav><button data-do="menu" title="Menu" aria-label="Menu">${sign("menu")}</button>
-      ${LOOKS.map(([name, words]) => `<button data-do="look" data-view="${name}" title="${words}" aria-label="${words}">${sign(name)}</button>`).join("")}
+      <button data-do="map"></button><button data-do="danger" title="Where the enemy can strike next (D)" aria-label="Where the enemy can strike next">${sign("danger")}</button>
+      ${(solid ? LOOKS : []).map(([name, words]) => `<button data-do="look" data-view="${name}" title="${words}" aria-label="${words}">${sign(name)}</button>`).join("")}
       <button data-do="sound" aria-label="Sound"></button></nav>
     <footer><div class="ask" role="status"></div><div class="hand"></div>
       <div class="tools"><button data-do="undo" title="Take back the last step">${sign("undo")}<span>Undo</span></button><button data-do="redo" title="Do it again after all">${sign("redo")}<span>Redo</span></button><button class="end" data-id="end"></button></div></footer>
@@ -328,6 +444,17 @@ function build() {
     input.value = "";
   });
   drawSound();
+  drawMapButton();
+}
+function drawMapButton() {
+  const button = at('[data-do="map"]');
+  if (!button) return;
+  const words = ui.flat ? "Back to the table (M)" : "Strategic map (M)";
+  button.hidden = !solid;
+  button.title = words;
+  button.setAttribute("aria-label", words);
+  set(button, sign(ui.flat ? "table" : "map"));
+  at('[data-do="danger"]').setAttribute("aria-pressed", ui.danger);
 }
 const at = (selector) => hud.querySelector(selector);
 function set(node, html) {
@@ -405,12 +532,18 @@ function draw() {
   at('[data-do="redo"]').disabled = !state.canRedo || state.busy;
 
   // The board.
-  const marks = new Map([...now.next].map(([hex, kind]) => [hex, LIGHT[kind]]));
-  for (const hex of ui.picks) marks.set(hex, LIGHT.picked);
+  const marks = new Map(now.next);
+  for (const hex of ui.picks) marks.set(hex, "picked");
   const chosen = v.gods[ui.chosen];
-  if (chosen && !marks.has(chosen.hex)) marks.set(chosen.hex, LIGHT.here);
-  stage.board.light(marks);
+  if (chosen && !marks.has(chosen.hex)) marks.set(chosen.hex, "here");
+  stage.board.light(new Map([...marks].map(([hex, kind]) => [hex, LIGHT[kind]])));
   stage.choose(ui.chosen);
+  if (ui.flat) {
+    map.light(marks);
+    map.choose(ui.chosen, usable);
+    drawArea();
+    drawMapButton();
+  }
 
   drawInspect();
   drawMenu(now);
@@ -487,7 +620,7 @@ function drawMenu({ ready }) {
 function placeMenu() {
   const menu = at(".menu");
   if (!menu || menu.hidden) return;
-  const { x, y } = onPage(above(ui.menu));
+  const { x, y } = spotOf(ui.menu);
   const wide = menu.offsetWidth;
   const left = Math.max(8, Math.min(x - wide / 2, innerWidth - wide - 8));
   const top = Math.max(70, y - menu.offsetHeight - 30);
@@ -501,6 +634,14 @@ function drawTip() {
   const tip = at(".tip");
   if (!tip) return;
   tip.hidden = true;
+  tip.classList.remove("key");
+  const seen = view() && lookedInto();
+  if (seen && ui.hover === view().gods[seen].hex) {
+    const { go, hit } = reachOf(view(), seen);
+    tip.innerHTML = go.size + hit.size ? '<i class="go"></i>walks<i class="hit"></i>strikes now<i class="later"></i>strikes after a walk' : "Cannot act now";
+    tip.classList.add("key");
+    return showTip();
+  }
   if (!ui.hover || ui.menu || !mine()) return;
   if (!choicesNow().next.has(ui.hover)) return;
   const { ready, next } = offers(view(), ui.chosen, [...ui.picks, ui.hover]);
@@ -508,9 +649,14 @@ function drawTip() {
   const [what, more] = label(ready[0], view());
   if (what === "Move" && !more) return;
   tip.innerHTML = `${icon(MARKS[ready[0].type] ?? "ability")}<b>${what}</b>${more ? ` ${more}` : ""}`;
+  showTip();
+}
+function showTip() {
+  const tip = at(".tip");
   tip.hidden = false;
-  const { x, y } = onPage(above(ui.hover));
-  tip.style.transform = `translate(${x}px, ${y - 28}px) translate(-50%, -100%)`;
+  const { x, y } = spotOf(ui.hover);
+  const half = tip.offsetWidth / 2 + 6;
+  tip.style.transform = `translate(${Math.max(half, Math.min(innerWidth - half, x))}px, ${y - 28}px) translate(-50%, -100%)`;
 }
 
 function drawStory() {
@@ -603,7 +749,23 @@ const commands = {
   },
   look({ view: name }) {
     const seat = ui.state?.me ?? 0;
+    lookedAt = name;
+    if (ui.flat) return commands.map();
     scene.look(name, seat === 0 ? -1 : 1);
+  },
+  map() {
+    showMap(!ui.flat);
+    try {
+      localStorage.setItem(KEY, ui.flat ? "on" : "off");
+    } catch {
+      // Then the next game begins at the table.
+    }
+    drawMapButton();
+  },
+  danger() {
+    ui.danger = !ui.danger;
+    drawArea();
+    drawMapButton();
   },
   sound() {
     setSound(!soundOn());
@@ -672,6 +834,12 @@ document.addEventListener("click", (event) => {
   select(id);
 });
 addEventListener("keydown", (event) => {
+  const typing = event.target.closest?.("input") || event.metaKey || event.ctrlKey || event.altKey;
+  if (!typing && !event.repeat && ui.state?.view && !front.innerHTML) {
+    const key = event.key.toLowerCase();
+    if (key === "m" && solid) return commands.map();
+    if (key === "d" && ui.flat) return commands.danger();
+  }
   if (event.key !== "Escape" || !ui.state?.view) return;
   if (sheet) return open(null);
   clear();
@@ -690,6 +858,8 @@ function sit(table) {
   ui.arrived = table.state.online && !looking();
   // Two people at one device, and no computer between them.
   stage.depart();
+  map.clear();
+  lookedAt = "board";
   scene.look("board");
   const shared = !table.state.online && !table.state.players.some((p) => p?.computer);
   let first = true;
@@ -700,6 +870,7 @@ function sit(table) {
     if (state.status === "lobby") return;
     if (over && !state.view?.result) {
       stage.clear();
+      map.clear();
       sheet = null;
       clear();
     }
@@ -714,24 +885,26 @@ function sit(table) {
     }
     const moved = before?.view?.log.length !== state.view?.log.length || first;
     // A phone held upright fits the board only when it is seen lengthwise.
-    if (first && innerWidth < innerHeight * 0.9) scene.look("behind", state.me === 1 ? 1 : -1);
+    if (first && innerWidth < innerHeight * 0.9) scene.look((lookedAt = "behind"), state.me === 1 ? 1 : -1);
+    if (ui.flat) map.sit(state.me ?? 0);
+    if (first && state.view && (!solid || likesMap())) showMap(true, { at: true });
     if ((first || over) && state.view?.turn.number === 1 && !ui.curtain) begin(state);
     first = false;
     if (moved && state.view) {
       ui.still = false;
-      stage.show(state.view).then(() => {
-        ui.still = !stage.isBusy();
-        if (ui.still) draw();
-      });
+      (ui.flat ? map : stage).show(state.view).then(rested);
     }
     draw();
+    placeMap();
   });
 }
 function leave() {
   quit();
   ui.table?.leave();
   Object.assign(ui, { table: null, state: null });
+  showMap(false, { at: true });
   stage.clear();
+  map.clear();
   stage.board.light(new Map());
   document.body.classList.remove("playing", "yours");
   hud.innerHTML = herald.innerHTML = "";

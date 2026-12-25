@@ -1,5 +1,7 @@
 // Plays whole games in a real browser, only by clicking: node scripts/clicks.js [games] [seed] [how]
 // `how` is together (one screen), computer, or online (two browsers).
+// MAP=on plays on the strategic map, MAP=flip goes back and forth between it and
+// the table, also while something still moves.
 // Needs Playwright, which the game itself does not. It checks that every legal
 // choice can be reached with the mouse, and that the table ends up showing what
 // the rules say.
@@ -21,7 +23,7 @@ let failed = false;
 try {
   for (let game = 0; game < games; game++) {
     const pages = how === "online" ? await online() : [await alone()];
-    const reports = await Promise.all(pages.map((page, i) => page.evaluate(play, { seed: seed + game + i * 100 })));
+    const reports = await Promise.all(pages.map((page, i) => page.evaluate(play, { seed: seed + game + i * 100, flip: process.env.MAP === "flip" })));
     for (const [i, report] of reports.entries()) {
       if (report.problems.length) failed = true;
       console.log(`game ${seed + game}${pages[1] ? `, player ${i + 1}` : ""}: ${report.clicks} clicks, ${report.turns} turns, ${report.end}`);
@@ -47,9 +49,13 @@ async function open(address = `http://localhost:${port}/web/`) {
     failed = true;
     console.log("page error:", error.stack.slice(0, 300));
   });
+  if (process.env.MAP === "on") await page.addInitScript(() => localStorage.setItem("high-heavens-map", "on"));
   await page.goto(address);
   await page.waitForFunction(() => globalThis.table);
-  await page.evaluate(() => table.scene.stop());
+  await page.evaluate(() => {
+    table.scene.stop();
+    table.scene.start = () => {}; // the pictures are not needed, and slow
+  });
   return page;
 }
 function seated(page) {
@@ -79,9 +85,10 @@ async function online() {
 }
 
 /** Runs in the page. */
-async function play({ seed }) {
+async function play({ seed, flip }) {
   const { offers, ownerOf } = await import("/web/choices.js");
-  const { ui, stage, scene } = globalThis.table;
+  const { ui, stage, scene, map } = globalThis.table;
+  const board = () => (ui.flat ? map : stage);
   const { placeOf } = await import("/web/table/board.js");
   scene.controls.enabled = false; // it cannot catch a pointer that is not real
   const canvas = document.querySelector("canvas");
@@ -89,6 +96,12 @@ async function play({ seed }) {
   const random = (n) => (r = (r * 48271) % 2147483647) % n;
   let clock = performance.now();
   const wait = async () => {
+    map.setSpeed(1000);
+    if (ui.flat) {
+      while (map.isBusy() || stage.isBusy()) await new Promise((done) => setTimeout(done));
+      clock = performance.now();
+      return;
+    }
     stage.effects.setSpeed(1000);
     for (let i = 0; i < 3000; i++) {
       scene.step((clock += 50));
@@ -102,8 +115,21 @@ async function play({ seed }) {
     report.clicks++;
     node.click();
   };
+  const pressOnMap = (hex) => {
+    const { x, y } = map.middle(hex);
+    const where = { clientX: x + random(9) - 4, clientY: y + random(9) - 4, button: 0, bubbles: true };
+    if (document.elementFromPoint(where.clientX, where.clientY) !== map.root) {
+      report.problems.push(`hex ${hex} is covered on the map`);
+      return false;
+    }
+    map.root.dispatchEvent(new PointerEvent("pointermove", where));
+    if (ui.hover !== hex) report.problems.push(`the map takes ${hex} for ${ui.hover}`);
+    map.root.dispatchEvent(new MouseEvent("click", where));
+    return true;
+  };
   const pressHex = (hex) => {
     report.clicks++;
+    if (ui.flat) return pressOnMap(hex);
     const lit = offers(ui.state.view, ui.chosen, ui.picks).next.has(hex);
     // A person would click the figure's middle or an open part of its hex.
     const god = [...stage.gods.values()].find((g) => g.hex === hex);
@@ -136,13 +162,20 @@ async function play({ seed }) {
   };
   const check = () => {
     const { view } = ui.state;
-    const shown = [...stage.gods.values()].map((g) => [g.id, g.hex, g.health, g.armor, g.attack, g.poison, g.fallen].join()).sort();
+    const shown = [...board().gods.values()].map((g) => [g.id, g.hex, g.health, g.armor, g.attack, g.poison, g.fallen].join()).sort();
     const real = Object.values(view.gods).map((g) => [g.id, g.hex, g.health, g.armor, g.attack, g.poison, g.fallen].join()).sort();
     if (shown.join("; ") !== real.join("; ")) report.problems.push(`table shows ${shown.filter((x) => !real.includes(x))} instead of ${real.filter((x) => !shown.includes(x))}`);
-    const homes = stage.homes().join();
+    const homes = board().homes().join();
     if (homes !== view.seats.map((s) => s.base).join()) report.problems.push(`homes show ${homes}`);
   };
 
+  const turnOver = async () => {
+    press(document.querySelector("[data-do=map]"));
+    report.used.flips = (report.used.flips ?? 0) + 1;
+    await wait();
+    for (let i = 0; i < 40; i++) scene.step((clock += 50)); // the camera glides to its place
+    check();
+  };
   await wait();
   for (let n = 0; n < 900 && report.problems.length < 5; n++) {
     const ready = document.querySelector("[data-do=ready]");
@@ -153,6 +186,7 @@ async function play({ seed }) {
       if (!document.querySelector("[data-do=rematch]")) report.problems.push("no end screen");
       break;
     }
+    if (flip && random(5) === 0) await turnOver();
     const { choices } = view.decision;
     if (!choices.length) {
       // The other side is thinking.
@@ -206,6 +240,8 @@ async function play({ seed }) {
       }
     }
     for (let i = 0; i < 250 && (ui.state.view === before.view || ui.state.busy); i++) await new Promise((done) => setTimeout(done, 20));
+    // Turned over in the middle of a move.
+    if (flip && random(5) === 0) await turnOver();
     await wait();
     if (ui.state === before) report.problems.push(`nothing happened: ${label}`);
     report.used[choice.type] = (report.used[choice.type] ?? 0) + 1;
