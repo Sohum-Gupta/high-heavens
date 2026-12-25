@@ -6,6 +6,7 @@ export const FIGURES = [
  "baldr",
  "heimdallr",
  "idunn",
+ "magni",
  "ares",
  "athena",
  "hades",
