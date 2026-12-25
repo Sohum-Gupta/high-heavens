@@ -32,6 +32,8 @@ ul, ol { list-style: none; padding: 0; }
 #world canvas { display: block; width: 100%; height: 100%; touch-action: none; outline: none; }
 #tags, #hud, #cast { pointer-events: none; overflow: hidden; }
 #hud :is(button, input, .drawer, .hand .card) { pointer-events: auto; }
+#world canvas { opacity: 0; transition: opacity 1.4s; } .seen #world canvas { opacity: 1; }
+body { background: radial-gradient(ellipse at 22% 60%, #17325c, #0000 55%), radial-gradient(ellipse at 78% 45%, #6b4a45, #0000 60%), #0b0e1e; }
 /* The edges of the picture are darker, so that what lies over it can be read. */
 #world::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 50% 46%, #0000 52%, #04061299 100%), linear-gradient(#050817b0, #05081700 21%, #05081700 74%, #050817a0); }
 
@@ -59,8 +61,8 @@ button.grave { border-image-source: url(art/ui/button-red.webp) !important; }
 
 /* The two sides */
 #hud header { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: start; gap: 18px; padding: 12px 18px; }
-.side { --crest: 92px; position: relative; display: grid; grid-template: "home who" auto "life life" auto "army piles" auto / auto 1fr; column-gap: 12px; width: min(100%, 460px); padding-left: calc(var(--crest) + 6px); }
-.side.greek { justify-self: end; grid-template: "who home" auto "life life" auto "piles army" auto / 1fr auto; padding: 0 calc(var(--crest) + 6px) 0 0; }
+.side { --crest: 92px; position: relative; display: grid; grid-template: "home who" auto "life life" auto "army piles" auto / auto minmax(0, 1fr); column-gap: 12px; width: min(100%, 545px); padding-left: calc(var(--crest) + 6px); }
+.side.greek { justify-self: end; grid-template: "who home" auto "life life" auto "piles army" auto / minmax(0, 1fr) auto; padding: 0 calc(var(--crest) + 6px) 0 0; }
 .side .crest { position: absolute; left: 0; top: 0; width: var(--crest); height: var(--crest); transition: filter 0.4s; } .side.greek .crest { left: auto; right: 0; }
 .side.now .crest { filter: drop-shadow(0 0 5px #fff6) drop-shadow(0 0 16px var(--norse)); } .side.greek.now .crest { filter: drop-shadow(0 0 5px #fff6) drop-shadow(0 0 16px #ffac3f); }
 .side h2 { grid-area: home; font: 700 23px/1.15 Cinzel, serif; text-shadow: 0 2px 6px #000; }
@@ -80,6 +82,7 @@ button.grave { border-image-source: url(art/ui/button-red.webp) !important; }
 .piles b { color: #fff; font-weight: 800; } .piles button { border-bottom: 1px solid #ffffff50; } .piles button:hover { color: #fff; border-color: #fff; }
 .roster { grid-area: army; display: flex; gap: 7px; } .greek .roster { justify-content: end; }
 .roster button { position: relative; font-size: 21px; line-height: 0; transition: transform 0.15s; } .roster button:hover { transform: translateY(2px) scale(1.12); }
+.roster:has(:nth-child(5)) { gap: 5px; } .roster:has(:nth-child(5)) button { font-size: 18px; }
 .roster b { position: absolute; right: -5px; bottom: -4px; min-width: 17px; height: 17px; padding: 0 3px; border-radius: 9px; background: #a31b1c; box-shadow: 0 0 0 1px #ffb7a0aa, 0 1px 3px #000; font: 800 12px/17px Alegreya; text-align: center; }
 .roster .fallen .face { filter: grayscale(1) brightness(0.5); } .roster .fallen b { background: #333a50; }
 .roster .chosen .face { box-shadow: 0 0 0 2px #fff, 0 0 12px 3px #ffd98a; }
@@ -144,6 +147,10 @@ footer:has(.hand .card:hover) .ask { opacity: 0; }
 .hand .card:hover { z-index: 5; transform: translateY(calc(var(--card) * -0.72)) scale(1.62); box-shadow: 0 14px 40px #000; }
 /* In the hand the lowest part of a card is off the page, so the words stand higher. */
 .hand .card .text { transition: bottom 0.2s; } .hand .card:not(:hover, .chosen) .text { bottom: 25cqw; }
+/* The backs of the cards */
+.cover { background: url(art/ui/back-norse.webp) center / 100% 100%; border-radius: 4.5%; box-shadow: 0 6px 18px #000b; } .greek .cover, .cover.greek { background-image: url(art/ui/back-greek.webp); }
+.piles .cover { display: inline-block; width: 13px; height: 18px; margin-right: 5px; vertical-align: -4px; border-radius: 1.5px; box-shadow: 0 0 0 0.5px #ffffff50, 0 1px 3px #000; } .piles .heap { box-shadow: 0 0 0 0.5px #ffffff50, 1.500px -1.500px 0 #55607e, 3px -3px 0 #333c58; }
+.hand .cover { flex: none; width: var(--card); aspect-ratio: 5 / 7; margin: 0 -5px; transform-origin: 50% 160%; transform: rotate(calc(var(--i) * 2.2deg)); }
 .hand .card.chosen { transform: translateY(-20%); box-shadow: 0 0 0 2px #fff2cf, 0 0 30px 6px #ffbf4db0; z-index: 2; }
 .hand .card.chosen:hover { transform: translateY(calc(var(--card) * -0.72)) scale(1.62); z-index: 5; }
 .yours .hand .card.usable:not(.chosen, :hover) { box-shadow: 0 0 0 1.500px #ffe3a3, 0 0 16px 1px #ffb84390, 0 6px 18px #000b; }
@@ -232,6 +239,11 @@ nav button { width: 44px; height: 42px; display: grid; place-items: center; colo
 .guide ul { margin: 0 0 13px; } .guide li { margin-bottom: 5px; break-inside: avoid; } .guide ul:not(.rings) li { padding-left: 17px; position: relative; } .guide ul:not(.rings) li::before { content: ""; position: absolute; left: 2px; top: 0.55em; width: 6px; height: 6px; background: var(--gold); transform: rotate(45deg); }
 .guide .rings li { display: grid; grid-template-columns: 24px 1fr; gap: 7px; } .guide .rings svg { width: 19px; height: 19px; }
 
+@media (max-width: 1290px) {
+  .side { grid-template: "home who" auto "life life" auto "army army" auto "piles piles" auto / auto minmax(0, 1fr); } .side.greek { grid-template: "who home" auto "life life" auto "army army" auto "piles piles" auto / minmax(0, 1fr) auto; }
+  .piles { justify-content: start; margin-top: 7px; } .greek .piles { justify-content: end; }
+  #hud nav, #hud aside { top: 146px; }
+}
 @media (max-width: 900px), (max-height: 640px) {
   :root { --card: clamp(84px, 15vh, 124px); }
   #hud header { padding: 6px 8px; gap: 6px; } .side { --crest: 52px; column-gap: 6px; } .side .who { font-size: 14px; } .side h2, .norse h2 { font-size: 16px !important; } .life { height: 26px; margin-bottom: 4px; } .life b { font-size: 14px; } .piles span { display: none; } .piles { font-size: 13px; }

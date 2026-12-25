@@ -15,10 +15,10 @@ import { paintClouds, paintSky } from "./noise.js";
  */
 const VIEWS = {
   board: () => ({ from: [0, 13.75, 15.4], at: [0, 0.65, 0.95], wide: 1.78 }),
-  above: () => ({ from: [0, 22, 1.02], at: [0, 0, 1], wide: 1.8 }),
+  above: () => ({ from: [0, 24.4, 0.72], at: [0, 0, 0.7], wide: 1.8 }),
   // The way in: low and close, between the two armies. On a phone the title is above.
   door: (side, tall) => (tall ? { from: [0, 3.4, 15], at: [0, 1.1, 0.4], wide: 0.5 } : { from: [0, 2.7, 12.4], at: [0, 1.75, 0], wide: 1.62 }),
-  behind: (side) => ({ from: [side * 21.5, 11.2, 0], at: [side * 1.8, 0.62, 0], wide: 0.82 }),
+  behind: (side) => ({ from: [side * 23.4, 12.9, 0], at: [side * 2, 0.62, 0], wide: 0.82 }),
 };
 
 /** `fine` is off for slow graphics: fewer pixels, no glow. */

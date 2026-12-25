@@ -328,7 +328,7 @@ function draw() {
     const away = state.online && player && !player.here;
     set(box.querySelector(".who"), `${safe(player?.name ?? SIDES[seat])}${state.me === seat && state.online ? " (you)" : ""}${away ? ' <em>away</em>' : ""}`);
     const p = v.seats[seat];
-    set(box.querySelector(".piles"), `<span title="Cards in hand"><b>${p.handCount}</b> in hand</span><span title="Cards left to draw"><b>${p.drawCount}</b> to draw</span><button data-do="discard" data-seat="${seat}" title="Look through the discard pile"><b>${p.discard.length}</b> discarded</button>`);
+    set(box.querySelector(".piles"), `<span title="Cards in hand"><i class="cover"></i><b>${p.handCount}</b> in hand</span><span title="Cards left to draw"><i class="cover heap"></i><b>${p.drawCount}</b> to draw</span><button data-do="discard" data-seat="${seat}" title="Look through the discard pile"><b>${p.discard.length}</b> discarded</button>`);
     const army = Object.values(v.gods).filter((g) => g.seat === seat);
     set(box.querySelector(".roster"), army.map((g) =>
       `<button data-do="god" data-god="${g.id}" class="${g.fallen ? "fallen" : ""}${g.id === ui.chosen ? " chosen" : ""}" title="${name(g.id)}${g.fallen ? ", fallen" : `, ${g.health} health`}">${face(g.id)}<b>${g.fallen ? "✕" : g.health}</b></button>`).join(""));
@@ -345,7 +345,8 @@ function draw() {
   const hand = state.me === null || ui.curtain ? [] : (v.seats[state.me].hand ?? []);
   loadFigures(hand.filter((id) => CARDS[id].kind === "god"));
   const cards = decision.kind === "step" && decision.task?.cards ? null : hand;
-  set(at(".hand"), (cards ?? []).map((id, i) => {
+  const covered = ui.curtain ? Array.from({ length: v.seats[state.me].handCount }, (_, i) => `<div class="cover ${PEOPLE[state.me]}" style="--i:${i - (v.seats[state.me].handCount - 1) / 2}"></div>`).join("") : "";
+  set(at(".hand"), covered || (cards ?? []).map((id, i) => {
     const middle = i - (hand.length - 1) / 2;
     return cardHtml(id, { extra: `${usable.has(id) ? "usable" : "idle"}${ui.chosen === id ? " chosen" : ""}`, attributes: `style="--i:${middle};--n:${Math.abs(middle)}"` });
   }).join(""));
@@ -667,11 +668,14 @@ function leave() {
 }
 function door() {
   const tall = innerWidth < innerHeight * 0.9;
-  stage.show(showcase(tall));
+  const armies = showcase(tall);
+  stage.show(armies);
   scene.look("door");
   openDoor({ root: front, say, sit });
+  return Promise.all(Object.keys(armies.gods).map((id) => stage.gods.get(id)?.figure?.userData.ready));
 }
 
 scene.start();
-door();
+// The picture comes up when both armies stand; a slow line shows it without them.
+Promise.race([door(), new Promise((done) => setTimeout(done, 7000))]).finally(() => document.body.classList.add("seen"));
 loadFigures(Object.values(CARDS).filter((c) => c.kind === "god").map((c) => c.id));
