@@ -120,6 +120,17 @@ const PILLAR = /* glsl */ `
     ${END}
   }`;
 
+/** A ball without a hard edge: a small sun, or a piece of the night. */
+const GLOBE = /* glsl */ `
+  varying vec3 n, eye, own; uniform vec3 core, rim; uniform float power, time, soft; ${NOISE}
+  void main() {
+    float middle = clamp(dot(normalize(n), normalize(eye)), 0., 1.);
+    float boil = cloud(own * 3.2 + vec3(0., time * -1.1, time * .5));
+    float a = smoothstep(0., soft, middle * (.75 + boil * .5)) * power;
+    gl_FragColor = vec4(mix(rim, core, clamp(middle * .7 + (boil - .5) * 1.5, 0., 1.)), clamp(a, 0., 1.));
+    ${END}
+  }`;
+
 const color3 = (c) => new THREE.Color(c);
 
 /** The moulds: one material each, copied for every use so that nothing has to be built mid-game. */
@@ -141,6 +152,7 @@ const MOULDS = {
   slash: shaded(SLASH, { core: color3(1), rim: color3(1), head: 0, power: 1 }),
   flare: shaded(FLARE, { core: color3(1), power: 1, seed: 0 }, { depthTest: false }),
   pillar: shaded(PILLAR, { core: color3(1), power: 1, time: 0 }, { vertexShader: WARD_PLACE.replace("normalMatrix * normal", "normalize((modelViewMatrix * vec4(normal, 0.)).xyz)"), side: THREE.FrontSide }),
+  globe: shaded(GLOBE, { core: color3(1), rim: color3(1), power: 1, time: 0, soft: 0.6 }, { vertexShader: WARD_PLACE, side: THREE.FrontSide, blending: THREE.NormalBlending }),
   ward: shaded(WARD, { core: color3(1), facing: vec(0, 0, 1), power: 1 }, { vertexShader: WARD_PLACE, side: THREE.FrontSide }),
 };
 const flat = new THREE.PlaneGeometry(2, 2);
@@ -552,7 +564,8 @@ export function createEffects(stage) {
   /** A ring of light that runs outwards over the stones. */
   function wave(at, color, reach = 2.2, seconds = 0.7) {
     const made = new THREE.Mesh(ring, shining(color));
-    made.position.copy(at).setY(at.y + 0.04);
+    // Above the carved border and the highest floating stone.
+    made.position.copy(at).setY(at.y + 0.13);
     const end = show(made);
     return run(seconds, (t) => {
       made.scale.setScalar(0.2 + reach * easeOut(t));
@@ -647,6 +660,19 @@ export function createEffects(stage) {
     return run(seconds, (t) => {
       made.scale.set(big, big * 1.15, big).multiplyScalar(0.92 + 0.08 * easeOut(Math.min(1, t * 5)));
       made.material.uniforms.power.value = Math.min(1, t * 14) * (1 - t) ** 1.3 * 0.9;
+    }).then(made.userData.end);
+  }
+
+  /** A ball of fire or of darkness. `size(0 to 1)` says how big it is, `where()` where. */
+  function globe(where, { color = 0xffffff, rim = color, seconds = 0.8, size = () => 1, power = (t) => Math.min(1, t * 8, (1 - t) * 6), soft = 0.6, light = true } = {}) {
+    const made = mesh(bubble, "globe", { core: color, rim, soft }, 4);
+    if (light) made.material.blending = THREE.AdditiveBlending;
+    const { uniforms } = made.material;
+    return run(seconds, (t) => {
+      made.position.copy(typeof where === "function" ? where(t) : where);
+      made.scale.setScalar(Math.max(0.001, size(t)));
+      uniforms.power.value = power(t);
+      uniforms.time.value = clock;
     }).then(made.userData.end);
   }
 
@@ -821,7 +847,7 @@ export function createEffects(stage) {
   // Everything is drawn once, out of sight, so that the first blow of a game does
   // not wait for the graphics card.
   const warm = new THREE.Group();
-  const shapes = { ward: bubble, pillar: shaft };
+  const shapes = { ward: bubble, globe: bubble, pillar: shaft };
   for (const [name, mould] of Object.entries(MOULDS)) warm.add(new THREE.Mesh(shapes[name] ?? flat, mould));
   const strips = flat.clone().setAttribute("color", new THREE.BufferAttribute(new Float32Array(12), 3));
   const lined = shining(0);
@@ -860,6 +886,7 @@ export function createEffects(stage) {
     slash,
     flare,
     ward,
+    globe,
     beam,
     bifrost,
     bolt,

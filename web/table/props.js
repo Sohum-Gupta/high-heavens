@@ -21,6 +21,9 @@ const STUFF = {
   apple: plain(0xffb21f, 0.3, { emissive: 0x6b3600 }),
   leaf: plain(0x4f9a3a, 0.5, { emissive: 0x0d2406 }),
   marble: plain(0xe9e2d2, 0.45),
+  stone: plain(0x6f7488, 0.85, { flatShading: true }),
+  petal: plain(0xfff2d2, 0.6, { emissive: 0x2e2614 }),
+  snake: plain(0x3fc9ae, 0.3, { emissive: 0x0c5a4a }),
   ice: new THREE.MeshStandardMaterial({ color: 0xaee4ff, roughness: 0.12, metalness: 0.1, emissive: 0x18527a, transparent: true, opacity: 0.88 }),
   night: metal(0x4a4560, 0.4, { emissive: 0x140a26 }),
   fire: light(0xff7a1f),
@@ -44,6 +47,19 @@ const plate = (points, thick) => {
 };
 const axeHead = (side) =>
   plate([[0.03, 0.34], [0.12, 0.36], [0.3, 0.5], [0.36, 0.3], [0.34, 0.12], [0.26, -0.02], [0.12, 0.16], [0.03, 0.18]].map(([x, z]) => [x * side, z]), 0.035);
+
+/** A rock with broken faces, always the same for the same seed. */
+const rock = (r, seed) => {
+  const shape = new THREE.IcosahedronGeometry(r, 1);
+  const { position } = shape.attributes;
+  for (let i = 0; i < position.count; i++) {
+    const [x, y, z] = [position.getX(i), position.getY(i), position.getZ(i)];
+    const n = 0.86 + 0.16 * Math.sin(x * 5.1 + seed) * Math.cos(y * 4.3 + seed * 2) + 0.1 * Math.sin(z * 6.7 + seed * 3);
+    position.setXYZ(i, x * n, y * n * 0.9, z * n);
+  }
+  shape.computeVertexNormals();
+  return shape;
+};
 
 const BUILD = {
   hammer: () => ({
@@ -104,6 +120,44 @@ const BUILD = {
     apple: [new THREE.SphereGeometry(0.15, 20, 14).scale(1, 0.92, 1)],
     wood: [new THREE.CylinderGeometry(0.01, 0.014, 0.09, 6).translate(0, 0.17, 0)],
     leaf: [new THREE.SphereGeometry(0.06, 8, 6).scale(1.2, 0.2, 0.55).translate(0.06, 0.19, 0)],
+  }),
+  /** A marble pillar, its foot at 0, standing up along y. */
+  column: () => ({
+    marble: [
+      new THREE.LatheGeometry([[0, 0], [0.3, 0], [0.3, 0.1], [0.23, 0.17], [0.21, 0.24], [0.185, 1.9], [0.22, 1.96], [0.29, 2.04], [0, 2.04]].map(([x, y]) => new THREE.Vector2(x, y)), 28),
+      ...Array.from({ length: 14 }, (_, i) => new THREE.CylinderGeometry(0.02, 0.024, 1.68, 5).translate(0.195, 1.08, 0).rotateY((i / 14) * Math.PI * 2)),
+      box(0.66, 0.1, 0.66, 0, 2.09, 0), box(0.68, 0.08, 0.68, 0, -0.02, 0),
+    ],
+    gold: [new THREE.TorusGeometry(0.21, 0.022, 8, 28).rotateX(Math.PI / 2).translate(0, 1.93, 0)],
+  }),
+  /** A rough rock, about 1 in radius. */
+  boulder: () => ({
+    stone: [rock(1, 1), rock(0.62, 5).translate(0.5, 0.42, 0.2), rock(0.55, 8).translate(-0.55, 0.3, 0.3), rock(0.5, 3).translate(0.1, -0.3, 0.62)],
+  }),
+  anvil: () => ({
+    iron: [box(0.62, 0.17, 0.3, 0, 0.5, 0), new THREE.ConeGeometry(0.13, 0.36, 12).rotateZ(-Math.PI / 2).translate(0.48, 0.52, 0), box(0.24, 0.26, 0.2, 0, 0.3, 0), box(0.5, 0.16, 0.34, 0, 0.1, 0)],
+    fire: [box(0.36, 0.03, 0.12, -0.05, 0.6, 0)],
+  }),
+  /** One link of a chain. */
+  link: () => ({ iron: [new THREE.TorusGeometry(0.085, 0.026, 8, 18).scale(1, 1, 1).scale(0.75, 1.25, 1)] }),
+  /** A leaf and an ear of corn, their roots at 0. */
+  sprout: () => ({
+    leaf: [-1, 1].flatMap((side) => [0.12, 0.3, 0.46].map((y, i) => new THREE.SphereGeometry(0.13 - i * 0.02, 8, 6).scale(1.3, 0.16, 0.5).translate(0.14, 0, 0).rotateZ(0.7).rotateY(side > 0 ? i : i + Math.PI).translate(0, y, 0))).concat(new THREE.CylinderGeometry(0.012, 0.022, 0.8, 6).translate(0, 0.4, 0)),
+    apple: Array.from({ length: 12 }, (_, i) => new THREE.SphereGeometry(0.035, 6, 5).scale(0.8, 1.5, 0.8).translate(0.035, 0, 0).rotateY(i * 2.1).translate(0, 0.74 + i * 0.026, 0)),
+  }),
+  /** Leaves of a tree, in a loose bunch. */
+  bough: () => ({
+    leaf: Array.from({ length: 16 }, (_, i) => new THREE.SphereGeometry(0.11, 7, 5).scale(1.4, 0.16, 0.6).translate(0.1, 0, 0).rotateZ(Math.sin(i * 5) * 0.7).rotateY(i * 2.4).translate(Math.cos(i * 1.7) * 0.2, Math.sin(i * 2.9) * 0.16, Math.sin(i * 1.7) * 0.2)),
+  }),
+  flower: () => ({
+    petal: Array.from({ length: 9 }, (_, i) => new THREE.SphereGeometry(0.07, 8, 5).scale(1.2, 0.18, 0.45).translate(0.085, 0, 0).rotateZ(0.35).rotateY((i / 9) * Math.PI * 2).translate(0, 0.24, 0)),
+    apple: [ball(0.04, 0, 0.25, 0)],
+    leaf: [new THREE.CylinderGeometry(0.009, 0.013, 0.24, 5).translate(0, 0.12, 0)],
+  }),
+  /** The rod of Asclepius, standing up along y. */
+  rod: () => ({
+    wood: [new THREE.CylinderGeometry(0.03, 0.04, 2, 10).translate(0, 1, 0), ball(0.06, 0, 2, 0)],
+    snake: [new THREE.TubeGeometry(new THREE.CatmullRomCurve3(Array.from({ length: 40 }, (_, i) => new THREE.Vector3(Math.cos(i * 0.42) * (0.1 + 0.05 * (1 - i / 39)), 0.25 + i * 0.043, Math.sin(i * 0.42) * (0.1 + 0.05 * (1 - i / 39))))), 160, 0.032, 8), ball(0.055, 0.02, 1.97, 0.12)],
   }),
   /** A tooth of a trap, its root at 0, bent towards +z. */
   tooth: () => ({ iron: [new THREE.ConeGeometry(0.075, 0.62, 5).translate(0, 0.31, 0).rotateX(0.35)] }),

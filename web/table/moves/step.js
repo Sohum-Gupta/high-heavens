@@ -1,5 +1,6 @@
 // How the gods get from one hex to another.
 import { easeIn, easeOut, smooth, spread, vec } from "../effects.js";
+import { blossom, shade } from "./arrivals.js";
 
 const flat = (from, to) => to.clone().sub(from).setY(0);
 
@@ -166,6 +167,262 @@ const STEPS = {
     t.rise(end, { count: 26, color, up: 2.2, big: 0.09 });
     t.pose(god, { twist: 0 }, 0.3, easeOut);
     await t.dissolve(god, 0, 0.26);
+  },
+
+  /** Thor throws the hammer ahead and holds on to it. */
+  async hammer(t, god, end, dir, far) {
+    const { color } = god.style;
+    t.sound("step");
+    await t.pose(god, { squash: 0.12, twist: -0.9, bx: -dir.x * 0.15, bz: -dir.z * 0.15 }, 0.12);
+    const hammer = t.propOf("hammer");
+    const gone = t.show(hammer, { order: 0 });
+    hammer.scale.setScalar(1.35);
+    t.pose(god, { squash: -0.1, twist: 0, bx: dir.x * 0.6, bz: dir.z * 0.6 }, 0.1);
+    const cut = t.ribbon(() => hammer.position, { color, wide: 0.16, long: 14 });
+    await carry(t, god, end, 0.2 + far * 0.05, {
+      high: 0.6 + far * 0.13,
+      each() {
+        hammer.position.copy(chest(god, 1)).addScaledVector(dir, 0.75);
+        hammer.lookAt(hammer.position.clone().sub(dir));
+        t.spark(chest(god, Math.random() * 1.4), vec(spread(), spread(), spread()), { color, life: 0.35, big: 0.09 });
+      },
+    });
+    cut();
+    gone();
+    t.bolt(end.clone().addScaledVector(dir, 0.35), { color, wide: 0.032, seconds: 0.26, branches: 2, flash: 0.04 });
+    land(t, god, end, true);
+  },
+  /** Odin goes as ravens: a whirl of feathers here, and there. */
+  async ravens(t, god, end, dir, far) {
+    const { color } = god.style;
+    const here = god.node.position.clone();
+    const whirl = (at) => {
+      for (let i = 0; i < 34; i++) {
+        const a = Math.random() * 6.28;
+        const spot = vec(at.x + Math.cos(a) * 0.5, at.y + god.lift + Math.random() * 1.5, at.z + Math.sin(a) * 0.5);
+        if (i % 3) t.puff(spot, vec(-Math.sin(a) * 1.5, spread() * 0.6, Math.cos(a) * 1.5), { color: 0x10182c, life: 0.8, big: 0.32, thick: 0.85, fall: 0.5 });
+        else t.spark(spot, vec(-Math.sin(a), 0.4, Math.cos(a)), { color, life: 0.7, big: 0.06 });
+      }
+    };
+    t.sound("step", { key: "shadow" });
+    whirl(here);
+    t.pose(god, { twist: 1.8 }, 0.18);
+    await t.dissolve(god, 1, 0.18, color);
+    god.rings = false;
+    const seconds = 0.26 + far * 0.07;
+    const side = vec(-dir.z, 0, dir.x);
+    for (const i of [-1, 1]) {
+      const raven = t.beastOf("raven");
+      const gone = t.show(raven, { order: 6 });
+      const from = chest(god);
+      const to = end.clone().setY(from.y);
+      const path = (n) => from.clone().lerp(to, n).addScaledVector(side, Math.sin(n * Math.PI) * 0.55 * i).add(vec(0, Math.sin(n * Math.PI) * 0.5, 0));
+      t.run(seconds, (n) => {
+        raven.position.copy(path(n));
+        raven.lookAt(path(n + 0.03));
+        raven.scale.setScalar(1.7);
+        raven.flap(Math.sin(n * seconds * 26 + i) * 0.8);
+        raven.fade(Math.min(1, n * 6, (1 - n) * 6));
+      }).then(gone);
+    }
+    await carry(t, god, end, seconds, { high: 0 });
+    god.rings = true;
+    whirl(end);
+    god.pose.twist = -1.8;
+    t.pose(god, { twist: 0 }, 0.26, easeOut);
+    t.sound("land");
+    t.jolt(end, 0.05, 1);
+    await t.dissolve(god, 0, 0.24, color);
+  },
+  /** Freyr and Idunn: where they walk, things grow. */
+  async bloom(t, god, end, dir, far) {
+    const { color, plant = "sprout" } = god.style;
+    const here = god.node.position.clone();
+    t.sound("step");
+    await t.pose(god, { squash: 0.1, bx: -dir.x * 0.1, bz: -dir.z * 0.1 }, 0.08);
+    t.pose(god, { squash: -0.08, bx: dir.x * 0.28, bz: dir.z * 0.28 }, 0.12);
+    const steps = Math.max(2, Math.round(far * 1.6));
+    let next = 0;
+    await carry(t, god, end, 0.26 + far * 0.07, {
+      high: 0.4 + far * 0.08,
+      each(at, n) {
+        t.spark(vec(at.x + spread() * 0.4, at.y + Math.random() * 1.4, at.z + spread() * 0.4), vec(0, -0.3, 0), { color, life: 1, big: 0.08, fall: 0.4 });
+        if (n * steps < next) return;
+        next += 1;
+        const spot = here.clone().lerp(end, Math.min(1, n + 0.1)).setY(0);
+        blossom(t, spot, plant, { count: 3, seconds: 1.1, wide: [0.08, 0.3], late: 0.06, big: 0.6 });
+      },
+    });
+    land(t, god, end);
+    blossom(t, end, plant, { count: 7, seconds: 1.1, wide: [0.55, 0.8], late: 0.12, big: 0.7 });
+  },
+  /** Tyr and Athena: a charge behind the shield, low and straight. */
+  async charge(t, god, end, dir, far) {
+    const { color, guard = "roundShield" } = god.style;
+    t.sound("step");
+    await t.pose(god, { squash: 0.13, bx: -dir.x * 0.18, bz: -dir.z * 0.18 }, 0.12);
+    t.pose(god, { squash: 0.02, bx: dir.x * 0.5, bz: dir.z * 0.5 }, 0.08);
+    const shield = t.propOf(guard);
+    const gone = t.show(shield, { order: 0 });
+    const hold = (big) => {
+      shield.position.copy(chest(god, 0.6)).addScaledVector(dir, 0.62);
+      shield.lookAt(shield.position.clone().add(dir));
+      shield.scale.setScalar(big);
+    };
+    const side = vec(-dir.z, 0, dir.x);
+    const cuts = [-0.35, 0.35].map((off) => t.ribbon(() => chest(god, 0.35).addScaledVector(side, off), { color, wide: 0.07, long: 16 }));
+    await carry(t, god, end, 0.18 + far * 0.055, {
+      high: 0.12 + far * 0.02,
+      each(at, n) {
+        hold(1.25 * Math.min(1, n * 6));
+        if (Math.random() < 0.5) t.dust(at.clone().setY(0), { count: 1, force: 0.7, big: 0.4, color: 0x77728c });
+      },
+    });
+    for (const cut of cuts) cut();
+    land(t, god, end);
+    t.burst(shield.position, { count: 18, color, dir, force: 2.2, big: 0.05 });
+    t.run(0.2, (n) => hold(1.25 * (1 - n))).then(gone);
+  },
+  /** Heimdallr lays a piece of his bridge. */
+  async bridge(t, god, end, dir, far) {
+    const high = 0.55 + far * 0.16;
+    t.sound("step", { key: "shimmer" });
+    await t.pose(god, { squash: 0.09 }, 0.08);
+    t.pose(god, { squash: 0, bx: dir.x * 0.16, bz: dir.z * 0.16 }, 0.12);
+    const side = vec(-dir.z, 0, dir.x);
+    const cuts = [0xff5a4a, 0xffb03a, 0x6dff7a, 0x4fb0ff, 0xa06bff].map((color, i) =>
+      t.ribbon(() => god.node.position.clone().addScaledVector(side, (i - 2) * 0.17).add(vec(0, god.lift * 0.4 + 0.06, 0)), { color, wide: 0.1, long: 40, glow: 1.1 }));
+    await carry(t, god, end, 0.36 + far * 0.08, { high });
+    for (const cut of cuts) cut();
+    t.burst(end.clone().setY(0.2), { count: 24, color: 0xffe6b0, force: 1.6 });
+    land(t, god, end);
+  },
+  /** Hodr: the light goes out around him and comes back without him. */
+  async night(t, god, end) {
+    const { color } = god.style;
+    const here = god.node.position.clone();
+    const dark = { color: 0x01020a, rim: 0x101c4a, soft: 0.42, light: false, seconds: 0.5, size: (n) => 0.95 * Math.sin(Math.min(1, n * 1.15) * Math.PI) ** 0.6, power: () => 0.95 };
+    const ball = (at) => t.globe(vec(at.x, at.y + god.lift + 0.8, at.z), dark);
+    t.sound("step", { key: "shadow" });
+    ball(here);
+    await t.wait(0.16);
+    await t.dissolve(god, 1, 0.1, color);
+    god.rings = false;
+    ball(end);
+    await carry(t, god, end, 0.16, { high: 0 });
+    god.rings = true;
+    t.sound("land");
+    await t.dissolve(god, 0, 0.12, color);
+    t.rise(end, { count: 16, color, up: 1.2, big: 0.05 });
+    await t.wait(0.12);
+  },
+  /** Artemis in two bounds, like the deer. */
+  async deer(t, god, end, dir, far) {
+    const { color } = god.style;
+    const here = god.node.position.clone();
+    const middle = here.clone().lerp(end, 0.5);
+    const cut = t.ribbon(() => chest(god, 0.35), { color, wide: 0.1, long: 22, glow: 0.9 });
+    const half = 0.15 + far * 0.03;
+    t.sound("step");
+    await t.pose(god, { squash: 0.12, bx: -dir.x * 0.1, bz: -dir.z * 0.1 }, 0.07);
+    for (const [i, goal] of [middle, end].entries()) {
+      t.pose(god, { squash: -0.09, bx: dir.x * 0.38, bz: dir.z * 0.38 }, 0.08);
+      await carry(t, god, goal, half, { high: 0.42 + far * 0.05, each: (at) => Math.random() < 0.6 && t.spark(vec(at.x + spread() * 0.2, at.y + 0.3, at.z + spread() * 0.2), vec(0, 0.2, 0), { color, life: 0.9, big: 0.07 }) });
+      if (i) break;
+      t.wave(goal.clone().setY(0), color, 0.7, 0.4);
+      await t.pose(god, { squash: 0.1, bx: 0, bz: 0 }, 0.04);
+    }
+    cut();
+    land(t, god, end);
+  },
+  /** Asclepius glides the way a snake does. */
+  async serpent(t, god, end, dir, far) {
+    const { color } = god.style;
+    const from = god.node.position.clone();
+    const side = vec(-dir.z, 0, dir.x);
+    t.sound("step");
+    t.pose(god, { squash: 0.03, bx: dir.x * 0.14, bz: dir.z * 0.14 }, 0.12);
+    const cuts = [0, Math.PI].map((late, i) => t.ribbon(() => {
+      const a = t.clock() * 13 + late;
+      return god.node.position.clone().add(vec(Math.cos(a) * 0.55, 0.15 + god.lift * 0.6 + 0.25 * Math.sin(a * 0.5), Math.sin(a) * 0.55));
+    }, { color: i ? 0x8af0b0 : color, wide: 0.08, long: 26, glow: 1 }));
+    god.settled = false;
+    await t.run(0.36 + far * 0.09, (n) => {
+      const sway = Math.sin(n * Math.PI * 2 * Math.max(1, Math.round(far / 2))) * 0.24 * Math.sin(n * Math.PI);
+      god.node.position.lerpVectors(from, end, n).addScaledVector(side, sway);
+      god.pose.twist = sway * 1.6;
+    }, smooth);
+    for (const cut of cuts) cut();
+    t.sound("land");
+    t.wave(end, color, 1.1, 0.5);
+    t.rest(god, 0.22);
+  },
+  /** Apollo: a small sunrise from here to there. */
+  async sun(t, god, end, dir, far) {
+    const { color } = god.style;
+    t.sound("step", { key: "flame" });
+    t.glow(god, color, 2, 0.25);
+    const seconds = 0.3 + far * 0.07;
+    const high = 0.7 + far * 0.16;
+    const from = chest(god);
+    const to = end.clone().setY(from.y);
+    const spot = from.clone();
+    t.globe((n) => spot.lerpVectors(from, to, smooth(Math.min(1, n * 1.1))).setY(from.y + Math.sin(Math.min(1, n * 1.1) * Math.PI) * high), { color: 0xffe08a, rim: 0xff6a10, soft: 0.8, seconds: seconds + 0.16, size: (n) => 0.62 * Math.min(1, n * 5) * Math.min(1, (1 - n) * 4 + 0.3), power: (n) => 0.75 * Math.min(1, n * 6, (1 - n) * 5) });
+    const cut = t.ribbon(() => spot, { color: 0xff9a2a, wide: 0.26, long: 20, glow: 0.9 });
+    await t.dissolve(god, 1, 0.12, color);
+    god.rings = false;
+    await carry(t, god, end, seconds - 0.08, { high: 0, each: () => t.spark(spot.clone(), vec(spread() * 0.6, -0.2, spread() * 0.6), { color: 0xffa03a, life: 0.7, big: 0.11 }) });
+    cut();
+    god.rings = true;
+    t.sound("land", { key: "flame" });
+    t.wave(end, color, 1.4);
+    await t.dissolve(god, 0, 0.2, color);
+  },
+  /** Ares: every step is an attack; fire stays behind. */
+  async war(t, god, end, dir, far) {
+    const { color } = god.style;
+    const here = god.node.position.clone();
+    t.sound("step", { key: "flame" });
+    await t.pose(god, { squash: 0.12, bx: -dir.x * 0.16, bz: -dir.z * 0.16 }, 0.1);
+    t.pose(god, { squash: -0.08, bx: dir.x * 0.45, bz: dir.z * 0.45 }, 0.1);
+    let next = 0.12;
+    await carry(t, god, end, 0.2 + far * 0.055, {
+      high: 0.4 + far * 0.09,
+      each(at, n) {
+        t.spark(vec(at.x + spread() * 0.3, at.y + god.lift + Math.random(), at.z + spread() * 0.3), vec(-dir.x, 0.8, -dir.z), { color: 0xff7a2a, life: 0.7, big: 0.13 });
+        if (n < next) return;
+        next += 0.9 / Math.max(2, far * 1.3);
+        t.veil(here.clone().lerp(end, n).setY(0), { color: 0xffb04a, rim: color, wide: [0.2, 0.32], tall: [0.4, 0.9], seconds: 0.8, flow: 2.2 });
+      },
+    });
+    land(t, god, end, true);
+    t.crack(end, { color, big: 1.1 });
+  },
+  /** Kronos does not walk. Time jerks him forward, and what he was stays behind for a moment. */
+  async time(t, god, end, dir, far) {
+    const { color } = god.style;
+    const here = god.node.position.clone();
+    t.sound("step");
+    t.pool(here, { color: 0x120603, rim: color, seconds: 0.8 });
+    const jerks = far > 2 ? 3 : 2;
+    for (let i = 1; i <= jerks; i++) {
+      shade(t, god, vec(), color, 0.6);
+      await t.pose(god, { squash: 0.06, bx: dir.x * 0.2, bz: dir.z * 0.2 }, 0.05);
+      await carry(t, god, here.clone().lerp(end, i / jerks), 0.045 + far * 0.008, { high: 0.03 });
+      t.burst(god.node.position.clone().setY(0.1), { count: 14, color: 0xe8b86a, force: 1.2, big: 0.05 });
+      if (i < jerks) await t.wait(0.085);
+    }
+    land(t, god, end, true);
+  },
+  /** Hephaestus leaves molten footprints. */
+  async forge(t, god, end, dir, far) {
+    const here = god.node.position.clone();
+    const count = Math.max(1, Math.round(far * 1.2));
+    const spots = Array.from({ length: count }, (_, i) => here.clone().lerp(end, (i + 0.6) / (count + 0.6)).setY(0));
+    spots.forEach((spot, i) => t.wait(0.2 + i * 0.07).then(() => t.crack(spot, { color: 0xff6a1a, big: 0.55, seconds: 1.4 })));
+    await STEPS.heavy(t, god, end, dir, far);
+    t.crack(end, { color: 0xff6a1a, big: 1.3 });
+    t.burst(end.clone().setY(0.15), { count: 40, color: 0xff8a2a, force: 1.8, up: 2.8, fall: 7, big: 0.07 });
   },
 };
 

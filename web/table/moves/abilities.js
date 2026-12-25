@@ -1,6 +1,7 @@
 // What the gods' own powers look like. The record's lines that come of a power
 // are taken with `take` where they belong to the picture; the rest follow.
 import { easeIn, easeOut, smooth, spread, vec } from "../effects.js";
+import { shade } from "./arrivals.js";
 
 const chest = (god, up = 0.85) => god.node.position.clone().setY(god.node.position.y + god.lift + up);
 const ground = (god) => god.node.position.clone().setY(god.node.position.y);
@@ -253,7 +254,7 @@ export const abilities = {
     t.tell(chest(god, 1.1), what, "heal");
     t.rise(ground(god), { count: 40, color, up: 2.4, big: 0.09 });
     // Two false Lokis step out of him and are gone.
-    for (const side of [-1, 1]) t.run(0.5, (n) => t.spark(chest(god, Math.random() * 1.2).add(vec(side * n * 0.9, 0, 0)), vec(0, 0.3, 0), { color, life: 0.5, big: 0.1 }));
+    for (const side of [-1, 1]) shade(t, god, vec(side * 0.95, 0, 0.1), color, 0.7);
     god.pose.yaw = 0;
     await t.pose(god, { yaw: Math.PI * 2 }, 0.55, smooth);
     god.pose.yaw = 0;
