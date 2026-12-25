@@ -1,10 +1,11 @@
-// Everything the table says about choices and events.
-import { CARDS } from "../game/cards.js";
+// Everything the table says about cards, choices and events.
+import { CARDS, PANTHEONS } from "../game/cards.js";
 
-export const SIDES = ["Norse", "Greek"];
-export const HOMES = ["Asgard", "Mount Olympus"];
-const name = (id) => CARDS[id]?.name ?? "";
-const chips = (n, what) => `${n} ${what}`;
+const PLAYED = ["norse", "greek"];
+export const SIDES = PLAYED.map((p) => PANTHEONS[p].name);
+export const HOMES = ["Asgard", "Olympus"];
+export const name = (id) => CARDS[id]?.name ?? "";
+const list = (words) => words.join(" and ");
 
 function aim(target) {
   if (target.kind === "god") return name(target.god);
@@ -12,77 +13,140 @@ function aim(target) {
   return target.kind === "trap" ? "the trap" : "the column";
 }
 
-/** The label of one choice, for a button. */
-export function label(choice) {
-  switch (choice.type) {
-    case "move":
-      return choice.smite.length
-        ? `Move here, smiting ${choice.smite.map(name).join(" and ")}`
-        : "Move here";
-    case "melee":
-      return `Strike ${aim(choice.target)} up close for ${choice.power}`;
-    case "range":
-      return `Attack ${aim(choice.target)} from range for ${choice.power}${choice.spike ? ` (${CARDS[choice.god].power})` : ""}`;
-    case "acquire":
-      return `Take ${[
-        choice.armor && chips(choice.armor, "armor"),
-        choice.attack && chips(choice.attack, "attack"),
-      ]
-        .filter(Boolean)
-        .join(" and ")}`;
-    case "ability":
-      return CARDS[choice.god].power;
-    case "power":
-      return `Play ${name(choice.card)}`;
-    case "invoke":
-      return `Invoke ${name(choice.card)} here`;
-    default:
-      return choice.id;
+/** What an attack will do, as far as the table can tell. */
+function outcome({ target, power }, view, ranged) {
+  if (target.kind === "base") {
+    const left = view.seats[target.seat].base - power;
+    return left > 0 ? `leaves ${left}` : "destroys it";
   }
+  if (target.kind !== "god") return "";
+  const god = view.gods[target.god];
+  if (CARDS[god.id].immune && !ranged) return "does nothing";
+  const left = god.health - Math.max(0, power - god.armor);
+  if (left === god.health) return "armor stops it";
+  return left > 0 ? `leaves ${left}` : "a killing blow";
+}
+
+/** The two parts of a choice's button: what it does, and what comes of it. */
+export function label(choice, view) {
+  const { type, key } = choice;
+  switch (type) {
+    case "move":
+      return ["Move", choice.smite.length ? `finishes ${list(choice.smite.map(name))}` : ""];
+    case "melee":
+    case "range": {
+      const ranged = type === "range";
+      if (choice.split)
+        return [`Split ${choice.hits.map((h) => h.power).join(" + ")}`, choice.hits.map((h) => `${h.power} to ${aim(h.target)}`).join(", ")];
+      const [hit] = choice.hits;
+      const verb = choice.shot ? CARDS[choice.god].power : ranged ? "Throw" : "Strike";
+      return [`${verb} for ${hit.power}`, [aim(hit.target), outcome(hit, view, ranged)].filter(Boolean).join(", ")];
+    }
+    case "acquire":
+      return [`Take ${list([choice.armor && `${choice.armor} armor`, choice.attack && `${choice.attack} attack`].filter(Boolean))}`, ""];
+    case "ability":
+      return abilityLabel(choice, view);
+    case "power":
+      return [`Play ${name(choice.card)}`, smites(key)];
+    case "pick":
+      return [name(choice.card), smites(key)];
+    case "invoke":
+      return ["Invoke here", name(choice.card)];
+    default:
+      return [type, ""];
+  }
+}
+function smites(key) {
+  const fallen = key.split(":")[1];
+  return fallen ? `finishes ${list(fallen.split("+").map(name))}` : "";
+}
+const RAISES = { movement: "movement", melee: "melee power", range: "range", rangePower: "range power" };
+function abilityLabel({ god, key }, view) {
+  if (RAISES[key]) return [`Raise ${RAISES[key]}`, "by 1 this turn"];
+  const [how, kind] = key.split(" ");
+  if (how === "steal") return [`Steal 1 ${kind}`, ""];
+  if (how === "give") return [`Give 1 ${kind}`, ""];
+  const many = key.split("+").length;
+  if (god === "poseidon") return ["Trident", `hits ${many} god${many > 1 ? "s" : ""}`];
+  return [CARDS[god].power, smites(key)];
 }
 
 /** One line of the record, or null for an event nobody needs to read. */
 export function line(e) {
+  const { god, by, n, seat, card } = e;
   switch (e.type) {
     case "turn":
-      return `${SIDES[e.seat]} turn`;
+      return `${SIDES[seat]} turn`;
     case "invoke":
-      return `${name(e.god)} enters the Heavens.`;
+      return `${name(god)} enters the Heavens.`;
     case "step":
-      return `${name(e.god)} moves.`;
+      return `${name(god)} moves.`;
+    case "swap":
+      return `${name(god)} trades places with ${name(e.with)}.`;
     case "damage":
-      return e.n
-        ? `${name(e.god)} takes ${e.n} damage${e.by ? ` from ${name(e.by)}` : ""}.`
-        : `${name(e.god)}'s armor holds.`;
+      return n ? `${name(god)} takes ${n} damage${by ? ` from ${name(by)}` : ""}.` : `${name(god)} is unhurt.`;
     case "base":
-      return `${HOMES[e.seat]} takes ${e.n} damage.`;
+      return `${HOMES[seat]} takes ${n} damage${by ? ` from ${name(by)}` : ""}.`;
+    case "mend":
+      return `${HOMES[seat]} gains ${n} health.`;
+    case "heal":
+      return `${name(god)} is healed by ${n}.`;
     case "break":
-      return `${e.n} chip${e.n === 1 ? "" : "s"} of ${e.what === "trap" ? "a trap" : "a column"} destroyed.`;
+      return `${n} of ${e.what === "trap" ? "a trap" : "a column"} is destroyed.`;
+    case "trap":
+      return `A trap of ${n} is laid.`;
+    case "build":
+      return "A column rises.";
     case "fall":
-      return `${name(e.god)} falls.`;
+      return `${name(god)} falls.`;
     case "smite":
-      return `${name(e.by)} smites ${name(e.god)}.`;
+      return `${name(by)} finishes ${name(god)}.`;
+    case "consume":
+      return `${name(by)} devours ${name(god)}.`;
     case "perish":
-      return `${name(e.god)} perishes.`;
+      return `${name(god)} is gone.`;
     case "poison":
-      return `${name(e.god)} takes ${e.n} poison.`;
+      return `${name(god)} gets ${n} poison.`;
     case "poisoned":
-      return `Poison costs ${name(e.god)} ${e.n} health.`;
+      return `Poison costs ${name(god)} ${n} health.`;
     case "disable":
-      return `${name(e.god)} is disabled.`;
+      return `${name(god)} is disabled.`;
     case "destroy":
-      return `${name(e.by)} destroys an attack bonus.`;
+      return `${name(by)} destroys an attack bonus.`;
+    case "steal":
+      return `${name(by)} steals 1 ${e.what} from ${name(god)}.`;
+    case "give":
+      return `${name(by)} gives 1 ${e.what} to ${name(god)}.`;
     case "acquire":
-      return `${name(e.god)} picks up dropped bonuses.`;
+      return `${name(god)} picks up ${list([e.armor && `${e.armor} armor`, e.attack && `${e.attack} attack`].filter(Boolean))}.`;
+    case "ability":
+      return `${name(god)} uses ${CARDS[god].power}.`;
+    case "morph":
+      return `Loki takes the place of ${name(e.for)}.`;
+    case "return":
+      return `${name(card)} returns to the ${SIDES[seat]} hand.`;
     case "power":
-      return `${SIDES[e.seat]} play ${name(e.card)}.`;
+      return `${SIDES[seat]} play ${name(card)}.`;
     case "discard":
-      return `${SIDES[e.seat]} discard ${name(e.card)}.`;
+      return `${SIDES[seat]} discard ${name(card)}.`;
     case "draw":
-      return e.n ? `${SIDES[e.seat]} draw ${e.n}.` : null;
+      return n ? `${SIDES[seat]} draw ${n}.` : null;
     case "redraw":
-      return `${SIDES[e.seat]} had no god in hand and drew again.`;
+      return `${SIDES[seat]} had no god in hand and drew again.`;
     default:
       return null;
   }
+}
+
+/** Why a game ended. */
+export function ending({ winner, by }) {
+  if (winner === null) return ["Both sides fall", "Nobody is left to rule the Heavens."];
+  const loser = 1 - winner;
+  const why = {
+    base: `${HOMES[loser]} lies in ruins.`,
+    pantheon: `The last ${SIDES[loser]} god is gone.`,
+    resign: `The ${SIDES[loser]} side gave up.`,
+    time: `The ${SIDES[loser]} side ran out of time.`,
+  };
+  return [`${SIDES[winner]} victory`, why[by]];
 }

@@ -1,287 +1,613 @@
-// The table for two people on one device. It shows only what `viewFor` lets a
-// seat see, and sends back only the ids of choices it was offered.
-import { CARDS, isGod } from "../game/cards.js";
-import { actorOf, createGame } from "../game/engine.js";
-import { play, redo, startSession, undo } from "../game/history.js";
-import { viewFor } from "../game/view.js";
-import { drawBoard } from "./board.js";
-import { sigil } from "./sigils.js";
-import { HOMES, SIDES, label, line } from "./words.js";
+// The game page: the 3D table, what lies over it (hand, sides, record), and the
+// clicks that turn into choices. It only ever knows what `state.view` tells.
+import { CARDS } from "../game/cards.js";
 
-const app = document.querySelector("#app");
-const SAVE = "high-heavens";
+import { cardHtml, icon, safe } from "./cards.js";
+import { offers, ownerOf } from "./choices.js";
+import { openDoor } from "./door.js";
+import { timeLeft } from "./net.js";
+import { setSound, sound, soundOn } from "./sound.js";
+import { placeOf } from "./table/board.js";
+import { loadFigures } from "./table/figures.js";
+import { createScene } from "./table/scene.js";
+import { createStage } from "./table/stage.js";
+import { HOMES, SIDES, ending, label, line, name } from "./words.js";
+
+const $ = (selector) => document.querySelector(selector);
+const [world, tags, hud, cast, front, notes] = ["#world", "#tags", "#hud", "#cast", "#front", "#notes"].map($);
+const canvas = $("canvas");
+
+// --- settings ------------------------------------------------------------------
+const settings = { fine: true };
+try {
+  settings.fine = localStorage.getItem("high-heavens-graphics") !== "simple";
+} catch {
+  // The defaults do.
+}
+
+const scene = createScene(canvas, settings);
+const stage = createStage(scene, { sound, say: float });
+const LIGHT = { hit: 0xff4b36, go: 0x55b4ff, take: 0xffc04d, use: 0xb98cff, here: 0xe8efff, picked: 0xffe9a8 };
 
 const ui = {
-  session: null,
-  chosen: null, // the god or card whose choices are shown
-  picks: [], // hexes already picked for a choice that needs more than one
-  menu: null, // { hex, choices } when one hex offers several things
-  shown: null, // the card in the side panel
-  curtain: false, // hides the hand while the device is passed
+  table: null,
+  state: null,
+  chosen: null, // the god or card whose choices are lit
+  picks: [], // hexes clicked so far for a choice that needs several
+  menu: null, // the hex whose choices are open in a menu
+  shown: null, // the card in the corner
+  hover: null,
+  curtain: false, // hides the hand while a shared device is passed on
+  drawer: false,
+  read: 0, // how many chat lines have been seen
+  still: true, // nothing is moving on the table
 };
+globalThis.table = { ui, scene, stage }; // for the browser tests
 
-const save = () =>
-  localStorage.setItem(SAVE, JSON.stringify({ session: ui.session }));
-
-function load() {
+export function say(text) {
+  const note = document.createElement("p");
+  note.textContent = text;
+  notes.append(note);
+  setTimeout(() => note.remove(), 5000);
+}
+const attempt = async (promise) => {
   try {
-    const { session } = JSON.parse(localStorage.getItem(SAVE));
-    if (session.game.version === 1) return session;
-  } catch {
-    // Nothing saved, or saved by another version.
+    return await promise;
+  } catch (error) {
+    say(error.message);
   }
-  return null;
-}
-
-// --- choices, by what the player has to click ------------------------------
-
-const ownerOf = (choice) => choice.god ?? choice.card;
-
-/** The hexes to click, in order, for one choice. */
-function pathOf(choice) {
-  if (choice.hex) return [choice.hex];
-  return choice.key?.match(/\d,\d/g) ?? [];
-}
-
-const KIND = {
-  melee: "hit",
-  range: "hit",
-  move: "go",
-  invoke: "go",
-  acquire: "take",
-  ability: "use",
-  power: "use",
 };
 
-function offered(view) {
-  const all = view.decision.choices.filter((c) => ownerOf(c) === ui.chosen);
-  return all.filter((c) =>
-    ui.picks.every((hex, i) => pathOf(c)[i] === hex),
-  );
-}
-
-function litHexes(view) {
-  const lit = new Map();
-  if (view.decision.kind !== "act") return lit;
-  for (const c of offered(view)) {
-    const hex = pathOf(c)[ui.picks.length];
-    if (hex && lit.get(hex) !== "hit") lit.set(hex, KIND[c.type]);
-  }
-  return lit;
-}
-
-// --- drawing ---------------------------------------------------------------
-
-const stat = (n, word) => `<li><b>${n}</b><span>${word}</span></li>`;
-
-function cardHtml(id, { big = false, usable = true, tag = "button" } = {}) {
-  const c = CARDS[id];
-  const face = isGod(id)
-    ? `<ul class="stats">${stat(c.health, "Health")}${stat(c.movement, "Move")}${stat(c.melee, "Melee")}${stat(c.range || "–", "Range")}${stat(c.rangePower || "–", "Ranged")}</ul><p><b>${c.power}</b> ${c.text}</p>`
-    : `<p>${c.text}</p>`;
-  return `<${tag} class="card side${c.seat} ${c.kind}${big ? " big" : ""}${ui.chosen === id ? " chosen" : ""}${usable ? "" : " idle"}" data-card="${id}">
-    <span class="art"><svg viewBox="0 0 48 48">${isGod(id) ? sigil(id, c.name) : '<path d="M27 3 9 27h12l-3 18 20-26H25z"/>'}</svg></span>
-    <h3>${c.name}</h3><h4>${isGod(id) ? c.title : "Divine Power"}</h4>${face}</${tag}>`;
-}
-
-function sidePanel(view) {
-  const lines = [];
-  for (const e of view.log.slice(-60)) {
-    const text = line(e);
-    if (text)
-      lines.push(`<li class="${e.type}${e.type === "turn" ? ` side${e.seat}` : ""}">${text}</li>`);
-  }
-  return `<aside>${ui.shown ? cardHtml(ui.shown, { big: true, tag: "div" }) : '<div class="hint"><p>Click a god or a card to read it and see what it can do.</p></div>'}
-    <ol class="log" aria-label="What happened">${lines.join("")}</ol></aside>`;
-}
-
-function prompt(view) {
-  const { kind, choices } = view.decision;
-  const { points } = view.turn;
-  if (view.result) return "";
-  if (kind === "discard")
-    return `<p>Discard any cards you do not want, then draw up to five.</p><button class="main" data-id="draw">Draw</button>`;
-  const mine = offered(view);
-  const now = mine.filter((c) => pathOf(c).length === 0);
-  const text = !ui.chosen
-    ? points
-      ? "Choose a god or a card."
-      : "You have no actions left."
-    : mine.length
-      ? now.length
-        ? `${CARDS[ui.chosen].name} is ready.`
-        : ui.picks.length
-          ? "Now choose where."
-          : `Choose a lit hex for ${CARDS[ui.chosen].name}.`
-      : `${CARDS[ui.chosen].name} has nothing to do now.`;
-  return `<p>${text}</p>${now.map((c) => `<button class="main" data-id="${c.id}">${label(c)}</button>`).join("")}
-    ${choices.some((c) => c.id === "end") ? `<button data-id="end"${points ? "" : ' class="main"'}>End turn</button>` : ""}`;
-}
-
-function sideBar(view, seat) {
-  const p = view.seats[seat];
-  return `<div class="player side${seat}${view.turn.seat === seat ? " now" : ""}">
-    <h2>${SIDES[seat]}</h2>
-    <div class="life" role="img" aria-label="${HOMES[seat]} has ${p.base} of 30 health"><i style="width:${(p.base / 30) * 100}%"></i><b>${HOMES[seat]} ${p.base}</b></div>
-    <span>${p.handCount} in hand, ${p.drawCount} to draw, ${p.discard.length} discarded</span></div>`;
-}
-
-function menuHtml() {
-  if (!ui.menu) return "";
-  return `<div class="menu" role="menu">${ui.menu.choices.map((c) => `<button role="menuitem" data-id="${c.id}">${label(c)}</button>`).join("")}</div>`;
-}
-
-function render() {
-  if (!ui.session) {
-    app.innerHTML = `<main class="door"><h1>High Heavens</h1><p>The Norse gods and the Greek gods go to war. Two players, one screen.</p><button class="main" data-do="new">Start a game</button></main>`;
-    return;
-  }
-  const { game } = ui.session;
-  const seat = actorOf(game);
-  const view = viewFor(game, seat);
-  const usable = new Set(view.decision.choices.map(ownerOf));
-  const hand = seat === null ? [] : view.seats[seat].hand;
-  const acts = [0, 1, 2]
-    .map((i) => `<i class="${i < view.turn.points ? "on" : ""}"></i>`)
-    .join("");
-  app.innerHTML = `<header>${sideBar(view, 0)}
-      <div class="turn"><span class="points" role="img" aria-label="${view.turn.points} actions left">${acts}</span><span>Turn ${view.turn.number}</span></div>
-      ${sideBar(view, 1)}</header>
-    <div class="table"><div class="sky">${drawBoard(view, { lit: litHexes(view), chosen: ui.chosen })}${menuHtml()}</div>${sidePanel(view)}</div>
-    <footer><div class="ask"><div>${prompt(view)}</div>
-        <div class="tools"><button data-do="undo"${ui.session.undo.length ? "" : " disabled"}>Undo</button><button data-do="redo"${ui.session.redo.length ? "" : " disabled"}>Redo</button><button data-do="quit">New game</button></div></div>
-      <div class="hand">${ui.curtain ? "" : hand.map((id) => cardHtml(id, { usable: usable.has(id) })).join("")}</div></footer>
-    ${view.result ? `<div class="over"><div><h1>${view.result.winner === null ? "Both sides fall" : `The ${SIDES[view.result.winner]} gods win`}</h1><p>${view.result.by === "base" ? `${HOMES[1 - (view.result.winner ?? 0)]} is destroyed.` : "The other pantheon is gone."}</p><button class="main" data-do="new">Play again</button></div></div>` : ""}
-    ${ui.curtain && !view.result ? `<div class="over"><div><h1>${SIDES[seat]} turn</h1><p>Pass the screen over. Only the ${SIDES[seat]} player should look.</p><button class="main" data-do="ready">I am ready</button></div></div>` : ""}`;
-  placeMenu();
-  const log = app.querySelector(".log");
-  log.scrollTop = log.scrollHeight;
-}
-
-function placeMenu() {
-  const menu = app.querySelector(".menu");
-  if (!menu) return;
-  const sky = app.querySelector(".sky").getBoundingClientRect();
-  const hex = app
-    .querySelector(`[data-hex="${ui.menu.hex}"]`)
-    .getBoundingClientRect();
-  const x = hex.left + hex.width / 2 - sky.left - menu.offsetWidth / 2;
-  const above = hex.top - sky.top - menu.offsetHeight - 6;
-  menu.style.left = `${Math.max(6, Math.min(x, sky.width - menu.offsetWidth - 6))}px`;
-  menu.style.top = `${above > 4 ? above : hex.bottom - sky.top + 6}px`;
-  menu.querySelector("button").focus({ preventScroll: true });
-}
-
-// --- playing ---------------------------------------------------------------
-
+// --- what can be done now --------------------------------------------------------
+const view = () => ui.state?.view ?? null;
+const mine = () => Boolean(view()?.decision.choices.length) && !ui.curtain;
 const clear = () => Object.assign(ui, { chosen: null, picks: [], menu: null });
 
-function choose(id) {
-  const seat = actorOf(ui.session.game);
-  const chosen = ui.chosen;
-  ui.session = play(ui.session, seat, id);
-  clear();
-  const { game } = ui.session;
-  if (actorOf(game) !== null && actorOf(game) !== seat) {
-    ui.curtain = true;
-    ui.shown = null;
-  } else if (game.gods[chosen] && !game.gods[chosen].fallen) ui.chosen = chosen;
-  save();
-  render();
+function choicesNow() {
+  if (!mine()) return { ready: [], next: new Map() };
+  return offers(view(), ui.chosen, ui.picks);
 }
 
-function pick(what) {
-  const same = ui.chosen === what && !ui.picks.length;
+async function choose(id) {
+  const keep = ui.chosen;
+  sound("tap");
+  Object.assign(ui, { picks: [], menu: null });
+  ui.hover = null;
+  if (!(await attempt(ui.table.choose(id)))) return draw();
+  // A god that still stands stays chosen, for its next action.
+  if (keep && !view()?.gods[keep]) ui.chosen = null;
+  draw();
+}
+
+function select(id) {
+  sound("card");
+  const again = ui.chosen === id && !ui.picks.length;
   clear();
-  ui.shown = what;
-  if (!same) ui.chosen = what;
-  render();
+  ui.shown = id;
+  const usable = mine() && view().decision.choices.some((c) => ownerOf(c) === id);
+  if (!again && usable) ui.chosen = id;
+  draw();
 }
 
 function clickHex(hex) {
-  const view = viewFor(ui.session.game, actorOf(ui.session.game));
-  const step = ui.picks.length;
-  const hits = view.decision.kind === "act"
-    ? offered(view).filter((c) => pathOf(c)[step] === hex)
-    : [];
-  const god = Object.values(view.gods)
-    .sort((a, b) => a.fallen - b.fallen)
-    .find((g) => g.hex === hex);
-  if (!hits.length) {
-    if (god) return pick(god.id);
-    clear();
-    return render();
+  const v = view();
+  if (!v) return;
+  if (mine() && choicesNow().next.has(hex)) {
+    const picks = [...ui.picks, hex];
+    const { ready, next } = offers(v, ui.chosen, picks);
+    // Attacks and moves with only one meaning happen at once.
+    if (ready.length === 1 && !next.size) return choose(ready[0].id);
+    Object.assign(ui, { picks, menu: ready.length ? hex : null });
+    sound("tap");
+    return draw();
   }
-  if (hits.some((c) => pathOf(c).length > step + 1)) {
-    ui.picks.push(hex);
-    ui.menu = null;
-    return render();
+  const god = Object.values(v.gods).sort((a, b) => a.fallen - b.fallen).find((g) => g.hex === hex);
+  if (ui.picks.length || !god) {
+    if (ui.picks.length) Object.assign(ui, { picks: [], menu: null });
+    else clear();
+    return draw();
   }
-  if (hits.length === 1) return choose(hits[0].id);
-  ui.menu = { hex, choices: hits };
-  render();
+  select(god.id);
 }
+
+// --- pointing at the table ---------------------------------------------------------
+const { THREE, camera } = scene;
+const caster = new THREE.Raycaster();
+const pointer = new THREE.Vector2();
+function under(event) {
+  const box = canvas.getBoundingClientRect();
+  pointer.set(((event.clientX - box.left) / box.width) * 2 - 1, 1 - ((event.clientY - box.top) / box.height) * 2);
+  caster.setFromCamera(pointer, camera);
+  const [ground] = caster.intersectObject(stage.board.ground);
+  const hex = ground ? stage.board.hexAt(ground.point) : null;
+  const lit = ui.state ? choicesNow().next : new Map();
+  const god = stage.pick(caster.ray);
+  // A lit hex seen behind a figure wins, unless the figure itself is lit.
+  if (god && (lit.has(god.hex) || !lit.has(hex))) return { hex: god.hex, god: god.id };
+  return { hex, god: null };
+}
+let press = null;
+canvas.addEventListener("pointerdown", (event) => (press = { x: event.clientX, y: event.clientY }));
+canvas.addEventListener("pointerup", (event) => {
+  const moved = press && Math.hypot(event.clientX - press.x, event.clientY - press.y);
+  press = null;
+  if (event.button || moved === null || moved > 6 || !ui.state) return;
+  const { hex } = under(event);
+  if (hex) clickHex(hex);
+  else {
+    clear();
+    draw();
+  }
+});
+canvas.addEventListener("pointermove", (event) => {
+  if (event.buttons || !ui.state) return;
+  const { hex } = under(event);
+  if (hex === ui.hover) return;
+  ui.hover = hex;
+  stage.board.hover(hex);
+  const god = Object.values(view()?.gods ?? {}).find((g) => g.hex === hex);
+  canvas.style.cursor = choicesNow().next.has(hex) || god ? "pointer" : "";
+  drawTip();
+});
+canvas.addEventListener("pointerleave", () => {
+  ui.hover = null;
+  stage.board.hover(null);
+  drawTip();
+});
+canvas.addEventListener("dblclick", () => !ui.chosen && scene.goHome());
+
+/** Where a point of the world is on the page. */
+const spot = new THREE.Vector3();
+function onPage(at) {
+  spot.copy(at).project(camera);
+  return { x: ((spot.x + 1) / 2) * world.clientWidth, y: ((1 - spot.y) / 2) * world.clientHeight };
+}
+const above = (hex) => {
+  const god = [...stage.gods.values()].find((g) => g.hex === hex && !g.fallen);
+  return god ? stage.headOf(god) : placeOf(hex).setY(0.4);
+};
+
+// --- tags over the gods ---------------------------------------------------------------
+const plates = new Map();
+function drawTags() {
+  const seen = new Set();
+  if (ui.state)
+    for (const god of stage.gods.values()) {
+      if (!god.node.visible) continue;
+      seen.add(god.id);
+      let plate = plates.get(god.id);
+      if (!plate) {
+        plate = document.createElement("div");
+        tags.append(plate);
+        plates.set(god.id, plate);
+      }
+      const count = (kind) => (god[kind] ? `<span class="${kind}">${icon(kind)}${god[kind]}</span>` : "");
+      const trap = view()?.ground[god.hex]?.trap ?? 0;
+      const held = god.disabled !== null || trap;
+      const html = god.fallen
+        ? `<b>${name(god.id)}</b><span class="down">fallen</span>`
+        : `<b>${name(god.id)}</b><span class="health">${icon("health")}${god.health}</span>${count("armor")}${count("attack")}${count("poison")}${held ? `<span class="disabled">${icon("disabled")}${trap || ""}</span>` : ""}`;
+      if (plate.dataset.html !== html) {
+        plate.dataset.html = html;
+        plate.innerHTML = html;
+      }
+      plate.className = `tag ${CARDS[god.id].pantheon}${god.fallen ? " fallen" : ""}${god.id === ui.chosen ? " chosen" : ""}`;
+      const { x, y } = onPage(stage.headOf(god));
+      plate.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -100%)`;
+      plate.style.zIndex = Math.round(y);
+    }
+  for (const [id, plate] of plates)
+    if (!seen.has(id)) {
+      plate.remove();
+      plates.delete(id);
+    }
+  if (ui.menu) placeMenu();
+  if (ui.state) stage.homes().forEach((n, seat) => showBase(seat, n));
+}
+scene.onTick(drawTags);
+
+/** Numbers that rise from whoever was hit or healed. */
+function float(at, text, kind) {
+  const node = document.createElement("div");
+  node.className = `float ${kind}`;
+  node.textContent = text;
+  const { x, y } = onPage(at);
+  node.style.left = `${x}px`;
+  node.style.top = `${y}px`;
+  tags.append(node);
+  node.addEventListener("animationend", () => node.remove());
+}
+
+stage.onCard((id, seat) => {
+  cast.className = seat === 0 ? "west" : "east";
+  cast.innerHTML = cardHtml(id, { tag: "div" });
+  cast.firstChild.addEventListener("animationend", () => (cast.innerHTML = ""));
+});
+
+// --- the page over the table -------------------------------------------------------------
+function build() {
+  hud.innerHTML = `
+    <header>
+      ${[0, 1].map((seat) => `${seat ? '<div class="turn"><p></p><div class="points"></div></div>' : ""}<section class="side ${["norse", "greek"][seat]}" data-seat="${seat}">
+        <h2>${HOMES[seat]}</h2><p class="who"></p>
+        <div class="life"><i></i><b></b></div><p class="piles"></p><p class="time"></p></section>`).join("")}
+    </header>
+    <div class="inspect"></div>
+    <aside><button class="tab" data-do="drawer" aria-expanded="false">Story<i hidden></i></button>
+      <div class="drawer"><ol class="log" aria-label="What happened"></ol>
+      <form class="chat" hidden><ol></ol><input maxlength="300" placeholder="Say something" aria-label="Chat"></form></div></aside>
+    <nav><button data-do="menu" title="Menu" aria-label="Menu"><svg viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
+      <button data-do="home" title="See the whole board" aria-label="See the whole board"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+      <button data-do="sound" aria-label="Sound"></button></nav>
+    <footer><div class="ask" role="status"></div><div class="hand"></div>
+      <div class="tools"><button data-do="undo">Undo</button><button data-do="redo">Redo</button><button class="end" data-id="end"></button></div></footer>
+    <div class="menu" role="menu" hidden></div><div class="tip" hidden></div>`;
+  hud.querySelector(".chat").addEventListener("submit", (event) => {
+    event.preventDefault();
+    const input = event.target.querySelector("input");
+    if (input.value.trim()) attempt(ui.table.say(input.value.trim()));
+    input.value = "";
+  });
+  drawSound();
+}
+const at = (selector) => hud.querySelector(selector);
+function set(node, html) {
+  if (node.dataset.html === html) return;
+  node.dataset.html = html;
+  node.innerHTML = html;
+}
+function drawSound() {
+  set(at('[data-do="sound"]'), `<svg viewBox="0 0 24 24"><path d="M4 9.500v5h3.500L12 19V5L7.500 9.500z"/>${soundOn() ? '<path d="M15.500 9a4 4 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11"/>' : '<path d="m16 9.500 5 5m0-5-5 5"/>'}</svg>`);
+  at('[data-do="sound"]').title = soundOn() ? "Turn the sound off" : "Turn the sound on";
+}
+function showBase(seat, n) {
+  const life = hud.querySelector(`.side[data-seat="${seat}"] .life`);
+  if (!life || life.dataset.n === String(n)) return;
+  life.dataset.n = n;
+  life.querySelector("i").style.width = `${(n / 30) * 100}%`;
+  life.querySelector("b").textContent = n;
+  life.classList.toggle("low", n < 10);
+}
+
+function draw() {
+  const { state } = ui;
+  if (!state?.view) return;
+  const v = state.view;
+  const { decision, turn, result } = v;
+  if (decision.kind === "step") ui.chosen = decision.card;
+  const now = choicesNow();
+  document.body.classList.toggle("yours", mine());
+
+  // The two sides.
+  for (const seat of [0, 1]) {
+    const box = hud.querySelector(`.side[data-seat="${seat}"]`);
+    const player = state.players[seat];
+    box.classList.toggle("now", turn.seat === seat && !result);
+    const away = state.online && player && !player.here;
+    set(box.querySelector(".who"), `${safe(player?.name ?? SIDES[seat])}${state.me === seat && state.online ? " (you)" : ""}${away ? ' <em>away</em>' : ""}`);
+    const p = v.seats[seat];
+    set(box.querySelector(".piles"), `<span>${p.handCount} in hand</span><span>${p.drawCount} to draw</span><button data-do="discard" data-seat="${seat}">${p.discard.length} discarded</button>`);
+  }
+  const points = decision.kind === "discard" ? 0 : turn.points;
+  const total = turn.number === 1 ? 2 : 3;
+  set(at(".turn p"), result ? "The war is over" : `${SIDES[turn.seat]} turn`);
+  set(at(".points"), Array.from({ length: Math.max(total, points) }, (_, i) => `<svg viewBox="0 0 24 24" class="${i < points ? "on" : ""}"><path d="M13.500 1.500 4 14h6.500L8.500 22.500 20 9.500h-7z"/></svg>`).join(""));
+  at(".points").title = `${points} actions left`;
+
+  // The hand.
+  const usable = new Set(mine() ? decision.choices.map(ownerOf) : []);
+  const hand = state.me === null || ui.curtain ? [] : (v.seats[state.me].hand ?? []);
+  const cards = decision.kind === "step" && decision.task?.cards ? null : hand;
+  set(at(".hand"), (cards ?? []).map((id, i) => {
+    const middle = i - (hand.length - 1) / 2;
+    return cardHtml(id, { extra: `${usable.has(id) ? "usable" : "idle"}${ui.chosen === id ? " chosen" : ""}`, attributes: `style="--i:${middle};--n:${Math.abs(middle)}"` });
+  }).join(""));
+
+  // What to do.
+  set(at(".ask"), ask(now));
+  const end = at(".end");
+  end.hidden = !mine() || decision.kind === "step";
+  if (decision.kind === "discard") {
+    end.dataset.id = "draw";
+    const n = Math.min(5 - hand.length, v.seats[turn.seat].drawCount);
+    set(end, `<b>Pass the turn</b><small>${n > 0 ? `draw ${n} card${n > 1 ? "s" : ""}` : "nothing to draw"}</small>`);
+  } else {
+    end.dataset.id = "end";
+    set(end, `<b>End turn</b><small>${points ? `${points} action${points > 1 ? "s" : ""} left` : "no actions left"}</small>`);
+  }
+  end.classList.toggle("main", mine() && !points);
+  at('[data-do="undo"]').disabled = !state.canUndo || state.busy;
+  at('[data-do="redo"]').disabled = !state.canRedo || state.busy;
+
+  // The board.
+  const marks = new Map([...now.next].map(([hex, kind]) => [hex, LIGHT[kind]]));
+  for (const hex of ui.picks) marks.set(hex, LIGHT.picked);
+  const chosen = v.gods[ui.chosen];
+  if (chosen && !marks.has(chosen.hex)) marks.set(chosen.hex, LIGHT.here);
+  stage.board.light(marks);
+  stage.choose(ui.chosen);
+
+  drawInspect();
+  drawMenu(now);
+  drawTip();
+  drawStory();
+  drawFront();
+}
+
+function ask(now) {
+  const { state, chosen } = ui;
+  const { decision, result, turn } = state.view;
+  if (!state.line.up) return "<p>Lost the connection. Trying again.</p>";
+  if (result || ui.curtain) return "";
+  if (!mine()) {
+    if (state.me === null) return `<p>You are watching. ${SIDES[turn.seat]} turn.</p>`;
+    return `<p>${safe(state.players[turn.seat]?.name ?? SIDES[turn.seat])} is choosing.</p>`;
+  }
+  if (decision.kind === "discard") return "<p>Click cards you want to throw away, then pass the turn.</p>";
+  const done = decision.choices.some((c) => c.type === "done") ? '<button data-id="done">Done</button>' : "";
+  if (decision.task?.cards)
+    return `<p>Throw one of these away. The other goes back.</p><div class="seen">${decision.choices.map((c) => cardHtml(c.key, { attributes: `data-id="${c.id}"` })).join("")}</div>`;
+  if (!chosen) return `<p>${turn.points ? "Choose a god or a card." : "No actions left. End your turn, or use a free ability."}</p>`;
+  const plain = ui.menu ? [] : now.ready;
+  const buttons = plain.map((c) => {
+    const [what, more] = label(c, state.view);
+    return `<button data-id="${safe(c.id)}">${what}${more ? ` <small>${more}</small>` : ""}</button>`;
+  }).join("");
+  const words = now.next.size
+    ? decision.kind === "step" || ui.picks.length ? "Choose the next lit hex." : `Choose a lit hex for ${name(chosen)}.`
+    : plain.length ? "" : `${name(chosen)} can do nothing now.`;
+  return `${words ? `<p>${words}</p>` : ""}${buttons}${done}`;
+}
+
+function drawInspect() {
+  const id = ui.chosen ?? ui.shown;
+  set(at(".inspect"), id && CARDS[id] ? cardHtml(id, { tag: "div" }) : "");
+}
+
+function drawMenu({ ready }) {
+  const menu = at(".menu");
+  menu.hidden = !ui.menu || !ready.length;
+  if (menu.hidden) return;
+  set(menu, ready.map((c) => {
+    const [what, more] = label(c, view());
+    return `<button role="menuitem" data-id="${safe(c.id)}" class="${c.type}"><b>${what}</b>${more ? `<small>${more}</small>` : ""}</button>`;
+  }).join(""));
+  placeMenu();
+}
+function placeMenu() {
+  const menu = at(".menu");
+  if (!menu || menu.hidden) return;
+  const { x, y } = onPage(above(ui.menu));
+  const wide = menu.offsetWidth;
+  const left = Math.max(8, Math.min(x - wide / 2, innerWidth - wide - 8));
+  const top = Math.max(70, y - menu.offsetHeight - 30);
+  menu.style.transform = `translate(${left}px, ${top}px)`;
+}
+
+/** What a click on the hex under the pointer would do. */
+function drawTip() {
+  const tip = at(".tip");
+  if (!tip) return;
+  tip.hidden = true;
+  if (!ui.hover || ui.menu || !mine()) return;
+  if (!choicesNow().next.has(ui.hover)) return;
+  const { ready, next } = offers(view(), ui.chosen, [...ui.picks, ui.hover]);
+  if (ready.length !== 1 || next.size) return;
+  const [what, more] = label(ready[0], view());
+  if (what === "Move" && !more) return;
+  tip.innerHTML = `<b>${what}</b>${more ? ` ${more}` : ""}`;
+  tip.hidden = false;
+  const { x, y } = onPage(above(ui.hover));
+  tip.style.transform = `translate(${x}px, ${y - 28}px) translate(-50%, -100%)`;
+}
+
+function drawStory() {
+  const { state } = ui;
+  const drawer = at(".drawer");
+  drawer.classList.toggle("open", ui.drawer);
+  at(".tab").setAttribute("aria-expanded", ui.drawer);
+  const lines = [];
+  for (const e of state.view.log.slice(-160)) {
+    const text = line(e);
+    if (text) lines.push(`<li class="${e.type}${e.type === "turn" ? ` seat${e.seat}` : ""}">${text}</li>`);
+  }
+  const log = at(".log");
+  const before = log.dataset.html;
+  set(log, lines.join(""));
+  if (log.dataset.html !== before) log.scrollTop = log.scrollHeight;
+  const chat = at(".chat");
+  chat.hidden = !state.online;
+  const list = chat.querySelector("ol");
+  const old = list.dataset.html;
+  set(list, state.chat.map((m) => `<li${m.name ? "" : ' class="news"'}>${m.name ? `<b>${safe(m.name)}</b> ` : ""}${safe(m.text)}</li>`).join(""));
+  if (list.dataset.html !== old) list.scrollTop = list.scrollHeight;
+  if (ui.drawer) ui.read = state.chat.length;
+  const unread = Math.max(0, state.chat.length - ui.read);
+  const dot = at(".tab i");
+  dot.hidden = !unread;
+  dot.textContent = unread;
+}
+
+setInterval(() => {
+  const clocks = ui.state?.clock && timeLeft(ui.state);
+  for (const seat of [0, 1]) {
+    const node = hud.querySelector(`.side[data-seat="${seat}"] .time`);
+    if (!node) continue;
+    const s = clocks && Math.ceil(clocks[seat] / 1000);
+    node.textContent = clocks ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}` : "";
+    node.classList.toggle("low", Boolean(clocks) && s < 60);
+  }
+}, 250);
+
+// --- over everything: passing the device, the end, somebody at the door ----------------------
+let sheet = null; // "menu" or "discard:0"
+function drawFront() {
+  const { state } = ui;
+  const v = state.view;
+  const [asking] = state.asks ?? [];
+  const player = (seat) => safe(state.players[seat]?.name ?? SIDES[seat]);
+  let html = "";
+  if (state.status === "gone") html = panel("This table is closed", safe(state.problem), '<button class="main" data-do="leave">Back to the start</button>');
+  else if (asking)
+    html = panel("Somebody is at the door", `They say they are ${player(asking.seat)} and lost their place. Let them in only if you know it is them.`, `<button class="main" data-do="admit" data-ask="${safe(asking.id)}">Let them in</button><button data-do="refuse" data-ask="${safe(asking.id)}">No</button>`);
+  else if (sheet?.startsWith("discard")) {
+    const seat = Number(sheet.slice(-1));
+    html = `<div class="sheet wide"><h1>${SIDES[seat]} discard pile</h1><div class="pile">${v.seats[seat].discard.map((id) => cardHtml(id, { tag: "div" })).join("") || "<p>It is empty.</p>"}</div><button class="main" data-do="close">Close</button></div>`;
+  } else if (sheet === "menu")
+    html = panel("High Heavens", "", `<button class="main" data-do="close">Back to the game</button>
+      ${state.link ? '<button data-do="link">Copy the link to this table</button>' : ""}
+      <button data-do="graphics">Graphics: ${settings.fine ? "full" : "simple"}</button>
+      ${v.result || state.me === null ? "" : '<button data-do="resign">Give up this game</button>'}
+      <button data-do="leave">Leave the table</button>`);
+  else if (v.result && ui.still && sheet !== "seen") {
+    const [head, why] = ending(v.result);
+    const offer = state.rematch;
+    const own = offer && offer.by === state.players[state.me]?.name;
+    const again = state.me === null ? ""
+      : offer && !own ? `<p>${safe(offer.by)} wants to play again${offer.swap ? " with the sides swapped" : ""}.</p><button class="main" data-do="rematch" data-swap="${offer.swap ? 1 : ""}">Accept</button>`
+      : own ? "<p>Waiting for the other player.</p>"
+      : '<button class="main" data-do="rematch">Play again</button><button data-do="rematch" data-swap="1">Swap sides</button>';
+    html = panel(head, why, `${again}<button data-do="look">Look at the board</button><button data-do="leave">Leave</button>`, v.result.winner === null ? "" : ["norse", "greek"][v.result.winner]);
+  } else if (ui.curtain) html = panel(`${player(state.me)}, your turn`, `Pass the screen over. Only the ${SIDES[state.me]} player should look now.`, '<button class="main" data-do="ready">I am ready</button>', ["norse", "greek"][state.me]);
+  set(front, html);
+}
+const panel = (head, text, buttons, side = "") =>
+  `<div class="sheet ${side}"><h1>${head}</h1>${text ? `<p>${text}</p>` : ""}<div class="buttons">${buttons}</div></div>`;
 
 const commands = {
-  new() {
-    ui.session = startSession(
-      createGame({ seed: crypto.getRandomValues(new Int32Array(1))[0] }),
-    );
-    clear();
-    ui.shown = null;
-    ui.curtain = true;
-    save();
-    render();
+  drawer() {
+    ui.drawer = !ui.drawer;
+    draw();
   },
+  home: () => scene.goHome(),
+  sound() {
+    setSound(!soundOn());
+    drawSound();
+  },
+  undo() {
+    clear();
+    attempt(ui.table.undo()).then(draw);
+  },
+  redo() {
+    clear();
+    attempt(ui.table.redo()).then(draw);
+  },
+  menu: () => open("menu"),
+  discard: ({ seat }) => open(`discard:${seat}`),
+  close: () => open(null),
+  look: () => open("seen"),
   ready() {
     ui.curtain = false;
-    render();
+    draw();
   },
-  quit() {
-    localStorage.removeItem(SAVE);
-    ui.session = null;
-    clear();
-    render();
+  async link() {
+    try {
+      await navigator.clipboard.writeText(ui.state.link);
+      say("Copied. Send it to your friend.");
+    } catch {
+      say(ui.state.link);
+    }
   },
-  undo: () => travel(undo),
-  redo: () => travel(redo),
+  graphics() {
+    try {
+      localStorage.setItem("high-heavens-graphics", settings.fine ? "simple" : "full");
+    } catch {
+      // Then the page would forget it; nothing more to do.
+    }
+    location.reload();
+  },
+  resign() {
+    open(null);
+    attempt(ui.table.resign());
+  },
+  rematch: ({ swap }) => attempt(ui.table.rematch({ swap: Boolean(swap) })),
+  admit: ({ ask: id }) => attempt(ui.table.admit(id, true)),
+  refuse: ({ ask: id }) => attempt(ui.table.admit(id, false)),
+  leave,
 };
-function travel(way) {
-  ui.session = way(ui.session, actorOf(ui.session.game));
-  clear();
-  save();
-  render();
+function open(what) {
+  sheet = what;
+  draw();
 }
 
-app.addEventListener("click", (event) => {
-  const on = (selector) => event.target.closest(selector);
-  const button = on("[data-do]");
-  if (button) return commands[button.dataset.do]();
-  const choice = on("[data-id]");
+document.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-do]");
+  if (button && !button.closest("#door")) {
+    sound("tap");
+    return commands[button.dataset.do]?.(button.dataset);
+  }
+  const choice = event.target.closest("[data-id]");
   if (choice) return choose(choice.dataset.id);
-  const card = on(".hand [data-card]");
-  if (card) {
-    const { card: id } = card.dataset;
-    const { phase } = ui.session.game;
-    return phase === "discard" ? choose(`discard:${id}`) : pick(id);
-  }
-  const god = on("[data-god]");
-  if (god) return clickHex(ui.session.game.gods[god.dataset.god].hex);
-  const hex = on("[data-hex]");
-  if (hex) clickHex(hex.dataset.hex);
+  const card = event.target.closest(".hand [data-card]");
+  if (!card) return;
+  const { card: id } = card.dataset;
+  if (view().decision.kind === "discard" && mine()) return choose(`discard:${id}`);
+  select(id);
 });
-document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape" && ui.session) {
-    clear();
-    render();
-  }
-  const hex = event.target.closest?.("[data-hex]");
-  if (hex && (event.key === "Enter" || event.key === " ")) {
-    event.preventDefault();
-    clickHex(hex.dataset.hex);
-  }
+addEventListener("keydown", (event) => {
+  if (event.key !== "Escape" || !ui.state?.view) return;
+  if (sheet) return open(null);
+  clear();
+  ui.shown = null;
+  draw();
 });
 
-ui.session = load();
-ui.curtain = Boolean(ui.session && !ui.session.game.result);
-render();
+// --- one table after another -----------------------------------------------------------------
+let quit = () => {};
+function sit(table) {
+  Object.assign(ui, { table, state: null, shown: null, read: table.state.chat.length, curtain: false, still: true });
+  clear();
+  sheet = null;
+  build();
+  document.body.classList.add("playing");
+  // Two people at one device, and no computer between them.
+  const shared = !table.state.online && !table.state.players.some((p) => p?.computer);
+  let first = true;
+  quit = table.subscribe((state) => {
+    const before = ui.state;
+    const over = before?.view?.result;
+    ui.state = state;
+    if (state.status === "lobby") return;
+    if (over && !state.view?.result) {
+      stage.clear();
+      sheet = null;
+      clear();
+    }
+    if (shared && !state.view.result && (first || before?.me !== state.me)) {
+      ui.curtain = true;
+      clear();
+      ui.shown = null;
+    }
+    if (before?.view && state.view && before.view.turn.number !== state.view.turn.number) clear();
+    const moved = before?.view?.log.length !== state.view?.log.length || first;
+    first = false;
+    if (moved && state.view) {
+      ui.still = false;
+      stage.show(state.view).then(() => {
+        ui.still = !stage.isBusy();
+        if (ui.still) draw();
+      });
+    }
+    draw();
+  });
+}
+function leave() {
+  quit();
+  ui.table?.leave();
+  Object.assign(ui, { table: null, state: null });
+  stage.clear();
+  stage.board.light(new Map());
+  document.body.classList.remove("playing", "yours");
+  hud.innerHTML = "";
+  set(front, "");
+  history.replaceState(null, "", location.pathname);
+  scene.goHome();
+  door();
+}
+function door() {
+  openDoor({ root: front, say, sit });
+}
+
+scene.start();
+door();
+loadFigures(Object.values(CARDS).filter((c) => c.kind === "god").map((c) => c.id));

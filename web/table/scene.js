@@ -1,0 +1,219 @@
+// The stage: sky, light, camera and the picture drawn from them. It knows
+// nothing of the game.
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import { paintClouds, paintSky } from "./noise.js";
+
+const HOME = new THREE.Vector3(0, 13.2, 15.4);
+const LOOK = new THREE.Vector3(0, 0.2, 0.95);
+
+/** `fine` is off for slow graphics: fewer pixels, no glow. */
+export function createScene(canvas, { fine = true } = {}) {
+  const renderer = new THREE.WebGLRenderer({
+    canvas,
+    antialias: !fine,
+    powerPreference: "high-performance",
+  });
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.05;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.setPixelRatio(Math.min(devicePixelRatio, fine ? 2 : 1));
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(33, 1, 0.5, 260);
+  camera.position.copy(HOME);
+
+  // --- sky -----------------------------------------------------------------
+  const sky = paintSky(renderer, fine ? 4096 : 2048);
+  const dome = new THREE.Mesh(
+    new THREE.SphereGeometry(120, 48, 32),
+    new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      depthWrite: false,
+      uniforms: { sky: { value: sky }, flash: { value: 0 } },
+      vertexShader:
+        "varying vec3 d; void main() { d = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }",
+      fragmentShader: /* glsl */ `
+        varying vec3 d; uniform sampler2D sky; uniform float flash;
+        void main() {
+          vec3 n = normalize(d);
+          vec2 at = vec2(atan(n.z, n.x) / 6.2831853, asin(n.y) / 3.1415927 + .5);
+          // The seam of the angle would blur; ask for the sharp size there.
+          vec3 c = textureLod(sky, at, 0.).rgb;
+          gl_FragColor = vec4(c * c * (1. + flash * 3.), 1.);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }`,
+    }),
+  );
+  dome.renderOrder = -10;
+  scene.add(dome);
+
+  // A sea of cloud far below: cold in the west, lit by the dawn in the east.
+  const sea = new THREE.Mesh(
+    new THREE.CircleGeometry(95, 64).rotateX(-Math.PI / 2),
+    new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      uniforms: { cloud: { value: paintClouds(renderer, fine ? 2048 : 1024) }, time: { value: 0 }, flash: { value: 0 } },
+      vertexShader:
+        "varying vec3 at; void main() { at = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }",
+      fragmentShader: /* glsl */ `
+        varying vec3 at; uniform sampler2D cloud; uniform float time, flash;
+        void main() {
+          vec2 p = at.xz;
+          vec2 slow = texture2D(cloud, p * .017 + time * vec2(.0011, .0004)).rg;
+          vec2 fast = texture2D(cloud, p * .041 + vec2(.3, .7) + time * vec2(.0029, -.0007)).rg;
+          float thick = slow.r * .68 + fast.r * .32, light = slow.g * .62 + fast.g * .38;
+          float east = smoothstep(-17., 19., p.x + (slow.r - .5) * 22.);
+          vec3 deep = mix(vec3(.006, .012, .035), vec3(.05, .018, .035), east);
+          vec3 shade = mix(vec3(.035, .07, .16), vec3(.2, .085, .1), east);
+          vec3 shine = mix(vec3(.24, .4, .68), vec3(1., .5, .25), east);
+          float heap = smoothstep(.1, .62, thick);
+          vec3 c = mix(deep, shade, heap) + shine * pow(light, 2.6) * heap * .8;
+          // Lightning wanders under the clouds.
+          float spark = pow(max(0., sin(time * .83) * sin(time * 1.31 + 2.) * sin(time * 7.)), 6.);
+          vec2 where = vec2(sin(floor(time * .4) * 5.3) * 19., -9. + sin(floor(time * .4) * 3.1) * 9.);
+          c += vec3(.45, .6, 1.) * (spark * exp(-length(p - where) * .19) * 1.1 + flash * .5) * (1. - heap * .6);
+          float far = length(p);
+          gl_FragColor = vec4(c, smoothstep(92., 40., far));
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }`,
+    }),
+  );
+  sea.position.y = -9;
+  sea.renderOrder = -5;
+  scene.add(sea);
+
+  // --- light ---------------------------------------------------------------
+  // What shines back from polished stone is the sky itself.
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const reflected = new THREE.Scene();
+  const mirror = dome.clone();
+  reflected.add(mirror);
+  scene.environment = pmrem.fromScene(reflected, 0, 1, 200).texture;
+  scene.environmentIntensity = 1.5;
+  pmrem.dispose();
+
+  const sun = new THREE.DirectionalLight(0xffdcb0, 3.1);
+  sun.position.set(9, 13, 5);
+  sun.castShadow = true;
+  sun.shadow.mapSize.setScalar(fine ? 4096 : 2048);
+  sun.shadow.radius = 3;
+  sun.shadow.bias = -0.0004;
+  sun.shadow.normalBias = 0.02;
+  Object.assign(sun.shadow.camera, { left: -11, right: 11, top: 8, bottom: -8, near: 2, far: 34 });
+  const moon = new THREE.DirectionalLight(0x6fa8ff, 1.7);
+  moon.position.set(-11, 7, -5);
+  const fill = new THREE.HemisphereLight(0x9fb6e8, 0x2a2338, 0.65);
+  scene.add(sun, moon, fill);
+
+  // --- camera --------------------------------------------------------------
+  const controls = new OrbitControls(camera, canvas);
+  controls.target.copy(LOOK);
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.09;
+  controls.minPolarAngle = 0.15;
+  controls.maxPolarAngle = 1.32;
+  controls.minDistance = 6;
+  controls.maxDistance = 34;
+  controls.zoomToCursor = true;
+  controls.addEventListener("change", () => {
+    controls.target.clamp({ x: -7, y: -0.5, z: -3.5 }, { x: 7, y: 1.5, z: 3.5 });
+  });
+  let distance = 1;
+  /** Back to the view of the whole board, whatever the window's shape. */
+  function goHome() {
+    controls.target.copy(LOOK);
+    camera.position.copy(HOME).sub(LOOK).multiplyScalar(distance).add(LOOK);
+    controls.update();
+  }
+
+  // --- picture -------------------------------------------------------------
+  let composer = null;
+  let bloom = null;
+  if (fine) {
+    composer = new EffectComposer(
+      renderer,
+      new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }),
+    );
+    bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.42, 0.55, 0.92);
+    composer.addPass(new RenderPass(scene, camera));
+    composer.addPass(bloom);
+    composer.addPass(new OutputPass());
+  }
+
+  let atHome = true;
+  controls.addEventListener("start", () => (atHome = false));
+  function resize() {
+    const { clientWidth: width, clientHeight: height } = canvas.parentElement;
+    if (!width || !height) return;
+    renderer.setSize(width, height, false);
+    composer?.setPixelRatio(renderer.getPixelRatio());
+    composer?.setSize(width, height);
+    camera.aspect = width / height;
+    // The board is about twice as wide as it is deep. Step back when narrow.
+    distance = Math.max(1, 1.78 / camera.aspect);
+    camera.updateProjectionMatrix();
+    if (atHome) goHome();
+  }
+  new ResizeObserver(resize).observe(canvas.parentElement);
+  resize();
+
+  // --- time ----------------------------------------------------------------
+  const ticks = new Set();
+  let shake = 0;
+  let flash = 0;
+  let last = 0;
+  const offset = new THREE.Vector3();
+  /** Moves everything on to `now` without drawing it. */
+  function step(now) {
+    const dt = Math.min(0.05, (now - last) / 1000 || 0.016);
+    last = now;
+    for (const tick of ticks) tick(dt, now / 1000);
+    sea.material.uniforms.time.value = now / 1000;
+    flash = Math.max(0, flash - dt * 3.2);
+    dome.material.uniforms.flash.value = sea.material.uniforms.flash.value = flash;
+    moon.intensity = 1.7 + flash * 9;
+    controls.update();
+    shake = Math.max(0, shake - dt * 1.4);
+    offset.set(Math.sin(now * 0.071), Math.sin(now * 0.093), 0).multiplyScalar(shake * shake * 0.35);
+  }
+  function draw(now) {
+    step(now);
+    camera.position.add(offset);
+    if (composer) composer.render();
+    else renderer.render(scene, camera);
+    camera.position.sub(offset);
+  }
+
+  return {
+    THREE,
+    scene,
+    camera,
+    renderer,
+    controls,
+    canvas,
+    step,
+    draw,
+    start: () => renderer.setAnimationLoop(draw),
+    stop: () => renderer.setAnimationLoop(null),
+    /** Calls `tick(seconds since last, seconds)` for every picture. */
+    onTick(tick) {
+      ticks.add(tick);
+      return () => ticks.delete(tick);
+    },
+    shake: (n) => (shake = Math.max(shake, n)),
+    flash: (n) => (flash = Math.max(flash, n)),
+    goHome() {
+      atHome = true;
+      goHome();
+    },
+  };
+}
