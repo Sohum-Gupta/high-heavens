@@ -564,7 +564,8 @@ export function createEffects(stage) {
   /** A ring of light that runs outwards over the stones. */
   function wave(at, color, reach = 2.2, seconds = 0.7) {
     const made = new THREE.Mesh(ring, shining(color));
-    made.position.copy(at).setY(at.y + 0.04);
+    // Above the carved border and the highest floating stone.
+    made.position.copy(at).setY(at.y + 0.13);
     const end = show(made);
     return run(seconds, (t) => {
       made.scale.setScalar(0.2 + reach * easeOut(t));
