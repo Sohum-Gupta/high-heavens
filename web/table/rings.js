@@ -47,7 +47,7 @@ function enamel({ trim, light, ...look }) {
         float thin = fwidth(far) + .002, fine = fwidth(vOwn.y) + .002;
         float side = smoothstep(${(OUT - 0.012).toFixed(3)}, ${(OUT - 0.004).toFixed(3)}, far);
         float line = side * smoothstep(.006 + fine, .006, abs(vOwn.y)) * min(1., .009 / fine);
-        float flat_ = step(${(RING * 0.44).toFixed(4)}, vOwn.y);
+        float flat_ = step(${(RING * 0.44).toFixed(4)}, abs(vOwn.y));
         float edges = smoothstep(.007 + thin, .007, abs(far - .385)) + smoothstep(.007 + thin, .007, abs(far - .515));
         float teeth = abs(fract(round * 16. / 6.2831853) - .5) * 2.;
         float inlay = smoothstep(.028 + thin, .028, abs(far - .45) + teeth * .022) * smoothstep(.62, .5, teeth);

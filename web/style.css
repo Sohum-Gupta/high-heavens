@@ -193,6 +193,14 @@ nav button { width: 44px; height: 42px; display: grid; place-items: center; colo
 .tip { background: #0a0e20f2; box-shadow: 0 0 0 1px var(--line), 0 4px 14px #000a; padding: 5px 13px; white-space: nowrap; font-size: 16px; z-index: 6; } .tip .i { color: var(--gold); margin-right: 6px; }
 
 /* A power as it is played */
+#herald { position: fixed; inset: 0; pointer-events: none; display: grid; align-items: start; padding-top: 15.5vh; overflow: clip; }
+#herald > div { --c: var(--gold); display: flex; justify-content: center; align-items: center; gap: 22px; height: 104px; background: linear-gradient(90deg, #0000, #0a0c1cf0 28%, #0a0c1cf0 72%, #0000); border: solid; border-width: 2px 0; border-image: linear-gradient(90deg, #0000, var(--c) 30%, var(--c) 70%, #0000) 1; animation: herald 1.7s both; }
+#herald > .norse { --c: var(--norse); }
+#herald .crest { width: 124px; height: 124px; animation: seal 1.7s both; }
+#herald b { font: 900 44px/1 Cinzel, serif; color: var(--c); text-shadow: 0 3px 10px #000; animation: words 1.7s both; }
+@keyframes herald { 0% { opacity: 0; transform: scaleY(0.1); } 13% { opacity: 1; transform: none; } 78% { opacity: 1; transform: none; } 100% { opacity: 0; transform: scaleY(0.5); } }
+@keyframes seal { 0% { transform: translateX(80px) rotate(-40deg) scale(0.6); } 20% { transform: none; } }
+@keyframes words { 0% { opacity: 0; letter-spacing: 0.3em; } 25% { opacity: 1; letter-spacing: 0.02em; } }
 #cast { display: grid; place-items: center; perspective: 1300px; } #cast .card { --card: min(330px, 44vh); animation: cast 1.5s ease-in-out forwards; }
 @keyframes cast { 0% { opacity: 0; transform: translateX(var(--from)) rotateY(80deg) scale(0.6); } 25%, 72% { opacity: 1; transform: none; box-shadow: 0 0 110px #ffcf7a; } 100% { opacity: 0; transform: scale(1.5); filter: brightness(4); } }
 #cast.west { --from: -40vw; } #cast.east { --from: 40vw; }
@@ -282,6 +290,7 @@ nav button { width: 44px; height: 42px; display: grid; place-items: center; colo
   .hand .card:hover { transform: translateY(-85%) scale(1.9); } .hand .card:first-child { transform-origin: 0 160%; } .hand .card:last-child { transform-origin: 100% 160%; }
   #hud footer { padding-bottom: 62px; } .tools { inset: auto 6px 6px; width: auto; grid-template-columns: 1fr 1fr 1.7fr; align-items: stretch; } .tools .end { grid-column: auto; } .tools .end b { font-size: 14px; }
   .inspect { left: 52px; right: 112px; top: 126px; bottom: auto; width: auto; }
+  #herald .crest { width: 76px; height: 76px; } #herald b { font-size: 27px; } #herald > div { height: 70px; gap: 14px; }
   .title img { height: 19vw; } .title img:first-child { margin-bottom: -4vw; } .call { font-size: 15px; }
   .ways button { --wide: 14px; padding: 0.9em 0.8em; gap: 10px; font-size: 14px; letter-spacing: 0; min-height: 74px; } .ways .sign { width: 24px; height: 24px; } .ways small { font-size: 14px; }
   .sheet { padding: 38px 32px 36px; gap: 13px; } .sheet::after { border-image-width: 56px; } .sheet::before { inset: 12px; } .sheet h1 { font-size: 24px; } .sheet.end h1 { font-size: 30px; }

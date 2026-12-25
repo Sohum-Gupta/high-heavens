@@ -16,7 +16,7 @@ import { createStage } from "./table/stage.js";
 import { HOMES, SIDES, deeds, ending, label, line, name } from "./words.js";
 
 const $ = (selector) => document.querySelector(selector);
-const [world, tags, hud, cast, front, notes] = ["#world", "#tags", "#hud", "#cast", "#front", "#notes"].map($);
+const [world, tags, hud, cast, herald, front, notes] = ["#world", "#tags", "#hud", "#cast", "#herald", "#front", "#notes"].map($);
 const canvas = $("canvas");
 
 // --- settings ------------------------------------------------------------------
@@ -277,10 +277,25 @@ function float(at, text, kind) {
 /** Says what the other side does while the table shows it. */
 stage.onEventStart((e) => {
   if (!e) ui.saying = "";
-  else if (e.type === "turn") Object.assign(ui, { acting: e.seat, saying: "" });
+  else if (e.type === "turn") {
+    Object.assign(ui, { acting: e.seat, saying: "" });
+    if (hasSide(ui.state) && e.seat === ui.state.me) announce(e.seat, "Your turn");
+  }
   else if (!["draw", "discard"].includes(e.type)) ui.saying = line(e) || ui.saying;
   if (ui.state?.view && at(".ask")) set(at(".ask"), ask(choicesNow()));
 });
+
+/** Whether you play one side, not both at one screen, and do not only watch. */
+const hasSide = ({ online, me, players }) => me !== null && (online || players.some((p) => p?.computer));
+/** A line across the table for a moment, such as whose turn begins. */
+function announce(seat, words) {
+  herald.innerHTML = `<div class="${PEOPLE[seat]}">${crest(PEOPLE[seat])}<b>${words}</b></div>`;
+  herald.firstChild.addEventListener("animationend", ({ target }) => target.tagName === "DIV" && target.remove());
+}
+function begin(state) {
+  const { seat } = state.view.turn;
+  announce(seat, !hasSide(state) || state.me !== seat ? `The ${seat ? "Greeks" : "Norse"} begin` : "You begin");
+}
 
 stage.onCard((id, seat) => {
   cast.className = seat === 0 ? "west" : "east";
@@ -430,7 +445,7 @@ function ask(now) {
   const done = decision.choices.some((c) => c.type === "done") ? '<button data-id="done">Done</button>' : "";
   if (decision.task?.cards)
     return `<p>Throw one of these away. The other goes back.</p><div class="seen">${decision.choices.map((c) => cardHtml(c.key, { attributes: `data-id="${c.id}"` })).join("")}</div>`;
-  if (!chosen && turn.points && !Object.values(state.view.gods).some((g) => g.seat === state.me) && decision.choices.some((c) => c.type === "invoke"))
+  if (!chosen && turn.points && !Object.values(state.view.gods).some((g) => g.seat === state.me && !g.fallen) && decision.choices.some((c) => c.type === "invoke"))
     return "<p>Bring in a god: choose its card, then a hex behind your home.</p>";
   if (!chosen) return `<p>${turn.points ? "Choose a god or a card." : "No actions left. End your turn, or use a free ability."}</p>`;
   const plain = ui.menu ? [] : now.ready;
@@ -563,9 +578,7 @@ function drawFront() {
     html = panel("Give up this game?", `${SIDES[1 - state.me]} victory. This cannot be undone.`, '<button class="main" data-do="close">Keep playing</button><button class="grave" data-do="resign">Give up</button>');
   else if (v.result && ui.still && sheet !== "seen") {
     const [won, why] = ending(v.result);
-    // Two people at one screen have no side of their own.
-    const own = state.online || state.players.some((p) => p?.computer);
-    const head = own && state.me !== null && v.result.winner === state.me ? "Victory is yours" : won;
+    const head = hasSide(state) && v.result.winner === state.me ? "Victory is yours" : won;
     const offer = state.rematch;
     const asked = offer && offer.by === state.players[state.me]?.name;
     const again = state.me === null ? ""
@@ -574,7 +587,7 @@ function drawFront() {
       : '<button class="main" data-do="rematch">Play again</button><button data-do="rematch" data-swap="1">Swap sides</button>';
     const { turns, best } = deeds(v.log);
     const told = best.length ? `<ul class="deeds">${best.map(({ id, damage }) => `<li class="${CARDS[id].pantheon}">${face(id)}<b>${name(id)}</b><small>${damage} damage</small></li>`).join("")}</ul>` : "";
-    html = panel(head, `${why} The war took ${turns} turns.`, `${again}<button data-do="seen">Look at the board</button><button data-do="leave">Leave</button>`, v.result.winner === null ? "" : PEOPLE[v.result.winner], "end", told);
+    html = panel(head, `${why} The war took ${turns} turn${turns === 1 ? "" : "s"}.`, `${again}<button data-do="seen">Look at the board</button><button data-do="leave">Leave</button>`, v.result.winner === null ? "" : PEOPLE[v.result.winner], "end", told);
   } else if (ui.curtain) html = panel(`${player(state.me)}, your turn`, `Pass the screen over. Only the ${SIDES[state.me]} player should look now.`, '<button class="main" data-do="ready">I am ready</button>', PEOPLE[state.me]);
   set(front, html);
 }
@@ -676,7 +689,7 @@ function sit(table) {
   document.body.classList.add("playing");
   ui.arrived = table.state.online && !looking();
   // Two people at one device, and no computer between them.
-  stage.clear();
+  stage.depart();
   scene.look("board");
   const shared = !table.state.online && !table.state.players.some((p) => p?.computer);
   let first = true;
@@ -702,6 +715,7 @@ function sit(table) {
     const moved = before?.view?.log.length !== state.view?.log.length || first;
     // A phone held upright fits the board only when it is seen lengthwise.
     if (first && innerWidth < innerHeight * 0.9) scene.look("behind", state.me === 1 ? 1 : -1);
+    if ((first || over) && state.view?.turn.number === 1 && !ui.curtain) begin(state);
     first = false;
     if (moved && state.view) {
       ui.still = false;
@@ -720,7 +734,7 @@ function leave() {
   stage.clear();
   stage.board.light(new Map());
   document.body.classList.remove("playing", "yours");
-  hud.innerHTML = "";
+  hud.innerHTML = herald.innerHTML = "";
   set(front, "");
   history.replaceState(null, "", location.pathname);
   drawTitle();

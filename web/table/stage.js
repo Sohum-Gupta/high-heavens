@@ -109,7 +109,7 @@ export function createStage(scene3d, { sound = () => {}, say = () => {} } = {}) 
     scene.remove(god.node);
     // The painted statue shares its shape and picture with the next one.
     god.figure.traverse((part) => part.isMesh && part.material.dispose());
-    gods.delete(god.id);
+    if (gods.get(god.id) === god) gods.delete(god.id);
   }
 
   /** Moves a god's body: where it is off its place, how it bends, twists and turns. */
@@ -485,6 +485,14 @@ export function createStage(scene3d, { sound = () => {}, say = () => {} } = {}) 
       ground.clear();
       loose.clear();
       shown = null;
+    },
+    /** Clears the table for a game: whoever stood there goes up in light. */
+    depart() {
+      const leaving = [...gods.values()];
+      for (const god of leaving) gods.delete(god.id);
+      this.clear();
+      for (const god of leaving)
+        dissolve(god, 1, 0.5 + Math.random() * 0.4).then(() => removeGod(god));
     },
     /** Where the label of a god belongs, in the world. */
     headOf(god) {
