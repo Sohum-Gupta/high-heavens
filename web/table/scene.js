@@ -145,7 +145,9 @@ export function createScene(canvas, { fine = true } = {}) {
     const { from, at, wide } = VIEWS[looking.name](looking.side, camera.aspect < 0.9);
     const target = new THREE.Vector3(...at);
     // Step back when the window is too narrow for the board.
-    const back = Math.max(1, wide / camera.aspect);
+    // In a low one the sides and the cards cover more of it.
+    const low = canvas.clientHeight < 520 && looking.name !== "door" ? 1.2 : 1;
+    const back = Math.max(low, wide / camera.aspect);
     const arm = new THREE.Vector3(...from).sub(target).multiplyScalar(back);
     return { target, arm: new THREE.Spherical().setFromVector3(arm) };
   }

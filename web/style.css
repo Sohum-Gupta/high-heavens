@@ -58,7 +58,7 @@ button.main:not(.card):hover:enabled, .ask button:hover:enabled { filter: bright
 button.grave { border-image-source: url(art/ui/button-red.webp) !important; }
 
 /* The two sides */
-#hud header { display: grid; grid-template-columns: 1fr auto 1fr; align-items: start; gap: 18px; padding: 12px 18px; }
+#hud header { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: start; gap: 18px; padding: 12px 18px; }
 .side { --crest: 92px; position: relative; display: grid; grid-template: "home who" auto "life life" auto "army piles" auto / auto 1fr; column-gap: 12px; width: min(100%, 460px); padding-left: calc(var(--crest) + 6px); }
 .side.greek { justify-self: end; grid-template: "who home" auto "life life" auto "piles army" auto / 1fr auto; padding: 0 calc(var(--crest) + 6px) 0 0; }
 .side .crest { position: absolute; left: 0; top: 0; width: var(--crest); height: var(--crest); transition: filter 0.4s; } .side.greek .crest { left: auto; right: 0; }
@@ -131,7 +131,7 @@ button.grave { border-image-source: url(art/ui/button-red.webp) !important; }
 @container (max-width: 175px) { .card .stats span { display: none; } }
 
 /* The bottom of the page */
-#hud footer { position: absolute; inset: auto 0 0; display: grid; justify-items: center; }
+#hud footer { position: absolute; inset: auto 0 0; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; }
 .ask { min-height: 52px; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 10px; padding: 0 12px 12px; font-size: 18px; z-index: 3; transition: opacity 0.15s; }
 footer:has(.hand .card:hover) .ask { opacity: 0; }
 .ask p { padding: 5px 44px; text-align: center; font-weight: 700; text-shadow: 0 1px 4px #000; background: linear-gradient(90deg, #080b1a00, #080b1ae0 18%, #080b1ae0 82%, #080b1a00); border: solid; border-width: 1px 0; border-image: linear-gradient(90deg, #0000, var(--line) 25%, var(--line) 75%, #0000) 1; }
@@ -205,10 +205,10 @@ nav button { width: 44px; height: 42px; display: grid; place-items: center; colo
 @keyframes triumph { from { transform: scale(0.2) rotate(-50deg); opacity: 0; } }
 
 /* The way in */
-.door { width: min(100%, 860px); align-self: stretch; display: grid; grid-template-rows: auto auto 1fr auto; justify-items: center; gap: 12px; padding: 1.500vh 0 2vh; animation: open 0.6s; }
+.door { width: min(100%, 860px); align-self: stretch; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto 1fr auto; justify-items: center; gap: 12px; padding: 1.500vh 0 2vh; animation: open 0.6s; }
 .title { display: grid; justify-items: center; pointer-events: none; } .title img { display: block; height: min(15vh, 10.500vw); } .title img:first-child { margin-bottom: -2.600vh; }
 .call { font: 700 19px/1.2 Cinzel, serif; letter-spacing: 0.05em; text-shadow: 0 1px 6px #000, 0 0 20px #000; }
-.ways { grid-row: 4; display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px 10px; width: min(100%, 640px); }
+.ways { grid-row: 4; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 10px; width: min(100%, 640px); }
 .door .buttons { grid-row: 3; align-self: end; display: grid; gap: 8px; width: min(100%, 330px); }
 .ways button { --wide: 20px; display: flex; align-items: center; gap: 15px; padding: 1em 1.500em; text-align: left; font-size: 18px; } .ways .sign { width: 30px; height: 30px; color: var(--gold); stroke-width: 1.500; }
 .ways b, .ways small { display: block; } .ways small { margin-top: 5px; font: 500 15px/1.1 Alegreya; letter-spacing: 0; color: var(--soft); }
@@ -238,8 +238,41 @@ nav button { width: 44px; height: 42px; display: grid; place-items: center; colo
   .roster { gap: 5px; } .roster button { font-size: 15px; } .roster b { font-size: 11px; height: 14px; min-width: 14px; line-height: 14px; }
   .turn { padding: 8px 20px 7px; margin-top: -6px; gap: 2px; } .turn p { font-size: 14px; } .points, .points img { min-height: 0; height: 25px; }
   .inspect { bottom: calc(var(--card) * 1.2 + 60px); left: 8px; } .inspect .card { --card: 168px; }
-  .hand { padding: 0 150px 0 0; justify-self: start; } .tools { width: 138px; right: 6px; bottom: 6px; gap: 4px; } .tools button { padding: 0.5em 0.2em; } .tools .end { padding: 0.8em 0.3em; } .tools .end b { font-size: 15px; } .tools .end small { font-size: 13px; }
+  .hand { padding: 0 146px 0 14px; justify-self: start; } .tools { width: 138px; right: 6px; bottom: 6px; gap: 4px; } .tools button { padding: 0.5em 0.2em; } .tools .end { padding: 0.8em 0.3em; } .tools .end b { font-size: 15px; } .tools .end small { font-size: 13px; }
   #hud nav, #hud aside { top: 92px; } #hud nav { left: 8px; } #hud aside { right: 8px; } .ask { font-size: 16px; } .ask p { padding: 4px 26px; }
   .hand .card:hover { transform: translateY(-80%) scale(1.7); }
+}
+/* A phone held upright: names, health and gods below each other, the buttons in a row under the cards. */
+@media (max-width: 640px) {
+  :root { --card: min(23vw, 112px); }
+  #hud header { gap: 0; padding: 6px; }
+  .side, .side.greek { --crest: 40px; grid-template: "home" 40px "life" auto "army" auto "piles" auto / minmax(0, 1fr); padding: 0; }
+  .side h2 { padding: 1px 0 0 46px; } .side.greek h2 { padding: 1px 46px 0 0; text-align: right; }
+  .side .who, .side.greek .who { grid-area: home; padding: 0 0 0 46px; font-size: 13px; } .side.greek .who { padding: 0 46px 0 0; }
+  .life, .greek .life { margin: 2px 0 4px; } .piles, .greek .piles { margin-top: 5px; font-size: 13px; } .piles { justify-content: start; } .greek .piles { justify-content: end; }
+  .turn { padding: 8px 15px 6px; min-width: 104px; } .turn p { font-size: 13px; }
+  .roster { gap: 3px; } .roster button { font-size: 14.500px; } .time { top: 17px; font-size: 15px; }
+  #hud nav, #hud aside { top: 126px; } #hud nav button { width: 38px; height: 36px; } #hud aside { bottom: 260px; } .drawer { width: min(300px, 74vw); }
+  .hand { padding: 0; justify-self: center; height: calc(var(--card) * 1.33); } .hand .card { margin: 0 -2.500vw; }
+  .hand .card:not(:hover, .chosen) .text { bottom: 8cqw; }
+  .hand .card:hover { transform: translateY(-85%) scale(1.9); } .hand .card:first-child { transform-origin: 0 160%; } .hand .card:last-child { transform-origin: 100% 160%; }
+  #hud footer { padding-bottom: 62px; } .tools { inset: auto 6px 6px; width: auto; grid-template-columns: 1fr 1fr 1.7fr; align-items: stretch; } .tools .end { grid-column: auto; } .tools .end b { font-size: 14px; }
+  .inspect { bottom: calc(var(--card) * 1.4 + 116px); }
+  .title img { height: 19vw; } .title img:first-child { margin-bottom: -4vw; } .call { font-size: 15px; }
+  .ways button { --wide: 14px; padding: 0.9em 0.8em; gap: 10px; font-size: 14px; letter-spacing: 0; min-height: 74px; } .ways .sign { width: 24px; height: 24px; } .ways small { font-size: 14px; }
+  .sheet { padding: 38px 32px 36px; gap: 13px; } .sheet::after { border-image-width: 56px; } .sheet::before { inset: 12px; } .sheet h1 { font-size: 24px; } .sheet.end h1 { font-size: 30px; }
+  .banners span { align-content: start; line-height: 1.1; } .banners .crest, .banners i { width: 60px; height: 60px; }
+  .pile .card { --card: 29vw; } .pile { gap: 8px; } .guide { padding-right: 4px; }
+}
+/* A phone on its side. */
+@media (max-height: 480px) and (min-width: 641px) {
+  .ways { grid-template-columns: repeat(4, minmax(0, 1fr)); width: 100%; gap: 6px; } .ways button { --wide: 14px; padding: 0.7em; gap: 9px; font-size: 14px; } .ways .sign { width: 22px; height: 22px; } .ways small { font-size: 13px; }
+  .title img { height: 18vh; } .call { font-size: 15px; }
+  .turn p { font-size: 13px; } .ask { min-height: 40px; padding-bottom: 6px; }
+  #hud nav { top: 88px; } #hud nav button { width: 36px; height: 34px; }
+  .tools button:not(.end) svg { display: none; } .tools .end b { font-size: 13.500px; }
+  #hud aside { bottom: 104px; } .inspect { left: 52px; bottom: auto; top: 88px; } .inspect .card { --card: 128px; }
+  .sheet { padding: 34px 40px 30px; gap: 9px; } .sheet::after { border-image-width: 52px; } .sheet::before { inset: 11px; } .sheet h1 { font-size: 22px; } .sheet > .crest, .sheet.end > .crest { width: 60px; margin: 0 auto; }
+  .sheet .buttons:has(> :nth-child(3)) { grid-template-columns: 1fr 1fr; } .banners .crest, .banners i { width: 44px; height: 44px; } #front { place-items: start center; } #front > .sheet { margin: auto; }
 }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation-duration: 0.01s !important; animation-iteration-count: 1 !important; transition: none !important; } #cast .card { animation-duration: 1.5s !important; } .float { animation-duration: 1.25s !important; } }
