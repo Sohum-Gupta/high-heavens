@@ -2,7 +2,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { BASES, CENTRAL, HEXES, INVOKING } from "../../game/board.js";
-import { CARVED, MARKS, carvings } from "./carvings.js";
+import { CARVED, MARKS, carvings, calmShine } from "./carvings.js";
 import { createHomes } from "./homes.js";
 import { paintStone } from "./noise.js";
 import { createEdge } from "./edge.js";
@@ -144,6 +144,7 @@ export function createBoard(stage) {
         `#include <emissivemap_fragment>
         totalEmissiveRadiance += tide(vAt, cut, g.g, middle);`,
       );
+    calmShine(shader, 0.35);
   };
 
   const tops = new THREE.InstancedMesh(top, stone, HEXES.length);

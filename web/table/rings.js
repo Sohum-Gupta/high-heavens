@@ -1,6 +1,7 @@
 // The rings that count health, poison, attack and armor under a god: enamel
 // with a line of metal around the edge and a pattern inlaid on top.
 import * as THREE from "three";
+import { calmShine } from "./carvings.js";
 
 /** How high one ring is in a stack. */
 export const RING = 0.092;
@@ -57,6 +58,7 @@ function enamel({ trim, light, ...look }) {
       .replace("#include <metalnessmap_fragment>", "float metalnessFactor = mix(metalness, .8, metal);")
       .replace("#include <roughnessmap_fragment>", "float roughnessFactor = mix(roughness, .3, metal);")
       .replace("#include <emissivemap_fragment>", "totalEmissiveRadiance += light * (.35 + 1.4 * flat_ * inlay);");
+    calmShine(shader, 0.7);
   };
   return material;
 }

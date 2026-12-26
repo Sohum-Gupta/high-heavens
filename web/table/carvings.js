@@ -255,3 +255,17 @@ export function bands() {
   for (const y of [10, 118]) line([[0, y], [512, y]]);
   return sheet(canvas, true);
 }
+
+/**
+ * Whoever looks towards the sun would be dazzled by the polished stone. The more
+ * light it throws back, the less of it is let through, up to `most`.
+ */
+export const calmShine = (shader, most) =>
+  (shader.fragmentShader = shader.fragmentShader.replace(
+    "#include <lights_fragment_end>",
+    `#include <lights_fragment_end>
+    vec3 shine = reflectedLight.directSpecular + reflectedLight.indirectSpecular;
+    float calm = 1. / (1. + max(shine.r, max(shine.g, shine.b)) / ${most.toFixed(2)});
+    reflectedLight.directSpecular *= calm;
+    reflectedLight.indirectSpecular *= calm;`,
+  ));

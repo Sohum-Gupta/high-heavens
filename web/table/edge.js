@@ -3,7 +3,7 @@
 import * as THREE from "three";
 import { HEXES } from "../../game/board.js";
 import { placeOf } from "./board.js";
-import { bands } from "./carvings.js";
+import { bands, calmShine } from "./carvings.js";
 import { weather } from "./weather.js";
 
 const random = (n) => {
@@ -107,6 +107,7 @@ function metal({ time }) {
         float runs = pow(.5 + .5 * sin(vUv.x * .8976 * .5 - time * mix(-.9, .9, east)), 10.);
         totalEmissiveRadiance += mix(vec3(.15, .5, 1.), vec3(1., .5, .12), east) * cut * (.1 + runs * .9);`,
       );
+    calmShine(shader, 0.6);
   };
   return material;
 }

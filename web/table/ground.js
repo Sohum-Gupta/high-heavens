@@ -1,6 +1,7 @@
 // What stands on the stones besides gods: marble columns, and the teeth of traps.
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { calmShine } from "./carvings.js";
 
 const DRUM = 0.47;
 const TEETH = 9;
@@ -57,7 +58,10 @@ function veins(shader) {
 
 export function createGround({ scene }, { ground, gods, placeOf }) {
   const marble = new THREE.MeshStandardMaterial({ color: 0x9c9382, roughness: 0.5, metalness: 0.02 });
-  marble.onBeforeCompile = veins;
+  marble.onBeforeCompile = (shader) => {
+    veins(shader);
+    calmShine(shader, 0.5);
+  };
   const make = (shape, material, n) => {
     const mesh = new THREE.InstancedMesh(shape, material, n);
     mesh.castShadow = mesh.receiveShadow = true;
