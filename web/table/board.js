@@ -218,7 +218,10 @@ export function createBoard(stage) {
   const glow = new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
-    blending: THREE.AdditiveBlending,
+    // It covers the stone as well as lighting it, or the golden middle would turn it white.
+    blending: THREE.CustomBlending,
+    blendSrc: THREE.OneFactor,
+    blendDst: THREE.OneMinusSrcAlphaFactor,
     uniforms: { color: { value: new THREE.Color() }, time: { value: 0 }, power: { value: 0 } },
     vertexShader:
       "varying vec2 p; void main() { p = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }",
@@ -227,9 +230,9 @@ export function createBoard(stage) {
       void main() {
         vec2 q = abs(p);
         float edge = max(q.x, q.x * .5 + q.y * .8660254) / .8054;
-        float rim = smoothstep(.72, .99, edge), body = .13 + .26 * pow(edge, 3.);
+        float rim = smoothstep(.72, .99, edge), body = .16 + .3 * pow(edge, 3.);
         float wave = .82 + .18 * sin(time * 3.2 - edge * 5.);
-        gl_FragColor = vec4(color * (body + rim * 1.25) * wave * power, 1.);
+        gl_FragColor = vec4(color * (body + rim * 1.15) * wave * power, min(1., (.34 + .2 * edge + rim * .5) * power));
       }`,
   });
   for (const { id } of HEXES) {
@@ -253,8 +256,9 @@ export function createBoard(stage) {
     }
   });
 
-  const homes = createHomes(stage, group);
-  createEdge(stage, group, tide);
+  const old = { grain, time: tide.time };
+  const { homes, peek } = createHomes(stage, group, old);
+  createEdge(stage, group, old);
 
   // Flat, unseen hexes to point at.
   const ground = new THREE.Mesh(
@@ -286,6 +290,7 @@ export function createBoard(stage) {
   return {
     group,
     homes,
+    peek,
     raise,
     ground,
     /** The hex under a point of the table, or null. */
@@ -308,6 +313,8 @@ export function createBoard(stage) {
         else if (light.now < 0.05) light.mesh.material.uniforms.color.value.set(0xbcd3ff);
       }
     },
+    /** The hexes that are lit. */
+    lit: () => [...lights].filter(([, light]) => light.want).map(([id]) => id),
     hover(hex) {
       hovered = hex;
     },

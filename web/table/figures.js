@@ -243,10 +243,10 @@ async function picture(id) {
 }
 
 /** A painted building, 3 high like the gods. Fails when there is none. */
-export async function createBuilding(id) {
+export async function createBuilding(id, wrap = (material) => material) {
   if (!BUILDINGS.includes(id)) throw new Error("no model");
   const shape = await shapeOf(id);
-  const mesh = wear(id, new THREE.Mesh(shape.geometry, paint(shape.map, 0, GLOW[id])), shape);
+  const mesh = wear(id, new THREE.Mesh(shape.geometry, wrap(paint(shape.map, 0, GLOW[id]))), shape);
   await scene.prepare(mesh);
   return new THREE.Group().add(mesh);
 }

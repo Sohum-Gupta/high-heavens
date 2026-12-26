@@ -878,7 +878,10 @@ const commands = {
   supply: () => open("supply"),
   discard: ({ seat }) => open(`discard:${seat}`),
   close: () => open(null),
-  seen: () => open("seen"),
+  seen() {
+    scene.lean(null);
+    open("seen");
+  },
   ready() {
     ui.curtain = false;
     draw();

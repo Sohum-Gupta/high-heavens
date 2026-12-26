@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { HEXES } from "../../game/board.js";
 import { placeOf } from "./board.js";
 import { bands } from "./carvings.js";
+import { weather } from "./weather.js";
 
 const random = (n) => {
   const x = Math.sin(n * 91.3 + 4.1) * 15731.7431;
@@ -72,11 +73,11 @@ function border(corners) {
 }
 
 /** Dark iron with a plait before Asgard, marble and gold with a key before Olympus. */
-function metal(tide) {
+function metal({ time }) {
   const material = new THREE.MeshStandardMaterial({ roughness: 0.42, metalness: 0.5 });
   material.defines = { USE_UV: "" };
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, { band: { value: bands() }, time: tide.time });
+    Object.assign(shader.uniforms, { band: { value: bands() }, time });
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\nvarying vec3 vAt;")
       .replace("#include <begin_vertex>", "#include <begin_vertex>\nvAt = (modelMatrix * vec4(position, 1.)).xyz;");
@@ -112,13 +113,14 @@ function metal(tide) {
 
 /** A stone with flat broken sides. */
 function shard() {
-  const stone = new THREE.IcosahedronGeometry(1, 1);
+  const stone = new THREE.IcosahedronGeometry(1, 2);
   const at = stone.attributes.position;
   const v = new THREE.Vector3();
   for (let i = 0; i < at.count; i++) {
     v.fromBufferAttribute(at, i);
     const n = random(Math.round(v.x * 40) * 3 + Math.round(v.y * 40) * 7 + Math.round(v.z * 40) * 11);
-    v.multiplyScalar(0.62 + n * 0.5);
+    const broad = Math.sin(v.x * 3.1 + 1) * Math.sin(v.y * 2.7 + 2) * Math.sin(v.z * 3.7);
+    v.multiplyScalar(0.78 + broad * 0.42 + n * 0.16);
     at.setXYZ(i, v.x, v.y * 0.8, v.z);
   }
   stone.computeVertexNormals();
@@ -128,9 +130,9 @@ function shard() {
 const DRIFT = 46;
 const FALL = 9;
 
-export function createEdge({ onTick, calm }, group, tide) {
+export function createEdge({ onTick, calm }, group, stone) {
   const corners = outline();
-  const rim = new THREE.Mesh(border(corners), metal(tide));
+  const rim = new THREE.Mesh(border(corners), metal(stone));
   rim.castShadow = rim.receiveShadow = true;
   group.add(rim);
 
@@ -146,7 +148,7 @@ export function createEdge({ onTick, calm }, group, tide) {
   peaks.forEach(({ at }, i) => crystal.setColorAt(i, color.copy(cold).lerp(warm, THREE.MathUtils.smoothstep(at[0], -2, 2))));
   crystal.frustumCulled = false;
 
-  const rocks = new THREE.InstancedMesh(shard(), new THREE.MeshStandardMaterial({ roughness: 0.75, metalness: 0.08 }), DRIFT + FALL);
+  const rocks = new THREE.InstancedMesh(shard(), weather(new THREE.MeshStandardMaterial({ metalness: 0.08 }), "rock", stone), DRIFT + FALL);
   rocks.frustumCulled = false;
   const stones = Array.from({ length: DRIFT + FALL }, (_, i) => {
     const { at, way } = corners[Math.floor(random(i) * corners.length)];
