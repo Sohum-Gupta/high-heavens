@@ -70,7 +70,7 @@ Horns, harps, voices and drums are played with the FluidR3 GM sound font by Fran
 | [jump-into-water-02.flac](https://freesound.org/s/280220/) | yurkobb | splash, invoke-poseidon |
 | [Big Splash.wav](https://freesound.org/s/316744/) | Bird_man | hit-water |
 | [Risa Malefica / Evil Laugh](https://freesound.org/s/318838/) | NetX_Gameplays | laugh |
-| [Index Card Flips (handle business paper mvmt) 02.wav](https://freesound.org/s/319154/) | cmorris035 | card |
+| [Index Card Flips (handle business paper mvmt) 02.wav](https://freesound.org/s/319154/) | cmorris035 | card, unroll |
 | [metal-knife-scrape-01.wav](https://freesound.org/s/319531/) | Vehicle | take |
 | [Drink Sip and Swallow](https://freesound.org/s/320139/) | OwlStorm | gulp |
 | [arrow hitting target.wav](https://freesound.org/s/321129/) | dleigh | strike-arrow |
@@ -159,8 +159,8 @@ Horns, harps, voices and drums are played with the FluidR3 GM sound font by Fran
 | [sizzle4-water-into-hot-pan.wav](https://freesound.org/s/405753/) | davidh4976 | poison, forge, invoke-hephaestus |
 | [Hissing Sound.wav](https://freesound.org/s/406089/) | Yin_Yang_Jake007 | poison, magic-asclepius, invoke-asclepius |
 | [hit - wooden 04.wav](https://freesound.org/s/406270/) | Anthousai | tap |
-| [hit - wooden 06.wav](https://freesound.org/s/406276/) | Anthousai | tap, hit-staff |
-| [hit - wooden 05.wav](https://freesound.org/s/406277/) | Anthousai | tap |
+| [hit - wooden 06.wav](https://freesound.org/s/406276/) | Anthousai | tap, no, hit-staff |
+| [hit - wooden 05.wav](https://freesound.org/s/406277/) | Anthousai | tap, no |
 | [Eerie Wind](https://freesound.org/s/410369/) | BenjaminNelan | ghost |
 | [Harp Double Run up.wav](https://freesound.org/s/415436/) | luckylittleraven | invoke-apollo |
 | [Harp Up Run 1.wav](https://freesound.org/s/415438/) | luckylittleraven | heal |

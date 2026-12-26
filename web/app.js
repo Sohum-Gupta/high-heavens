@@ -11,9 +11,11 @@ import { condition, placeName, prompt, question, why } from "./hints.js";
 import { createMap } from "./map/map.js";
 import { flatOnly } from "./map/flat-only.js";
 import { dangers, reachOf, threats } from "./map/reach.js";
+import { audible, closeMixer, toggleMixer } from "./mixer.js";
+import { moodOf, musicFor } from "./music.js";
 import { timeLeft } from "./net.js";
 import { showcase } from "./showcase.js";
-import { hearFrom, setSound, sound, soundOn } from "./sound.js";
+import { hearFrom, sound } from "./sound.js";
 import { placeOf } from "./table/board.js";
 import { loadFigures } from "./table/figures.js";
 import { createScene } from "./table/scene.js";
@@ -102,6 +104,7 @@ const attempt = async (promise) => {
   try {
     return await promise;
   } catch (error) {
+    sound("no");
     say(error.message);
   }
 };
@@ -337,6 +340,7 @@ function announce(seat, words) {
 }
 function begin(state) {
   const { seat } = state.view.turn;
+  sound("begin");
   announce(seat, !hasSide(state) || state.me !== seat ? `The ${seat ? "Greeks" : "Norse"} begin` : "You begin");
 }
 
@@ -403,7 +407,9 @@ function showMap(flat, { at: once = false } = {}) {
 }
 const rested = () => {
   ui.still = !busy();
-  if (ui.still) draw();
+  if (!ui.still) return;
+  musicFor(moodOf(view()));
+  draw();
 };
 const busy = () => (ui.flat ? map : stage).isBusy();
 /** Lets the table stand still while the map is open: it is not drawn, and costs nothing. */
@@ -455,7 +461,7 @@ function build() {
     <nav><button data-do="menu" data-tip="Menu, and how to play" aria-label="Menu">${sign("menu")}</button>
       <button data-do="map"></button><button data-do="danger" data-tip="Where the enemy can strike next (D)" aria-label="Where the enemy can strike next">${sign("danger")}</button>
       ${(solid ? LOOKS : []).map(([name, words]) => `<button data-do="look" data-view="${name}" data-tip="${words}" aria-label="${words}">${sign(name)}</button>`).join("")}
-      <button data-do="sound" aria-label="Sound"></button></nav>
+      <button data-do="sound" data-tip="Music and effects (S for silence)" aria-label="Music and effects"></button></nav>
     <footer><div class="ask" role="status"></div><div class="hand"></div>
       <div class="tools"><button data-do="undo" data-tip="Take back your last step. Not after a card was drawn or chance decided something.">${sign("undo")}<span>Undo</span></button><button data-do="redo" data-tip="Do the step again after all">${sign("redo")}<span>Redo</span></button><button class="end" data-id="end"></button></div></footer>
     <div class="menu" role="menu" hidden></div><div class="tip" hidden></div>`;
@@ -485,9 +491,10 @@ function set(node, html) {
   node.innerHTML = html;
 }
 function drawSound() {
-  set(at('[data-do="sound"]'), sign(soundOn() ? "loud" : "mute"));
-  at('[data-do="sound"]').dataset.tip = soundOn() ? "Turn the sound off" : "Turn the sound on";
+  const button = at('[data-do="sound"]');
+  if (button) set(button, sign(audible() ? "loud" : "mute"));
 }
+addEventListener("mixer", drawSound);
 function showBase(seat, n) {
   const life = hud.querySelector(`.side[data-seat="${seat}"] .life`);
   if (!life || life.dataset.n === String(n)) return;
@@ -587,6 +594,8 @@ function drawTitle() {
   if (looking()) ui.arrived = false;
   const { state } = ui;
   const news = !state?.online || looking() || state.view?.result ? "" : mine() ? "Your turn" : ui.arrived ? "Your friend is here" : "";
+  // Nobody hears a game in the background, but this.
+  if (news && !document.title.startsWith(news)) sound("call", { away: true });
   document.title = news ? `${news} - High Heavens` : "High Heavens";
 }
 for (const type of ["focus", "blur", "visibilitychange"]) addEventListener(type, drawTitle, true);
@@ -746,6 +755,7 @@ function drawStory() {
   const old = list.dataset.html;
   set(list, state.chat.map((m) => `<li${m.name ? "" : ' class="news"'}>${m.name ? `<b>${safe(m.name)}</b> ` : ""}${safe(m.text)}</li>`).join(""));
   if (list.dataset.html !== old) list.scrollTop = list.scrollHeight;
+  if (old !== undefined && list.dataset.html !== old && state.chat.at(-1)?.name && state.chat.at(-1).name !== state.players[state.me]?.name) sound("word");
   if (ui.drawer) ui.read = state.chat.length;
   const unread = Math.max(0, state.chat.length - ui.read);
   const dot = at(".tab i");
@@ -789,6 +799,7 @@ function drawFront() {
     html = panel("High Heavens", "", `<button class="main" data-do="close">Back to the game</button>
       <button data-do="guide">How to play</button>
       ${state.link ? '<button data-do="link">Copy the link to this table</button>' : ""}
+      <button data-do="sound">Music and effects</button>
       <button data-do="graphics">Graphics: ${GRAPHICS[settings.graphics]}</button>
       ${v.result || state.me === null ? "" : '<button class="grave" data-do="giveUp">Give up this game</button>'}
       <button data-do="leave">Leave the table</button>`);
@@ -826,6 +837,7 @@ const commands = {
     scene.look(name, seat === 0 ? -1 : 1);
   },
   map() {
+    sound("unroll");
     showMap(!ui.flat);
     try {
       localStorage.setItem(KEY, ui.flat ? "on" : "off");
@@ -841,8 +853,8 @@ const commands = {
     drawMapButton();
   },
   sound() {
-    setSound(!soundOn());
-    drawSound();
+    if (sheet) open(null);
+    toggleMixer(at('[data-do="sound"]'));
   },
   undo() {
     clear();
@@ -975,6 +987,8 @@ function sit(table) {
 }
 function leave() {
   quit();
+  closeMixer();
+  musicFor("calm");
   ui.table?.leave();
   Object.assign(ui, { table: null, state: null });
   showMap(false, { at: true });
