@@ -58,11 +58,11 @@ export function portrait(id, size) {
 export const crest = (side) => `<img class="crest" src="art/ui/crest-${side}.webp" alt="" draggable="false">`;
 
 const STATS = [
-  ["health", "Health"],
-  ["movement", "Move"],
-  ["melee", "Melee"],
-  ["range", "Range"],
-  ["rangePower", "Ranged"],
+  ["health", "Health", "With no health left, the god falls."],
+  ["movement", "Move", "How many hexes the god walks with one action."],
+  ["melee", "Melee", "Damage to something on a hex next to the god."],
+  ["range", "Range", "How many hexes away a ranged attack reaches. With 0 or 1 the god has none."],
+  ["rangePower", "Range power", "Damage of a ranged attack."],
 ];
 
 export function cardHtml(id, { tag = "button", extra = "", attributes = "", note = "" } = {}) {
@@ -74,13 +74,13 @@ export function cardHtml(id, { tag = "button", extra = "", attributes = "", note
     <span class="back" style="background-image:url(art/${god ? `${c.pantheon}Sky` : id}.webp)"></span>
     ${god ? `<img class="god" src="art/${id}.webp" alt="" draggable="false">` : ""}
     <span class="head"><h3${c.name.length > 13 ? ' class="long"' : ""}>${c.name}</h3><h5>${god ? c.title : `${side} power`}</h5></span>
-    ${god ? `<ul class="stats">${STATS.map(([key, word]) => `<li title="${word}">${icon(key)}<b>${c[key]}</b><span>${word}</span></li>`).join("")}</ul>` : ""}
-    <span class="text${c.text.length > 105 ? " full" : ""}">${god ? `<h4>${c.power}${free ? "" : '<i class="cost" title="Costs 1 action">1 action</i>'}</h4>` : ""}<p>${c.text}</p></span><span class="edge"></span>${note ? `<span class="lack">${note}</span>` : ""}</${tag}>`;
+    ${god ? `<ul class="stats">${STATS.map(([key, word, tip]) => `<li data-tip="${word}: ${tip}">${icon(key)}<b>${c[key]}</b><span>${word}</span></li>`).join("")}</ul>` : ""}
+    <span class="text${c.text.length > 105 ? " full" : ""}">${god ? `<h4>${c.power}${free ? "" : '<i class="cost">1 action</i>'}</h4>` : ""}<p>${c.text}</p></span><span class="edge"></span>${note ? `<span class="lack">${note}</span>` : ""}</${tag}>`;
 }
 
 /** The same in a few lines, for a small screen. */
-export function brief(id, note = "") {
+export function brief(id, note = "", state = "") {
   const c = CARDS[id];
-  const numbers = c.kind === "god" ? STATS.map(([key, word]) => `<span title="${word}">${icon(key)}${c[key]}</span>`).join(" ") : "";
-  return `<div class="brief ${c.pantheon}"><b>${c.name}</b>${numbers}<p>${c.kind === "god" ? `${c.power}: ` : ""}${c.text}</p>${note ? `<p class="lack">${note}</p>` : ""}</div>`;
+  const numbers = c.kind === "god" ? STATS.map(([key, word, tip]) => `<span data-tip="${word}: ${tip}">${icon(key)}${c[key]}</span>`).join(" ") : "";
+  return `<div class="brief ${c.pantheon}"><b>${c.name}</b>${numbers}<p>${c.kind === "god" ? `${c.power}: ` : ""}${c.text}</p>${note ? `<p class="lack">${note}</p>` : ""}${state}</div>`;
 }
