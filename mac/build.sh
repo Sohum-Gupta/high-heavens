@@ -6,8 +6,10 @@
 #   mac/build.sh <folder>        put it there instead
 #   mac/build.sh --update <app>  make that app again if an update changed it
 #   mac/build.sh --check         make a separate copy, test it, and remove it
+#   mac/build.sh --share <folder>  make the apps to give to friends: the whole game
+#                                in one file, one for Apple chips and one for Intel
 #
-# The app plays from this folder, so this folder has to stay where it is. What
+# Your own app plays from this folder, so this folder has to stay where it is. What
 # this script writes while it works stays in here too, under var/.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -30,6 +32,10 @@ case "${1:-}" in
     ID="$ID.check"
     FLAGS=(-D CHECK)
     ;;
+  --share)
+    FOLDER="$(cd "$2" && pwd)"
+    ID="$ID.shared"
+    ;;
   ?*) FOLDER="$(cd "$1" && pwd)" ;;
 esac
 APP="$FOLDER/High Heavens.app"
@@ -42,8 +48,11 @@ export TMPDIR="$WORK/" xcrun_nocache=1
 
 NEW="$WORK/new.app"
 mkdir -p "$NEW/Contents/MacOS" "$NEW/Contents/Resources" "$WORK/icon.iconset"
-swiftc -O -module-cache-path "$WORK/modules" -target "$(uname -m)-apple-macos13.0" ${FLAGS[@]+"${FLAGS[@]}"} \
-  -o "$NEW/Contents/MacOS/High Heavens" mac/main.swift mac/check.swift
+window_for() { # arm64 or x86_64
+  swiftc -O -module-cache-path "$WORK/modules" -target "$1-apple-macos13.5" ${FLAGS[@]+"${FLAGS[@]}"} \
+    -o "$NEW/Contents/MacOS/High Heavens" mac/main.swift mac/check.swift
+}
+window_for "$(uname -m)"
 for size in 16 32 128 256 512; do
   sips -z $size $size mac/icon.png --out "$WORK/icon.iconset/icon_${size}x$size.png" >/dev/null
   sips -z $((size * 2)) $((size * 2)) mac/icon.png \
@@ -66,7 +75,7 @@ cat >"$NEW/Contents/Info.plist" <<PLIST
   <key>CFBundleShortVersionString</key><string>$VERSION</string>
   <key>CFBundleVersion</key><string>$VERSION</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.board-games</string>
-  <key>LSMinimumSystemVersion</key><string>13.0</string>
+  <key>LSMinimumSystemVersion</key><string>13.5</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSHumanReadableCopyright</key><string>A fan-made table for High Heavens by Ryan Lesser and Wild Power Games, for private play. The game, its art and its figures belong to the publisher, all rights reserved.</string>
   <key>NSAppTransportSecurity</key>
@@ -80,6 +89,43 @@ PLIST
 # Without a signature of some kind an Apple chip will not run it. This one says
 # only that it was made on this Mac.
 codesign --force --sign - "$NEW" 2>/dev/null
+
+# Gets a program from its makers, and checks that it is the expected one.
+fetch() { # address, checksum, file
+  curl -fsSL -o "$3" "$1"
+  echo "$2  $3" | shasum -a 256 -c - >/dev/null || { echo "Not the expected file: $1" >&2; exit 1; }
+}
+if [ "${1:-}" = --share ]; then
+  /usr/libexec/PlistBuddy -c 'Delete :HighHeavensGame' "$NEW/Contents/Info.plist"
+  IN="$NEW/Contents/Resources"
+  mkdir -p "$IN/game/scripts" "$IN/bin"
+  # Only what the repository holds, and nothing that lies about here.
+  git archive HEAD web game server package.json scripts/play.js | tar -x -C "$IN/game"
+  # The launcher and scripts/play.js name the versions and their checksums.
+  node_version="$(sed -n 's/^VERSION=//p' "Play High Heavens.command")"
+  tunnel_version="$(sed -n 's/^const VERSION = "\(.*\)";/\1/p' scripts/play.js)"
+  for chip in arm64 x64; do
+    if [ $chip = arm64 ]; then
+      window_for arm64
+      file=cloudflared-darwin-arm64.tgz name="High Heavens"
+    else
+      window_for x86_64
+      file=cloudflared-darwin-amd64.tgz name="High Heavens (Intel)"
+    fi
+    fetch "https://nodejs.org/dist/$node_version/node-$node_version-darwin-$chip.tar.gz" \
+      "$(sed -n "s/.*CHIP=$chip SUM=//p" "Play High Heavens.command")" "$WORK/node.tgz"
+    tar -xzf "$WORK/node.tgz" -C "$IN/bin" --strip-components 2 "node-$node_version-darwin-$chip/bin/node"
+    fetch "https://github.com/cloudflare/cloudflared/releases/download/$tunnel_version/$file" \
+      "$(sed -n "s/^  $chip: \"\(.*\)\",/\1/p" scripts/play.js)" "$WORK/tunnel.tgz"
+    tar -xzf "$WORK/tunnel.tgz" -C "$IN/bin" cloudflared
+    codesign --force --sign - "$NEW" 2>/dev/null
+    rm -rf "$WORK/High Heavens.app"
+    cp -R "$NEW" "$WORK/High Heavens.app"
+    ditto -c -k --keepParent "$WORK/High Heavens.app" "$FOLDER/$name.zip"
+    echo "Made $FOLDER/$name.zip"
+  done
+  exit
+fi
 
 if [ "${1:-}" = --check ]; then
   APP="$WORK/High Heavens Check.app"

@@ -4,12 +4,27 @@
 //
 // The game is not in the app but in its own folder, a git clone, so that an
 // update reaches both. mac/build.sh makes the app and tells it where that is.
+//
+// The app to give to a friend (mac/build.sh --share) is the exception. It has the
+// game inside, with the programs it needs, and updates nothing.
 import AppKit
 import WebKit
 
-let gameFolder = URL(
+/// The game inside the app, if this is the one for friends.
+let packed = Bundle.main.resourceURL.map { $0.appendingPathComponent("game") }
+  .flatMap { FileManager.default.fileExists(atPath: $0.path) ? $0 : nil }
+let programs = Bundle.main.resourceURL!.appendingPathComponent("bin")
+let gameFolder = packed ?? URL(
   fileURLWithPath: Bundle.main.object(forInfoDictionaryKey: "HighHeavensGame") as? String ?? "/")
 let night = NSColor(srgbRed: 0.027, green: 0.039, blue: 0.086, alpha: 1)
+
+/// Where games are saved: the app itself must not change.
+let dataFolder =
+  ProcessInfo.processInfo.environment["DATA_DIR"].map { URL(fileURLWithPath: $0) }
+  ?? (packed == nil
+    ? gameFolder.appendingPathComponent("var")
+    : FileManager.default.homeDirectoryForCurrentUser
+      .appendingPathComponent("Library/Application Support/High Heavens"))
 
 /// The program that hosts the game.
 final class Host {
@@ -29,6 +44,13 @@ final class Host {
     // Apps do not get the PATH that Terminal has.
     environment["PATH"] =
       "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+    if packed != nil {
+      process.executableURL = programs.appendingPathComponent("node")
+      process.arguments = [gameFolder.appendingPathComponent("scripts/play.js").path, "--app"]
+      environment["DATA_DIR"] = dataFolder.path
+      environment["CLOUDFLARED"] =
+        environment["CLOUDFLARED"] ?? programs.appendingPathComponent("cloudflared").path
+    }
     process.environment = environment
     process.standardInput = input
     process.standardOutput = output
@@ -67,9 +89,7 @@ final class Host {
   }
 
   /// Beside the saved games, which are elsewhere during a check.
-  static let logFile =
-    (ProcessInfo.processInfo.environment["DATA_DIR"].map { URL(fileURLWithPath: $0) }
-    ?? gameFolder.appendingPathComponent("var")).appendingPathComponent("app.log")
+  static let logFile = dataFolder.appendingPathComponent("app.log")
 
   private static func log() -> FileHandle {
     try? FileManager.default.createDirectory(
@@ -192,6 +212,7 @@ final class App: NSObject, NSApplicationDelegate {
   /// Makes a new app in the background when an update changed the app itself.
   /// It is there the next time the app opens.
   private func updateApp() {
+    if packed != nil { return }
     let build = Process()
     build.executableURL = URL(fileURLWithPath: "/bin/bash")
     build.arguments = [
@@ -254,6 +275,10 @@ final class App: NSObject, NSApplicationDelegate {
       return tell(
         "That link does not work here", "Ask for it again, and copy all of it. It starts with https://.")
     }
+    visit(link)
+  }
+
+  func visit(_ link: URL) {
     visiting = link
     window.subtitle = "At \(link.host ?? "a friend's table")"
     web.isHidden = false

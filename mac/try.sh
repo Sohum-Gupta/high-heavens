@@ -70,5 +70,30 @@ wait_for 20 serves || wrong "it does not open a third time"
 pkill -9 -f "MacOS/High Heavens"
 wait_for 8 nothing_left || { wrong "still running after a crash:"; left; }
 echo "--- app.log"; cat var/app.log
+
+say "The app for friends, as if downloaded with a browser"
+spctl --status
+mkdir "$SHOTS/given"
+mac/build.sh --share "$SHOTS/given" || wrong "the apps for friends"
+ls -la "$SHOTS/given"
+ditto -x -k "$SHOTS/given/High Heavens.zip" "$SHOTS/given"
+GIVEN="$SHOTS/given/High Heavens.app"
+codesign --verify --strict "$GIVEN" || wrong "its signature"
+"$GIVEN/Contents/Resources/bin/node" --version || wrong "its Node.js"
+stamp=$(printf %x "$(date +%s)")
+xattr -r -w com.apple.quarantine "0081;$stamp;Safari;" "$GIVEN"
+open "$GIVEN" & sleep 6; shot 7-given-first-warning
+serves && say "It opened without a warning"
+pkill -f "High Heavens.app/Contents/MacOS"; osascript -e 'tell application "System Events" to key code 53'; sleep 1
+# What "Open Anyway" in System Settings leaves behind: only the app is let in.
+xattr -w com.apple.quarantine "01c1;$stamp;Safari;" "$GIVEN"
+xattr -w com.apple.quarantine "01c1;$stamp;Safari;" "$GIVEN/Contents/MacOS/High Heavens"
+open "$GIVEN"
+wait_for 20 serves || wrong "the app for friends does not start"
+sleep 8; shot 8-given
+ls "$HOME/Library/Application Support/High Heavens"
+pgrep -fl "Resources/bin/cloudflared" || wrong "it has no tunnel of its own"
+osascript -e 'tell application "System Events" to keystroke "q" using command down'
+wait_for 8 nothing_left || { wrong "still running after quitting:"; left; }
 [ $bad = 0 ] && say "ALL WELL"
 exit $bad
