@@ -12,4 +12,4 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
-      - run: npm i --no-save --silent playwright && npx playwright install webkit >/dev/null && node perf-try/mac.mjs
+      - run: git worktree add old b2be076 && npm i --no-save --silent playwright && node perf-try/mac.mjs

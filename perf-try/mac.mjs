@@ -2,7 +2,7 @@
 import { spawn } from "node:child_process"; import fs from "node:fs"; import { createRequire } from "node:module";
 const { chromium, webkit } = createRequire(process.cwd() + "/")("playwright");
 const scenes = fs.readFileSync(new URL("scenes.js", import.meta.url), "utf8");
-const names = (process.env.NAMES ?? "p-gifts,i-hermes,p-valkyrie,m-magni,a-hades,i-kronos").split(",");
+const names = (process.env.NAMES ?? "p-gifts,p-valkyrie,m-magni,i-kronos,p-kopis").split(",");
 const run = async ({ scenes, names }) => {
   const { stage, scene } = table;
   const E = await import("/game/engine.js"), S = await import("/game/state.js"), { CARDS } = await import("/game/cards.js"), { viewFor } = await import("/game/view.js");
@@ -35,8 +35,8 @@ const run = async ({ scenes, names }) => {
   return out;
 };
 let port = 4801;
-for (const [kind, launch] of Object.entries({ webkit: () => webkit.launch({ headless: false }), chrome: () => chromium.launch({ channel: "chrome", headless: false, args: ["--use-angle=metal", "--ignore-gpu-blocklist"] }) }))
-  for (const dir of (process.env.DIRS ?? ".").split(",")) {
+for (const [kind, launch] of Object.entries({ chrome: () => chromium.launch({ channel: "chrome", headless: false, args: ["--use-angle=metal", "--ignore-gpu-blocklist"] }) }))
+  for (const dir of (process.env.DIRS ?? ".,old").split(",")) {
     port += 1; const server = spawn(process.execPath, ["server/index.js"], { cwd: dir, env: { ...process.env, PORT: port }, stdio: "ignore" });
     await new Promise((r) => setTimeout(r, 800));
     let browser;
