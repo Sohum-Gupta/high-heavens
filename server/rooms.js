@@ -62,6 +62,7 @@ export function openRooms(
   {
     address = () => null, // where friends reach this server
     opening = () => false, // whether that address is still on its way
+    pass, // a password that links to this server need, if it has one
     awayAfter = 5000, // without a line for this long, somebody counts as away
   } = {},
 ) {
@@ -156,6 +157,7 @@ export function openRooms(
       view: session ? viewFor(session.game, p) : null,
       address: address(),
       opening: opening(),
+      ...(pass && { pass }),
     };
   }
 

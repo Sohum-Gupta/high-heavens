@@ -8,7 +8,7 @@ publisher, all rights reserved.
 
 On a Mac, double-click **Play High Heavens.command**. It starts the game and makes a free Cloudflare
 link for your friend; see [docs/hosting.md](docs/hosting.md). `mac/build.sh` makes a Mac app that
-does the same in a window of its own. Anywhere else, with Node 22 or newer:
+does the same in a window of its own, and `mac/build.sh --share <folder>` one to give to a friend. Anywhere else, with Node 22 or newer:
 
 ```sh
 npm start          # then open the address it prints
@@ -32,6 +32,7 @@ be played on either, and changed over at any moment. Browsers without 3D get the
 | `game/lesson.js` | The guided first game: its words, its positions, and what each step allows |
 | `server/` | Tables, seats, clocks and saving for online play ([docs/net-api.md](docs/net-api.md)) |
 | `web/` | The page: 3D table (`web/table/`), strategic map (`web/map/`), teacher (`web/lesson/`), figures (`web/figures/`), art, sounds, music |
+| `cloud/` | The always-on version on Cloudflare, behind a password |
 | `mac/` | The Mac app: a window around the page, which runs the launcher |
 | `tools/figures/` | How the painted figures are made |
 | `tools/sounds/` | How the sounds and the music are made; where they come from: `web/sounds/CREDITS.md`, `web/music/CREDITS.md` |

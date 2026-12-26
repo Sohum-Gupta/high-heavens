@@ -3,3 +3,6 @@ var/
 __pycache__/
 tools/sounds/raw/
 tools/sounds/fsd/
+cloud/public/
+.wrangler/
+.dev.vars

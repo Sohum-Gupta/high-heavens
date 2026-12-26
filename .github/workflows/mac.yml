@@ -7,6 +7,7 @@ on:
     paths:
       - mac/**
       - Play High Heavens.command
+      - scripts/play.js
       - .github/workflows/mac.yml
   workflow_dispatch:
 permissions:
@@ -15,10 +16,29 @@ concurrency:
   group: mac-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  mac:
-    if: github.event.pull_request.draft != true
-    runs-on: macos-26 # the Intel ones have no graphics that can draw the table
+  # Started by hand: puts the apps for friends in the release "mac-app".
+  share:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: macos-26
     timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - run: mkdir given && mac/build.sh --share given
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view mac-app >/dev/null 2>&1 ||
+            gh release create mac-app --latest=false --title "High Heavens for the Mac" --notes "The whole game in one file. See docs/hosting.md."
+          cd given
+          mv "High Heavens.zip" High-Heavens.zip
+          mv "High Heavens (Intel).zip" High-Heavens-Intel.zip
+          gh release upload mac-app *.zip --clobber --repo "$GITHUB_REPOSITORY"
+  mac:
+    if: github.event_name == 'pull_request' && !github.event.pull_request.draft
+    runs-on: macos-26 # the Intel ones have no graphics that can draw the table
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
       - run: mac/build.sh --check
