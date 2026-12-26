@@ -36,6 +36,7 @@ export const acts = {
     const { style } = god;
     god.node.visible = false;
     god.look.gone.value = 1;
+    t.lean(at.clone().setY(1), { near: 0.17 });
     await Promise.race([god.figure.userData.ready, t.run(1.5)]);
     const breaks = [];
     await (arrivals[id] ?? common)(t, god, at, {
@@ -54,6 +55,7 @@ export const acts = {
       },
     });
     await Promise.all(breaks);
+    t.lean(null);
     // Its rings rise out of the ground under its feet.
     const { health } = t.cards[id];
     for (let i = 0; i < health; i++) {
@@ -490,6 +492,8 @@ export const acts = {
     if (winner === null) return;
     const { at } = t.homeOf(winner);
     const color = t.colorOf(winner);
+    // The eye stays with the winner, and goes slowly round.
+    t.lean(at.clone().setY(1.2), { near: 0.3, pull: 1.6, orbit: winner ? 0.045 : -0.045 });
     t.beam(at, color, 2.2, 2);
     t.seal(at, kindOf(winner), color, { big: 3, seconds: 2.4, turn: 2 });
     for (const god of t.gods.values()) {
@@ -532,6 +536,7 @@ async function hand(t, from, to, what) {
 async function ruin(t, seat) {
   const { node, at, high } = t.homeOf(seat);
   t.sound("quake");
+  t.lean(at.clone().setY(1), { near: 0.36, pull: 2.4 });
   t.crack(at, { color: 0xff6a2a, big: 3, seconds: 2.6 });
   t.jolt(at, 0.3, 4);
   let next = 0;

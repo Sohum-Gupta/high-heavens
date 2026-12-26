@@ -7,6 +7,8 @@ import { BASES } from "../../game/board.js";
 import { placeOf } from "./board.js";
 import { outline } from "./edge.js";
 import { createBuilding } from "./figures.js";
+import { createPeek } from "./peek.js";
+import { weather } from "./weather.js";
 
 const random = (n) => {
   const x = Math.sin(n * 311.7 + 1.3) * 24634.6345;
@@ -16,7 +18,7 @@ const join = (parts, material) => new THREE.Mesh(mergeGeometries(parts.map((p) =
 const drum = (low, top, high, y, sides = 48) => new THREE.CylinderGeometry(top, low, high, sides).translate(0, y + high / 2, 0);
 
 /** Six-sided columns of basalt, highest in the middle. */
-function basalt() {
+function basalt(stone) {
   const parts = [];
   const r = 0.17;
   for (let i = -5; i <= 5; i++)
@@ -33,11 +35,11 @@ function basalt() {
       );
     }
   for (const part of parts) part.computeVertexNormals();
-  return join(parts, new THREE.MeshStandardMaterial({ color: 0x3c4a5e, roughness: 0.62, metalness: 0.12, flatShading: true }));
+  return join(parts, weather(new THREE.MeshStandardMaterial({ color: 0x4a5a72, metalness: 0.12, flatShading: true }), "basalt", stone));
 }
 
 /** A drum with a ring of columns before it, between two broad steps. */
-function rotunda() {
+function rotunda(stone) {
   const marble = [drum(0.84, 0.84, 0.09, 0), drum(0.8, 0.8, 0.08, 0.09), drum(0.62, 0.6, 0.68, 0.17), drum(0.78, 0.8, 0.09, 0.82), drum(0.82, 0.82, 0.07, 0.91)];
   const gold = [];
   for (let i = 0; i < 14; i++) {
@@ -48,7 +50,7 @@ function rotunda() {
   }
   for (const [r, y] of [[0.823, 0.945], [0.843, 0.05]]) gold.push(new THREE.TorusGeometry(r, 0.012, 6, 64).rotateX(Math.PI / 2).translate(0, y, 0));
   const podium = new THREE.Group();
-  podium.add(join(marble, new THREE.MeshStandardMaterial({ color: 0xa8987f, roughness: 0.48 })));
+  podium.add(join(marble, weather(new THREE.MeshStandardMaterial({ color: 0xb5a58c }), "marble", stone)));
   podium.add(join(gold, new THREE.MeshStandardMaterial({ color: 0xffbe55, roughness: 0.28, metalness: 0.95 })));
   return podium;
 }
@@ -72,7 +74,7 @@ function around(seat, steps) {
 }
 
 /** Cliffs of basalt that rise behind Asgard like the pipes of an organ. */
-function cliffs() {
+function cliffs(stone) {
   const parts = [];
   for (const { x, z, near, k, n } of around(0, 3))
     for (let i = 0; i < 3; i++) {
@@ -86,11 +88,11 @@ function cliffs() {
         new THREE.CylinderGeometry(r, r * 0.7, high + deep, 6).translate(x + Math.cos(a) * 0.3, (high - deep) / 2, z + Math.sin(a) * 0.3),
       );
     }
-  return [join(parts, new THREE.MeshStandardMaterial({ color: 0x475a78, roughness: 0.5, metalness: 0.15, flatShading: true }))];
+  return [join(parts, weather(new THREE.MeshStandardMaterial({ color: 0x52688a, metalness: 0.15, flatShading: true }), "basalt", stone))];
 }
 
 /** A colonnade of giants behind Olympus. Some of it has fallen in old wars. */
-function colonnade() {
+function colonnade(stone) {
   const marble = [];
   const gold = [];
   const home = placeOf(BASES[1]);
@@ -132,7 +134,7 @@ function colonnade() {
     gold.push(beam(0.64, 0.05, 0.285));
   });
   return [
-    join(marble, new THREE.MeshStandardMaterial({ color: 0xa39178, roughness: 0.5 })),
+    join(marble, weather(new THREE.MeshStandardMaterial({ color: 0xb3a187 }), "marble", stone)),
     join(gold, new THREE.MeshStandardMaterial({ color: 0xffbe55, roughness: 0.28, metalness: 0.95 })),
   ];
 }
@@ -176,7 +178,7 @@ function bifrost(high) {
       vec3 c = clamp(abs(fract(at.x * .8 + vec3(0., .667, .333)) * 6. - 3.) - 1., 0., 1.);
       float flow = .72 + .28 * sin(at.y * 46. - time * 2.2 + sin(at.x * 9.) * 1.2);
       float edge = smoothstep(0., .12, at.x) * smoothstep(1., .88, at.x);
-      gl_FragColor = vec4((c * .85 + .1) * edge * flow * smoothstep(0., .05, at.y) * smoothstep(1., .35, at.y) * .3, 1.);`),
+      gl_FragColor = vec4((c * .85 + .1) * edge * flow * smoothstep(.01, .13, at.y) * smoothstep(1., .35, at.y) * .3, 1.);`),
   );
 }
 
@@ -196,11 +198,16 @@ function crown(high) {
   return disc;
 }
 
-/** Both homes, in the order of the seats. `userData.high` is how high they are. */
-export function createHomes({ camera, calm, onTick }, group) {
-  const realms = [cliffs(), colonnade()].map((parts) => new THREE.Group().add(...parts));
+/**
+ * Both homes, in the order of the seats, and the windows through them. `userData.high`
+ * is how high they are, `stone` the picture of stone and the time for its light.
+ */
+export function createHomes(stage, group, stone) {
+  const { camera, calm, onTick } = stage;
+  const realms = [cliffs(stone), colonnade(stone)].map((parts) => new THREE.Group().add(...parts));
   for (const realm of realms) realm.traverse((part) => (part.castShadow = part.receiveShadow = part.isMesh));
   group.add(...realms);
+  const peek = createPeek(stage, () => homes);
   const homes = BASES.map((hex, seat) => {
     const home = new THREE.Group();
     const body = new THREE.Group();
@@ -210,17 +217,21 @@ export function createHomes({ camera, calm, onTick }, group) {
       ["asgard", 2.356, 0.84, 1.04, 0.74, 3.35, 0x7fc4ff, 1.0],
       ["olympus", 0.6, 0.54, 1.28, 0.98, 3.05, 0xffa040, -1.0],
     ][seat];
-    const podium = seat ? rotunda() : basalt();
-    podium.traverse((part) => (part.castShadow = part.receiveShadow = part.isMesh));
+    const podium = (seat ? rotunda : basalt)(stone);
+    podium.traverse((part) => {
+      if (part.isMesh) peek.wear(part.material);
+      part.castShadow = part.receiveShadow = part.isMesh;
+    });
     body.add(podium);
     // Its fire casts no shadow: that would cost six pictures.
     const lamp = new THREE.PointLight(fire, 3.4, 4.2);
     lamp.position.set(spot, 0.75, 0.25);
     const sign = seat ? crown(high) : bifrost(high);
     sign.renderOrder = 4;
+    peek.thin(sign.material);
     home.add(lamp, sign);
     home.userData = { high, body, sign, sunk: -high * 0.62 };
-    createBuilding(id).then((building) => {
+    createBuilding(id, peek.wear).then((building) => {
       building.scale.set(big, big * tall, big);
       building.rotation.y = turn;
       building.position.y = foot;
@@ -243,5 +254,5 @@ export function createHomes({ camera, calm, onTick }, group) {
     for (const { userData } of homes) userData.sign.material.uniforms.time.value = time;
     homes[1].userData.sign.rotation.y = time * 0.09;
   });
-  return homes;
+  return { homes, peek };
 }

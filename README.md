@@ -31,10 +31,10 @@ be played on either, and changed over at any moment. Browsers without 3D get the
 | `game/pantheons/` | One file per pantheon with its cards. An expansion starts here |
 | `game/lesson.js` | The guided first game: its words, its positions, and what each step allows |
 | `server/` | Tables, seats, clocks and saving for online play ([docs/net-api.md](docs/net-api.md)) |
-| `web/` | The page: 3D table (`web/table/`), strategic map (`web/map/`), teacher (`web/lesson/`), figures (`web/figures/`), art, sounds |
+| `web/` | The page: 3D table (`web/table/`), strategic map (`web/map/`), teacher (`web/lesson/`), figures (`web/figures/`), art, sounds, music |
 | `mac/` | The Mac app: a window around the page, which runs the launcher |
 | `tools/figures/` | How the painted figures are made |
-| `tools/sounds/` | How the sounds are made; who recorded them: `web/sounds/CREDITS.md` |
+| `tools/sounds/` | How the sounds and the music are made; where they come from: `web/sounds/CREDITS.md`, `web/music/CREDITS.md` |
 | `docs/rulings.md` | How open rules questions were settled |
 
 ## Checking

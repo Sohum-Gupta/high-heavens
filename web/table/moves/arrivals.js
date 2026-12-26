@@ -2,7 +2,9 @@
 // but still unseen), the place `at`, and two calls:
 //
 //   call()       starts the god's own sound. It is built so that the god touches
-//                down UNTIL seconds later; so plan the landing by it.
+//                down UNTIL seconds later; so plan the landing by it. What is
+//                in it already (Hephaestus' anvil, Hel's ghosts) needs no other
+//                sound here: the same recording twice at once sounds hollow.
 //   touch(how)   the god is there: the stones jump, and what lay there breaks.
 //
 // It ends when the god stands. What is still in the air then fades by itself.
@@ -191,7 +193,6 @@ export const arrivals = {
     appear(t, god, 0.4, color, { twist: -2.6, yaw: -6 });
     t.pose(god, { twist: 0, yaw: 0 }, 0.5, easeOut);
     await t.wait(UNTIL - 0.425);
-    t.sound("laugh");
     t.rise(at, { count: 60, color, up: 2.8, big: 0.1, wide: 0.7 });
     touch({ color, heavy: false });
     // Two false images step aside and are gone.
@@ -285,7 +286,6 @@ export const arrivals = {
   async hel(t, god, at, { call, touch }) {
     const { color } = god.style;
     call();
-    t.sound("ghost");
     t.pool(at, { color: 0x03010a, rim: 0x3f6f9c, big: 1.5, seconds: 2.1 });
     range(11, (i) => {
       const spike = t.propOf("iceTooth");
@@ -479,7 +479,6 @@ export const arrivals = {
     // One blow from below, and it is gravel.
     end();
     const high = over(at, 2.7);
-    t.sound("hit", { key: "hammer", n: 5 });
     t.flare(high, blue, 2.6, 0.35);
     for (const big of [0.3, 0.17, 0.1]) t.rubble(high, { count: big > 0.2 ? 7 : 22, color: 0x6f7488, force: 3.6, up: 2.4, from: 0.7, big });
     t.dust(high, { count: 16, force: 2.2, color: 0x8a90a8, big: 0.9 });
@@ -525,7 +524,7 @@ export const arrivals = {
       const lean = around(at, 0.75 + i * 1.62, 1.35, 0);
       t.wait(i * 0.165).then(() => {
         t.wait(0.08).then(() => {
-          t.sound("hit");
+          t.sound("trap");
           t.burst(over(spot, 0.1), { count: 26, color, force: 2.2 });
           t.crack(spot, { color, big: 0.8 });
           t.jolt(spot, 0.07, 0.8);
@@ -546,7 +545,6 @@ export const arrivals = {
     await t.pose(god, { y: 0, bx: 0 }, 0.26, easeIn);
     cut();
     touch({ color, big: 1.35 });
-    t.sound("boom");
     t.crack(at, { color, big: 2.1 });
     t.veil(at, { color: 0xffa040, rim, wide: [0.4, 1.5], tall: [0.7, 1.3], seconds: 0.7, flow: 2 });
     t.rise(at, { count: 60, color: 0xff7a2a, wide: 1.1, up: 2.4, big: 0.09 });
@@ -608,7 +606,6 @@ export const arrivals = {
     await t.wait(0.4);
     appear(t, god, 0.2, gold, {});
     await t.wait(UNTIL - 0.4);
-    t.sound("clang");
     touch({ color: gold });
     t.ward(over(at, 0.85), gold, { big: 1.1, seconds: 0.8, dir: vec(0, 0, -1) });
     t.glow(god, gold, 1.2, 0.7);
@@ -739,7 +736,6 @@ export const arrivals = {
       anvil.scale.setScalar(1.15 * Math.min(1, n * 14, (1 - n) * 6));
     });
     const blow = (n) => {
-      t.sound("forge");
       t.flare(over(front, 0.75), 0xffa04a, 1.2 + n * 0.3);
       t.shine(front, orange, 1);
       t.burst(over(front, 0.72), { count: 34 + n * 14, color: 0xffa03a, force: 3, up: 3, fall: 8, big: 0.06, life: 1 });
@@ -918,7 +914,6 @@ export const arrivals = {
   async poseidon(t, god, at, { call, touch }) {
     const { color } = god.style;
     call();
-    t.sound("wave");
     t.pool(at, { color: 0x04263f, rim: color, big: 1.9, seconds: 2 });
     const water = { color: 0x9fe4ff, rim: 0x0a62b4, flow: 2.6, soft: 0.35 };
     t.veil(at, { ...water, wide: [1.1, 0.75], tall: [0.4, 3.6], bands: 3, twist: 1.5, rough: 0.5, seconds: 0.85 });
@@ -944,7 +939,6 @@ export const arrivals = {
     await t.pose(god, { y: 1.5 }, 0.25, easeOut);
     await t.pose(god, { y: 0 }, UNTIL - 0.47, easeIn);
     touch({ color, big: 1.3 });
-    t.sound("splash");
     for (const [wide, tall, wait] of [[2.5, 1.2, 0], [2, 0.8, 0.1]]) t.wait(wait).then(() => t.veil(at, { ...water, wide: [0.5, wide], tall: [0.6, tall], top: 1.12, seconds: 0.85, rough: 0.55, soft: 0.6, power: 0.6 }));
     for (let i = 0; i < 90; i++) {
       const a = Math.random() * TAU;

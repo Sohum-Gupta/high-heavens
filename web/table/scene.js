@@ -162,6 +162,36 @@ export function createScene(canvas, { graphics = "auto" } = {}) {
     if (glide.at === 1) glide = null;
   }
 
+  // The camera leans towards a great moment and comes back, and on the way in it
+  // sways slowly. This lies on top of the view the player has chosen: it is
+  // taken off before every step, so that the view itself never wanders.
+  const lean = { on: false, k: 0, want: 0, pull: 1.4, at: new THREE.Vector3(), orbit: 0, turn: 0, sway: 0 };
+  const chosen = { at: new THREE.Vector3(), facing: new THREE.Quaternion() };
+  const [aim, around, UP] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(0, 1, 0)];
+  function upright() {
+    if (!lean.on) return;
+    camera.position.copy(chosen.at);
+    camera.quaternion.copy(chosen.facing);
+    lean.on = false;
+  }
+  function leaning(dt, seconds) {
+    if (calm) return;
+    lean.k += (lean.want - lean.k) * Math.min(1, dt * (lean.want ? lean.pull : 1.1));
+    lean.sway += ((looking.name === "door" && atHome ? 1 : 0) - lean.sway) * Math.min(1, dt * 1.5);
+    lean.turn = lean.want && lean.orbit ? lean.turn + dt * lean.orbit : lean.turn * Math.max(0, 1 - dt);
+    const turn = Math.sin(seconds * 0.16) * 0.055 * lean.sway + lean.turn;
+    if (lean.k < 0.002 && Math.abs(turn) < 0.0004) return;
+    chosen.at.copy(camera.position);
+    chosen.facing.copy(camera.quaternion);
+    lean.on = true;
+    aim.copy(controls.target).lerp(lean.at, Math.min(1, lean.k * 1.3));
+    around.copy(camera.position).lerp(lean.at, lean.k).sub(aim).applyAxisAngle(UP, turn);
+    camera.position.copy(aim).add(around);
+    // Straight above there is no upright to keep.
+    if (Math.hypot(around.x, around.z) > 1) camera.lookAt(aim);
+    camera.updateMatrixWorld();
+  }
+
   // --- picture -------------------------------------------------------------
   let composer = null;
   let bloom = null;
@@ -183,6 +213,9 @@ export function createScene(canvas, { graphics = "auto" } = {}) {
 
   let atHome = true;
   controls.addEventListener("start", () => {
+    // Whoever takes hold of the view goes on from what they see.
+    if (lean.on) controls.target.copy(aim);
+    Object.assign(lean, { on: false, k: 0, want: 0, turn: 0, sway: 0 });
     atHome = false;
     glide = null;
   });
@@ -214,8 +247,10 @@ export function createScene(canvas, { graphics = "auto" } = {}) {
     dome.material.uniforms.flash.value = flash * 0.4;
     space.tick(now / 1000, flash, canvas.height);
     moon.intensity = 1.7 + flash * 9;
+    upright();
     if (glide) gliding(dt);
     controls.update();
+    leaning(dt, now / 1000);
     lamp.position.copy(camera.position);
     lamp.intensity = Math.max(0, (-camera.position.x / camera.position.length()) * 1.9);
     shake = Math.max(0, shake - dt * 1.4);
@@ -372,6 +407,10 @@ export function createScene(canvas, { graphics = "auto" } = {}) {
     /** For weak graphics: smaller pictures of everything. */
     weak,
     prepare,
+    /** Whether edges are smoothed, by several samples for each dot. */
+    get smooth() {
+      return !!composer?.renderTarget1.samples;
+    },
     heat,
     /** Adds something that is drawn once before the table is first seen. */
     warm: (thing) => early.add(thing),
@@ -402,9 +441,19 @@ export function createScene(canvas, { graphics = "auto" } = {}) {
     },
     shake: (n) => (shake = Math.max(shake, n)),
     flash: (n) => (flash = Math.max(flash, n)),
+    /**
+     * Leans towards a place, `near` of the way (0 to 1), until it is called without
+     * one. `orbit` goes round it, in radians a second. Not in the view from above.
+     */
+    lean(at, { near = 0.14, pull = 1.4, orbit = 0 } = {}) {
+      if (looking.name === "above" || (at && !atHome)) at = null;
+      lean.want = at ? near : 0;
+      if (at) Object.assign(lean, { pull, orbit }).at.copy(at);
+    },
     /** Looks from "board", "above" or "behind", which needs a side. */
     look(name = looking.name, side = looking.side) {
       looking = { name, side };
+      lean.want = 0;
       atHome = true;
       goHome(true);
     },
