@@ -5,9 +5,13 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { BUILDINGS, FIGURES } from "../figures/list.js";
+import { CARDS } from "../../game/cards.js";
 import { FOOT, groundOf } from "./rocks.js";
 
+MeshoptDecoder.useWorkers?.(2);
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+// Unpacked beside the game. The colours stay as they are in the file.
+const pictures = new THREE.ImageBitmapLoader().setOptions({ premultiplyAlpha: "none", colorSpaceConversion: "none" });
 /** The models stand on a round base of radius 1. On the table it is this big. */
 const SCALE = 0.56;
 
@@ -162,22 +166,70 @@ const loadMap = async (path) => {
   return map;
 };
 
+/**
+ * The scene that shows the figures. It gets them ready, and knows whether the
+ * graphics are weak.
+ */
+let scene = { weak: false, prepare: async () => {}, heat: async () => {} };
+export const workFor = (it) => (scene = it);
+/** Over a line from somebody else's computer the light copies come first. */
+const FAR = !["localhost", "127.0.0.1", "[::1]"].includes(globalThis.location?.hostname);
+
+/** Fetches a model and its painting; the light copies are in figures/small/. */
+async function fetchShape(id, small) {
+  const path = `figures/${small ? "small/" : ""}${id}`;
+  const [{ scene: model }, image] = await Promise.all([loader.loadAsync(`${path}.glb`), pictures.loadAsync(`${path}.webp`)]);
+  const map = new THREE.Texture(image);
+  Object.assign(map, { colorSpace: THREE.SRGBColorSpace, anisotropy: 8, flipY: false, needsUpdate: true });
+  // The graphics card has it then; the unpacked picture would only fill the memory.
+  map.onUpdate = () => image.close();
+  let mesh = null;
+  model.updateMatrixWorld(true);
+  model.traverse((part) => (mesh = part.isMesh ? part : mesh));
+  // The model is packed into whole numbers; the matrix unpacks its place.
+  return { geometry: mesh.geometry, matrix: mesh.matrixWorld.clone(), map, small };
+}
+
+/** Who wears the shape of a god: they change when the full one comes. */
+const worn = new Map(); // id -> Set of functions
 const shapes = new Map();
 /** The shape and the painting of a god, loaded once. */
 function shapeOf(id) {
-  if (!shapes.has(id))
-    shapes.set(
-      id,
-      Promise.all([loader.loadAsync(`figures/${id}.glb`), loadMap(`figures/${id}.webp`)]).then(([{ scene }, map]) => {
-        map.flipY = false;
-        let mesh = null;
-        scene.updateMatrixWorld(true);
-        scene.traverse((part) => (mesh = part.isMesh ? part : mesh));
-        // The model is packed into whole numbers; this unpacks its place.
-        return { geometry: mesh.geometry, matrix: mesh.matrixWorld.clone(), map };
-      }),
-    );
+  if (!shapes.has(id)) {
+    const coming = fetchShape(id, scene.weak || FAR);
+    shapes.set(id, coming);
+    coming.catch(() => shapes.delete(id)); // the next time may have more luck
+  }
   return shapes.get(id);
+}
+/** Dresses a mesh in the shape of a god, now and whenever a better one comes. */
+function wear(id, mesh, shape, { size = 1, foot = 0 } = {}) {
+  const dress = ({ geometry, matrix, map }) => {
+    mesh.geometry = geometry;
+    mesh.material.map = mesh.material.bumpMap = map;
+    matrix.decompose(mesh.position, mesh.quaternion, mesh.scale);
+    mesh.scale.multiplyScalar(size);
+    mesh.position.multiplyScalar(size);
+    mesh.position.y += foot;
+  };
+  dress(shape);
+  if (!worn.has(id)) worn.set(id, new Set());
+  worn.get(id).add(dress);
+  mesh.material.addEventListener("dispose", () => worn.get(id).delete(dress));
+  return mesh;
+}
+/** The full shape in place of the light copy. */
+async function better(id) {
+  const old = await shapeOf(id);
+  const shape = await fetchShape(id, false);
+  // Its painting goes to the graphics card between two moves.
+  const trial = paint(shape.map);
+  await scene.heat(() => new THREE.Mesh(shape.geometry, trial));
+  trial.dispose();
+  shapes.set(id, Promise.resolve(shape));
+  for (const dress of worn.get(id) ?? []) dress(shape);
+  old.map.dispose();
+  old.geometry.dispose();
 }
 
 async function picture(id) {
@@ -193,9 +245,9 @@ async function picture(id) {
 /** A painted building, 3 high like the gods. Fails when there is none. */
 export async function createBuilding(id) {
   if (!BUILDINGS.includes(id)) throw new Error("no model");
-  const { geometry, matrix, map } = await shapeOf(id);
-  const mesh = new THREE.Mesh(geometry, paint(map, 0, GLOW[id]));
-  mesh.applyMatrix4(matrix);
+  const shape = await shapeOf(id);
+  const mesh = wear(id, new THREE.Mesh(shape.geometry, paint(shape.map, 0, GLOW[id])), shape);
+  await scene.prepare(mesh);
   return new THREE.Group().add(mesh);
 }
 
@@ -213,29 +265,71 @@ export function createFigure(id, pantheon) {
   const ground = groundOf(id, pantheon);
   for (const part of ground) enchant(part.material, look);
   add(...ground);
-  const statue = ({ geometry, matrix, map }) => {
-    const mesh = new THREE.Mesh(geometry, enchant(paint(map, 0.11, GLOW[id]), look, true));
-    mesh.applyMatrix4(matrix);
-    const size = id === "hermes" ? 1.2 : 1; // his raised arms count in his height
-    mesh.scale.multiplyScalar(size);
-    mesh.position.multiplyScalar(size);
-    mesh.position.y += FOOT + 0.02;
+  const statue = async () => {
+    const shape = await shapeOf(id);
+    // Hermes' raised arms count in his height.
+    const mesh = wear(id, new THREE.Mesh(shape.geometry, enchant(paint(shape.map, 0.11, GLOW[id]), look, true)), shape, { size: id === "hermes" ? 1.2 : 1, foot: FOOT + 0.02 });
+    if (!ready.has(id)) await scene.prepare(mesh);
+    ready.add(id);
     return mesh;
   };
-  figure.userData.ready = (FIGURES.includes(id) ? shapeOf(id).then(statue) : Promise.reject())
+  figure.userData.ready = (FIGURES.includes(id) ? statue() : Promise.reject())
     .catch(() => picture(id).then((flat) => (enchant(flat.material, look), flat)))
     .then(add, () => {});
   return figure;
 }
 
+const ready = new Set(); // gods whose shader and painting the graphics card has
 let waiting = [];
-let fetching = false;
-/** Fetches models ahead, one by one, so that a god never enters late. The last ones asked for go first. */
-export async function loadFigures(ids) {
+const asked = new Set(BUILDINGS);
+const full = new Set();
+let lanes = 0;
+/** The next one that is in use as a light copy only. */
+async function nextBetter() {
+  if (scene.weak || !FAR) return null;
+  for (const [id, coming] of shapes) {
+    if (full.has(id) || !(asked.has(id) || worn.get(id)?.size)) continue;
+    full.add(id);
+    if ((await coming.catch(() => null))?.small) return id;
+  }
+  return null;
+}
+/**
+ * Fetches models ahead, so that a god never enters late, and gets them ready for
+ * the first time they are seen. The last ones asked for go first. When all are
+ * there, those in use get their full shape.
+ */
+export async function loadFigures(ids, { soon = false } = {}) {
+  if (soon) for (const id of ids) asked.add(id);
   const wanted = ids.filter((id) => FIGURES.includes(id) && !shapes.has(id));
   waiting = [...wanted, ...waiting.filter((id) => !wanted.includes(id))];
-  if (fetching) return;
-  fetching = true;
-  while (waiting.length) await shapeOf(waiting.shift()).catch(() => {});
-  fetching = false;
+  if (lanes >= 2) return;
+  lanes += 1;
+  try {
+    while (true) {
+      const id = waiting.shift();
+      if (id) {
+        if (shapes.has(id)) continue;
+        await shapeOf(id).catch(() => {});
+        getReady(id);
+      } else {
+        const again = await nextBetter();
+        if (!again) break;
+        await better(again).catch(() => {});
+      }
+    }
+  } finally {
+    lanes -= 1;
+  }
+}
+/** Builds the figure once and throws it away: what it is made of stays. */
+function getReady(id) {
+  let figure;
+  scene
+    .heat(async () => {
+      figure = createFigure(id, CARDS[id].pantheon);
+      await figure.userData.ready;
+      return figure;
+    })
+    .then(() => figure?.traverse((part) => part.isMesh && part.material.dispose()));
 }

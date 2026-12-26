@@ -442,6 +442,7 @@ export function createEffects(stage) {
   );
   rocks.castShadow = true;
   rocks.frustumCulled = false;
+  rocks.setColorAt(0, new THREE.Color()); // or the first rubble would need another shader
   rocks.count = 0;
   scene.add(rocks);
   const pieces = [];
@@ -505,6 +506,7 @@ export function createEffects(stage) {
       transparent: true,
       depthWrite: false,
       side: THREE.DoubleSide,
+      forceSinglePass: true, // light adds up in any order
       blending: THREE.AdditiveBlending,
     });
   /** Puts something into the world; the answer takes it out again. */
@@ -842,27 +844,20 @@ export function createEffects(stage) {
   }
 
   // Everything is drawn once, out of sight, so that the first blow of a game does
-  // not wait for the graphics card.
-  const warm = new THREE.Group();
-  const shapes = { ward: bubble, globe: bubble, pillar: shaft };
-  for (const [name, mould] of Object.entries(MOULDS)) warm.add(new THREE.Mesh(shapes[name] ?? flat, mould));
-  const strips = flat.clone().setAttribute("color", new THREE.BufferAttribute(new Float32Array(12), 3));
+  // not wait for the graphics card. What a shader is built for depends on whether
+  // the shape has normals, so these shapes have what the effects have.
+  const shapes = { ward: bubble, globe: bubble, pillar: shaft, slash: strokeShape(3.4, 0.25), veil: tube };
+  for (const [name, mould] of Object.entries(MOULDS)) stage.warm(new THREE.Mesh(shapes[name] ?? flat, mould));
+  const strips = flat.clone().setAttribute("color", new THREE.BufferAttribute(new Float32Array(12), 3)).deleteAttribute("normal");
   const lined = shining(0);
   lined.vertexColors = true;
-  const mapped = shining(0);
-  mapped.map = sealOf("norse");
-  sealOf("greek");
-  warm.add(new THREE.Mesh(flat, shining(0)), new THREE.Mesh(strips, lined), new THREE.Mesh(flat, mapped));
-  warm.position.y = -30;
-  warm.scale.setScalar(0.001);
-  warm.traverse((one) => (one.frustumCulled = false));
-  scene.add(warm);
-  let pictures = 0;
-  const cool = onTick(() => {
-    if (++pictures < 4) return;
-    scene.remove(warm);
-    cool();
-  });
+  stage.warm(new THREE.Mesh(flat, shining(0)));
+  stage.warm(new THREE.Mesh(strips, lined));
+  for (const kind of ["norse", "greek"]) {
+    const mapped = shining(0);
+    mapped.map = sealOf(kind);
+    stage.warm(new THREE.Mesh(flat, mapped));
+  }
 
   return {
     calm,
@@ -891,7 +886,6 @@ export function createEffects(stage) {
     missile,
     shine,
     show,
-    warm: (thing) => warm.add(thing),
     clock: () => clock,
     shake: (n) => !calm && stage.shake(n),
     flash: (n) => !calm && stage.flash(n),

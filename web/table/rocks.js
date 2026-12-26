@@ -37,7 +37,8 @@ function tinted(geometry, color) {
   const plain = geometry.index ? geometry.toNonIndexed() : geometry;
   plain.deleteAttribute("uv");
   const n = plain.attributes.position.count;
-  plain.setAttribute("color", new THREE.BufferAttribute(new Float32Array(n * 3).map((_, i) => color.toArray()[i % 3]), 3));
+  const tint = color.toArray();
+  plain.setAttribute("color", new THREE.BufferAttribute(new Float32Array(n * 3).map((_, i) => tint[i % 3]), 3));
   return plain;
 }
 
@@ -69,6 +70,45 @@ function pillar(shape, top, tilt) {
 }
 
 /**
+ * Finds the two stones nearest to a point fast: they lie sorted in the squares of
+ * a grid, and the search ends when nothing nearer can come.
+ */
+function sorted(stones) {
+  const wide = Math.sqrt(4 / stones.length); // about one stone in each square
+  const across = Math.ceil(2 / wide);
+  const column = (n) => Math.min(across - 1, Math.max(0, Math.floor((n + 1) / wide)));
+  const squares = Array.from({ length: across * across }, () => []);
+  for (const stone of stones) squares[column(stone.y) * across + column(stone.x)].push(stone);
+  const found = { near: 0, next: 0, first: null, second: null };
+  return (x, y) => {
+    let [near, next, first, second] = [Infinity, Infinity, stones[0], stones[0]];
+    const [cx, cy] = [column(x), column(y)];
+    for (let reach = 0; reach <= across; reach++) {
+      for (let j = Math.max(0, cy - reach); j <= Math.min(across - 1, cy + reach); j++)
+        for (let i = Math.max(0, cx - reach); i <= Math.min(across - 1, cx + reach); i++) {
+          if (Math.max(Math.abs(i - cx), Math.abs(j - cy)) !== reach) continue;
+          for (const stone of squares[j * across + i]) {
+            const [dx, dy] = [x - stone.x, y - stone.y];
+            const d = dx * dx + dy * dy;
+            if (d < near) {
+              next = near;
+              second = first;
+              near = d;
+              first = stone;
+            } else if (d < next) {
+              next = d;
+              second = stone;
+            }
+          }
+        }
+      // Whatever is farther out is at least this far away.
+      if (next <= (reach * wide) ** 2) break;
+    }
+    return Object.assign(found, { near: Math.sqrt(near), next: Math.sqrt(next), first, second });
+  };
+}
+
+/**
  * Craggy ground, shaped like a sculptor would cut it: big tilted faces, broken
  * into smaller ones, with an outcrop behind the god and a ragged rim.
  */
@@ -79,15 +119,10 @@ function crag(random, back, dark, light) {
       const turn = i * 2.39996 + (random() - 0.5) * 1.1;
       return { x: Math.cos(turn) * far, y: Math.sin(turn) * far, up: (random() - 0.5) * rise, tx: (random() - 0.5) * tilt, ty: (random() - 0.5) * tilt, tone: random() };
     });
-  const faces = [scatter(24, 0.5, 0.11), scatter(120, 0.7, 0.036), scatter(420, 0.8, 0.012)];
+  const faces = [scatter(24, 0.5, 0.11), scatter(120, 0.7, 0.036), scatter(420, 0.8, 0.012)].map(sorted);
   // The height of the face a point lies on, sloping steeply over to the next one.
   const cut = (stones, x, y, soft) => {
-    let [near, next, first, second] = [9, 9, stones[0], stones[0]];
-    for (const stone of stones) {
-      const d = Math.hypot(x - stone.x, y - stone.y);
-      if (d < near) [next, second, near, first] = [near, first, d, stone];
-      else if (d < next) [next, second] = [d, stone];
-    }
+    const { near, next, first, second } = stones(x, y);
     const on = (stone) => stone.up + (x - stone.x) * stone.tx + (y - stone.y) * stone.ty;
     const gap = Math.min(1, (next - near) / soft);
     const mix = 0.5 + 0.5 * gap;
