@@ -122,6 +122,7 @@ export const acts = {
     t.sound("hurt", { by: id, n });
     const hard = Math.min(1, 0.4 + n * 0.14);
     t.throwRings(god, "health", n, dir);
+    god.limbs?.to(t.run, "hurt", 0.09, { how: easeOut }).then(() => god.limbs.to(t.run, "rest", 0.5));
     god.health = Math.max(0, god.health - n);
     t.glow(god, color ?? 0xff5030, 0.35, 0.3);
     t.burst(chest(god, 0.5), { count: 8 + n * 6, color: 0xff2a2a, dir, force: 2.2, up: 1.8, big: 0.08 });

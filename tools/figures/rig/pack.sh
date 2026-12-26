@@ -1,0 +1,2 @@
+set -e; g=$1; cd /tmp/w; timeout 60 python3 try1.py $g; /root/.npm/_npx/d29f84f33685fd25/node_modules/.bin/gltfpack -i $g-rig.glb -o /home/user/high-heavens/web/figures/$g.glb -cc -kn -kv -vp 13 -vn 9 -vtf
+/root/.npm/_npx/d29f84f33685fd25/node_modules/.bin/gltfpack -i /home/user/high-heavens/web/figures/$g.glb -o /home/user/high-heavens/web/figures/small/$g.glb -si 0.3 -cc -kn -kv -vp 12 -vn 8 -vtf
