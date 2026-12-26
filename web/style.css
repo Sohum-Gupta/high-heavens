@@ -152,7 +152,7 @@ footer:has(.hand .card:not(.chosen):hover) .ask { opacity: 0; }
 .ask p { padding: 5px 44px; text-align: center; font-weight: 700; text-shadow: 0 1px 4px #000; background: linear-gradient(90deg, #080b1a00, #080b1ae0 18%, #080b1ae0 82%, #080b1a00); border: solid; border-width: 1px 0; border-image: linear-gradient(90deg, #0000, var(--line) 25%, var(--line) 75%, #0000) 1; }
 .ask:empty { display: none; }
 .legend i { display: inline-block; width: 13px; height: 15px; margin: 0 5px 0 14px; vertical-align: -2px; background: var(--c); clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); }
-.ask:has(button small) { padding-bottom: 8px; } .ask button { padding: 0.7em 1.7em; } .ask button:has(small) { padding: 0.46em 2.1em; } .ask button small { display: block; max-width: 60em; margin-top: 2px; font: 700 14px/1.05 Alegreya; letter-spacing: 0; text-wrap: balance; }
+.ask:has(button small) { padding-bottom: 8px; } .ask button { padding: 0.7em 1.7em; } .ask button:has(small) { --wide: 9px; padding: 0.46em 2em 0.6em; } .ask button small { display: block; max-width: 60em; margin-top: 2px; font: 700 14px/1.05 Alegreya; letter-spacing: 0; text-wrap: balance; }
 .ask .many { display: flex; flex-wrap: wrap; gap: 4px 6px; flex-basis: 100%; justify-content: center; } .ask .many button { padding: 0.55em 1.5em; }
 .ask .seen { display: flex; gap: 16px; flex-basis: 100%; justify-content: center; }
 .ask .seen .card { --card: 226px; padding: 0; border-image: none; } .ask .seen .card:hover { filter: brightness(1.12); }
