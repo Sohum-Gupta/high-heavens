@@ -1,10 +1,12 @@
 // Everything the table says about cards, choices and events.
 import { BASES } from "../game/board.js";
 import { CARDS, PANTHEONS } from "../game/cards.js";
-import { BASE_HEALTH } from "../game/state.js";
+import { BASE_HEALTH, groundAt, standingAt } from "../game/state.js";
+import { forecast } from "./forecast.js";
 
 const PLAYED = ["norse", "greek"];
 export const SIDES = PLAYED.map((p) => PANTHEONS[p].name);
+const ARMIES = ["The Norse", "The Greeks"];
 export const HOMES = ["Asgard", "Olympus"];
 export const name = (id) => CARDS[id]?.name ?? "";
 const list = (words) => words.join(" and ");
@@ -19,14 +21,48 @@ function aim(target) {
 function outcome({ target, power }, view, ranged) {
   if (target.kind === "base") {
     const left = view.seats[target.seat].base - power;
-    return left > 0 ? `leaves ${left}` : "destroys it";
+    return left > 0 ? `${left} health left` : "destroys it";
   }
-  if (target.kind !== "god") return "";
+  if (target.kind !== "god") {
+    const left = groundAt(view, target.hex)[target.kind] - power;
+    return left > 0 ? `${left} of it left` : "breaks it";
+  }
   const god = view.gods[target.god];
   if (CARDS[god.id].immune && !ranged) return "does nothing";
   const left = god.health - Math.max(0, power - god.armor);
   if (left === god.health) return "armor stops it";
-  return left > 0 ? `leaves ${left}` : "a killing blow";
+  return left > 0 ? `${left} health left` : "a killing blow";
+}
+
+/** What a choice does to everybody, in a few words each. `but` are gods that were named already. */
+function effects(choice, view, but = []) {
+  const events = forecast(view, choice);
+  const whose = (id) => `${view.gods[id]?.seat === view.turn.seat ? "your " : ""}${name(id)}`;
+  const lost = new Map();
+  const homes = [0, 0];
+  const other = [];
+  for (const e of events) {
+    if (e.type === "damage") lost.set(e.god, (lost.get(e.god) ?? 0) + e.n);
+    else if (e.type === "base") homes[e.seat] += e.n;
+    else if (e.type === "gain") other.push(`${name(e.god)} +${e.n} ${e.what}`);
+    else if (e.type === "heal") other.push(`${name(e.god)} +${e.n} health${view.gods[e.god].fallen ? ", stands up" : ""}`);
+    else if (e.type === "mend") other.push(`${HOMES[e.seat]} +${e.n} health`);
+    else if (e.type === "poison") other.push(`${name(e.god)} +${e.n} poison`);
+    else if (e.type === "disable") other.push(`${whose(e.god)} disabled`);
+    else if (e.type === "trap") other.push(standingAt(view, e.hex) ? `traps ${whose(standingAt(view, e.hex).id)}` : "");
+    else if (e.type === "destroy") other.push(`${standingAt(view, e.hex)?.attack ? whose(standingAt(view, e.hex).id) : "the ring there"} \u22121 attack`);
+    else if (e.type === "smite") other.push(`finishes ${name(e.god)}`);
+    else if (e.type === "consume") other.push(`devours ${name(e.god)}`);
+    else if (e.type === "swap") other.push(`trades places with ${name(e.with)}`);
+    else if (e.type === "morph") other.push(`in place of ${name(e.for)}`);
+    else if (e.type === "return") other.push(`${name(e.card)} comes back to your hand`);
+  }
+  const falls = new Set(events.filter((e) => e.type === "fall").map((e) => e.god));
+  // Beside an attack's own target, only those who lose something are worth a word.
+  const hurt = [...lost].filter(([id, n]) => !but.length || (n && !but.includes(id))).map(([id, n]) => `${whose(id)} ${falls.has(id) ? "falls" : n ? `\u2212${n}` : "unhurt"}`);
+  const walls = homes.map((n, seat) => n && choice.hits?.[0].target.seat !== seat && `${seat === view.turn.seat ? "your " : ""}${HOMES[seat]} \u2212${n}`);
+  const all = [...hurt, ...walls, ...other].filter(Boolean).join(", ");
+  return all || (/earthquake|thunderbolt/i.test(choice.card) && !events.some((e) => e.type === "break") ? "hits nothing" : "");
 }
 
 /** The kinds of chips in the supply: icon, name, what they are for, and from how few on they run low. */
@@ -60,8 +96,8 @@ export function about(view, hex, threats = null) {
   }
   const { armor = 0, attack = 0, trap = 0, arch = 0 } = view.ground[hex] ?? {};
   if (armor || attack) lines.push(`${list([armor && `${armor} armor`, attack && `${attack} attack`].filter(Boolean))} to pick up from a hex beside it`);
-  if (trap) lines.push(`<b>Trap</b> A god in it cannot act. ${trap} damage breaks it.`);
-  if (arch) lines.push(`<b>Column</b> It blocks the way. ${arch} damage breaks it.`);
+  if (trap) lines.push(`<b>Trap.</b> A god in it cannot act. ${trap} damage breaks it.`);
+  if (arch) lines.push(`<b>Column.</b> It blocks the way. ${arch} damage breaks it.`);
   if (threats) lines.push(threats.length ? `<span class="threat">Can be struck here by ${threats.map(name).join(", ")}</span>` : "No enemy god can strike here next");
   return lines.map((text) => `<p>${text}</p>`).join("");
 }
@@ -78,36 +114,32 @@ export function label(choice, view) {
       if (choice.split)
         return [`Split ${choice.hits.map((h) => h.power).join(" + ")}`, choice.hits.map((h) => `${h.power} to ${aim(h.target)}`).join(", ")];
       const [hit] = choice.hits;
-      const verb = choice.shot ? CARDS[choice.god].power : ranged ? "Throw" : "Strike";
-      return [`${verb} for ${hit.power}`, [aim(hit.target), outcome(hit, view, ranged)].filter(Boolean).join(", ")];
+      const verb = choice.shot ? CARDS[choice.god].power : ranged ? "Ranged hit" : "Melee hit";
+      const also = effects(choice, view, [hit.target.god ?? hit.target.kind]);
+      return [`${verb} for ${hit.power}`, [aim(hit.target), outcome(hit, view, ranged), also && `also ${also}`].filter(Boolean).join(", ")];
     }
     case "acquire":
       return [`Take ${list([choice.armor && `${choice.armor} armor`, choice.attack && `${choice.attack} attack`].filter(Boolean))}`, ""];
     case "ability":
       return abilityLabel(choice, view);
     case "power":
-      return [`Play ${name(choice.card)}`, smites(key)];
+      return [`Play ${name(choice.card)}`, effects(choice, view)];
     case "pick":
-      return [name(choice.card), smites(key)];
+      return [name(choice.card), effects(choice, view)];
     case "invoke":
       return ["Bring in", name(choice.card)];
     default:
       return [type, ""];
   }
 }
-function smites(key) {
-  const fallen = key.split(":")[1];
-  return fallen ? `finishes ${list(fallen.split("+").map(name))}` : "";
-}
-const RAISES = { movement: "Movement", melee: "Melee", range: "Range", rangePower: "Ranged power" };
-function abilityLabel({ god, key }, view) {
+const RAISES = { movement: "Movement", melee: "Melee", range: "Range", rangePower: "Range power" };
+function abilityLabel(choice, view) {
+  const { god, key } = choice;
   if (RAISES[key]) return [`${RAISES[key]} +1`, ""];
   const [how, kind] = key.split(" ");
   if (how === "steal") return [`Steal 1 ${kind}`, ""];
   if (how === "give") return [`Give 1 ${kind}`, ""];
-  const many = key.split("+").length;
-  if (god === "poseidon") return ["Trident", `hits ${many} god${many > 1 ? "s" : ""}`];
-  return [CARDS[god].power, smites(key)];
+  return [CARDS[god].power, effects(choice, view)];
 }
 
 /** One line of the record, or null for an event nobody needs to read. */
@@ -169,13 +201,13 @@ export function line(e) {
     case "return":
       return `${name(card)} returns to the ${SIDES[seat]} hand.`;
     case "power":
-      return `${SIDES[seat]} play ${name(card)}.`;
+      return `${ARMIES[seat]} play ${name(card)}.`;
     case "discard":
-      return `${SIDES[seat]} discard ${name(card)}.`;
+      return `${ARMIES[seat]} discard ${name(card)}.`;
     case "draw":
-      return n ? `${SIDES[seat]} draw ${n}.` : null;
+      return n ? `${ARMIES[seat]} draw ${n} card${n > 1 ? "s" : ""}.` : null;
     case "redraw":
-      return `${SIDES[seat]} had no god in hand and drew again.`;
+      return `${ARMIES[seat]} had no god in hand and drew again.`;
     default:
       return null;
   }

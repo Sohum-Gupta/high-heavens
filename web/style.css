@@ -179,6 +179,11 @@ footer:has(.hand .card:hover) .ask { opacity: 0; }
 /* Beside the board */
 .inspect { position: absolute; left: 18px; bottom: 18px; } .inspect .card { --card: clamp(180px, 14.2vw, 260px); animation: come 0.25s cubic-bezier(0.2, 0.8, 0.3, 1); box-shadow: 0 14px 44px #000c; }
 @keyframes come { from { opacity: 0; transform: translateX(-24px) rotate(-3deg); } }
+/* How a god on the board is doing, above its card */
+.state { display: grid; gap: 3px; width: clamp(180px, 14.2vw, 260px); margin-bottom: 7px; padding: 7px 11px; font-size: 15px; line-height: 1.2; background: var(--plate); box-shadow: inset 0 0 0 1px var(--line), 0 6px 20px #0009; } .state p { display: flex; flex-wrap: wrap; gap: 2px 13px; } .state p:has(em) { flex-wrap: nowrap; gap: 3px; } .state p:empty { display: none; } .state em { font-style: normal; } .state span { font-weight: 800; white-space: nowrap; } .state .i { width: 15px; height: 15px; margin-right: 4px; } .state .i.ability { color: var(--gold); }
+.brief .state { display: flex; flex-wrap: wrap; gap: 1px 12px; width: auto; margin: 4px 0 0; padding: 0; font-size: 13px; background: none; box-shadow: none; } .brief .state p { margin: 0; } .brief .state span { margin: 0; }
+/* On a low window it would lie under the buttons at the left. */
+@media (max-height: 800px) and (min-width: 901px) { .inspect > .state { margin-left: 50px; } }
 .brief { display: none; padding: 7px 11px 8px; background: linear-gradient(#1b2240f0, #0d1125f0); box-shadow: inset 0 0 0 1px var(--line), 0 6px 20px #0009; font-size: 13px; line-height: 1.2; }
 .brief b { font: 700 14px/1.2 Cinzel, serif; color: var(--gold); margin-right: 8px; } .brief span { white-space: nowrap; margin-right: 7px; font-weight: 800; } .brief .i { color: #cfd8ea; margin-right: 2px; } .brief .i.health { color: #e8413c; } .brief p { margin-top: 3px; }
 #hud aside { position: absolute; right: 18px; top: 128px; bottom: 210px; display: flex; flex-direction: column; align-items: end; gap: 8px; pointer-events: none; }
@@ -200,6 +205,10 @@ nav button { width: 44px; height: 42px; display: grid; place-items: center; colo
 .menu button { display: grid; grid-template-columns: 24px 1fr; column-gap: 10px; align-items: center; text-align: left; line-height: 1.15; min-width: 206px; padding: 10px 16px 10px 13px; transition: background 0.12s; } .menu button + button { border-top: 1px solid #d6a55833; }
 .menu button:hover { background: #eebf6d30; } .menu .i, .menu .face { grid-row: span 2; width: 24px; height: 24px; color: var(--gold); } .menu b { font: 700 16px/1.15 Cinzel, serif; } .menu small { grid-column: 2; font-weight: 500; font-size: 15px; color: var(--soft); } .menu b:last-child { grid-row: span 2; }
 .menu :is(.melee, .range) .i { color: #ff7460; } .menu .move .i { color: #7cc4ff; }
+/* What a sign or a number means */
+[data-tip] { pointer-events: auto; }
+#hint { position: fixed; left: 0; top: 0; z-index: 9000; pointer-events: none; width: max-content; max-width: min(290px, calc(100vw - 16px)); padding: 6px 12px; font-size: 15px; line-height: 1.25; text-wrap: pretty; background: #0a0e20fa; box-shadow: 0 0 0 1px var(--line), 0 4px 14px #000a; }
+.ask p small { font-size: 16px; font-weight: 500; color: #d9dbe6; }
 .tip { background: #0a0e20f2; box-shadow: 0 0 0 1px var(--line), 0 4px 14px #000a; padding: 5px 13px; width: max-content; max-width: min(350px, calc(100vw - 16px)); font-size: 16px; line-height: 1.25; text-wrap: pretty; z-index: 6; } .tip .about { font-size: 15px; color: #d9dbe6; } .tip .about b { color: #fff; } .tip .threat { color: #ffb3a2; } .tip .key { white-space: nowrap; } .tip .i { color: var(--gold); margin-right: 6px; }
 
 /* A power as it is played */
@@ -280,7 +289,7 @@ nav button { width: 44px; height: 42px; display: grid; place-items: center; colo
   .turn { padding: 8px 20px 7px; margin-top: -6px; gap: 2px; } .turn p { font-size: 14px; } .points, .points img { min-height: 0; height: 25px; }
   /* No room for a whole card beside the board: its words alone, next to the hand. */
   .tools button:not(.end) svg { display: none; }
-  .inspect .card { display: none; } .brief { display: block; }
+  .inspect > :is(.card, .state) { display: none; } .brief { display: block; }
   .inspect { left: auto; right: 152px; bottom: 8px; width: min(330px, calc(100vw - 152px - var(--card) * 5 - 6px)); }
   .hand { padding: 0 146px 0 26px; justify-self: start; } .tools { width: 138px; right: 6px; bottom: 6px; gap: 4px; } .tools button { padding: 0.5em 0.2em; } .tools .end { padding: 0.8em 0.3em; } .tools .end b { font-size: 15px; } .tools .end small { font-size: 13px; }
   #hud nav, #hud aside { top: 92px; } #hud nav { left: 8px; } #hud aside { right: 8px; } .ask { font-size: 16px; } .ask p { padding: 4px 26px; }
