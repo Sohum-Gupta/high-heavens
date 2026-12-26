@@ -124,6 +124,7 @@ const attempt = async (promise) => {
 // --- what can be done now --------------------------------------------------------
 const view = () => ui.state?.view ?? null;
 const mine = () => Boolean(view()?.decision.choices.length) && !ui.curtain && !ui.again;
+scene.steady = mine; // no hex may slip away from under the pointer
 const clear = () => Object.assign(ui, { chosen: null, picks: [], menu: null, other: null });
 
 function choicesNow() {

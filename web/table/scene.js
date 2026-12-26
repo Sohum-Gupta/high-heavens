@@ -393,6 +393,8 @@ export function createScene(canvas, { graphics = "auto" } = {}) {
   const early = new THREE.Group();
   renderer.shadowMap.autoUpdate = false;
   const api = {
+    /** Whether the view must hold still, as somebody is about to click on a hex. */
+    steady: () => false,
     /** Whether something moves on the table. The stage knows. */
     moving: () => true,
     THREE,
@@ -446,7 +448,7 @@ export function createScene(canvas, { graphics = "auto" } = {}) {
      * one. `orbit` goes round it, in radians a second. Not in the view from above.
      */
     lean(at, { near = 0.14, pull = 1.4, orbit = 0 } = {}) {
-      if (looking.name === "above" || (at && !atHome)) at = null;
+      if (looking.name === "above" || (at && (!atHome || api.steady()))) at = null;
       lean.want = at ? near : 0;
       if (at) Object.assign(lean, { pull, orbit }).at.copy(at);
     },
