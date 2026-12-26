@@ -36,6 +36,7 @@ be played on either, and changed over at any moment. Browsers without 3D get the
 | `tools/figures/` | How the painted figures are made |
 | `tools/sounds/` | How the sounds and the music are made; where they come from: `web/sounds/CREDITS.md`, `web/music/CREDITS.md` |
 | `docs/rulings.md` | How open rules questions were settled |
+| `docs/computer.md` | How the computer player thinks, and how the hard one learned |
 
 ## Checking
 
