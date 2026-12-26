@@ -4,7 +4,7 @@ import { CENTRAL } from "../game/board.js";
 import { CARDS } from "../game/cards.js";
 
 import { stayAwake } from "./awake.js";
-import { brief, cardHtml, crest, face, icon, safe, sign } from "./cards.js";
+import { brief, cardHtml, crest, face, homeCard, icon, safe, sign } from "./cards.js";
 import { offers, ownerOf } from "./choices.js";
 import { openDoor } from "./door.js";
 import { GUIDE } from "./guide.js";
@@ -26,8 +26,8 @@ import { createScene } from "./table/scene.js";
 import { createStage } from "./table/stage.js";
 import { createTempo } from "./tempo.js";
 import "./tips.js";
-import { CHIPS } from "../game/state.js";
-import { HOMES, SIDES, SUPPLY, about, deeds, ending, lack, label, line, name } from "./words.js";
+import { BASE_HEALTH, CHIPS } from "../game/state.js";
+import { HOMES, REALMS, SIDES, SUPPLY, about, deeds, ending, lack, label, line, name } from "./words.js";
 
 const $ = (selector) => document.querySelector(selector);
 const [world, tags, hud, cast, herald, front, notes] = ["#world", "#tags", "#hud", "#cast", "#herald", "#front", "#notes"].map($);
@@ -588,10 +588,11 @@ function lookedInto() {
 
 // --- the page over the table -------------------------------------------------------------
 function build() {
+  for (const side of PEOPLE) new Image().src = `art/home-${side}.webp`; // there when somebody opens its card
   hud.innerHTML = `
     <header>
       ${[0, 1].map((seat) => `${seat ? '<div class="middle"><div class="turn"><p></p><div class="points"></div></div><button class="supply" data-do="supply" data-tip="Chips left for both players. Click to see what each is for."></button></div>' : ""}<section class="side ${PEOPLE[seat]}" data-seat="${seat}">
-        ${crest(PEOPLE[seat])}<h2>${HOMES[seat]}</h2><p class="who"></p><p class="time"></p>
+        <button class="home" data-do="home" data-seat="${seat}" tabindex="-1" aria-hidden="true">${crest(PEOPLE[seat])}</button><h2><button class="home" data-do="home" data-seat="${seat}" data-tip="Look at ${HOMES[seat]}">${HOMES[seat]}</button></h2><p class="who"></p><p class="time"></p>
         <div class="life"><i></i><b></b></div><div class="roster"></div><p class="piles"></p></section>`).join("")}
     </header>
     <div class="inspect"></div>
@@ -1027,7 +1028,7 @@ setInterval(() => {
 }, 250);
 
 // --- over everything: passing the device, the end, somebody at the door ----------------------
-let sheet = null; // "menu" or "discard:0"
+let sheet = null; // "menu", "discard:0" or "home:1"
 function drawFront() {
   const { state } = ui;
   const v = state.view;
@@ -1040,6 +1041,9 @@ function drawFront() {
   else if (sheet?.startsWith("discard")) {
     const seat = Number(sheet.slice(-1));
     html = `<div class="sheet wide ${PEOPLE[seat]}"><h1>${SIDES[seat]} discard pile</h1><div class="pile">${v.seats[seat].discard.map((id) => cardHtml(id, { tag: "div" })).join("") || "<p>It is empty.</p>"}</div><button class="main" data-do="close">Close</button></div>`;
+  } else if (sheet?.startsWith("home")) {
+    const seat = Number(sheet.slice(-1));
+    html = `<div class="realm ${PEOPLE[seat]}">${homeCard(PEOPLE[seat], { name: HOMES[seat], ...REALMS[seat] }, v.seats[seat].base, BASE_HEALTH)}<div class="buttons"><button class="main" data-do="close">Back to the game</button></div></div>`;
   } else if (sheet === "guide") html = `<div class="sheet wide"><h1>How to play</h1>${GUIDE}<button class="main" data-do="close">${beneath ? "Back" : "Back to the game"}</button></div>`;
   else if (sheet === "supply")
     html = `<div class="sheet"><h1>Chips left</h1><p>Both players take from the same supply. Whoever needs more than are left has to wait until some come back.</p>
@@ -1078,7 +1082,7 @@ function drawFront() {
   } else if (ui.curtain) html = panel(`${player(state.me)}, your turn`, `Pass the screen over. Only the ${SIDES[state.me]} player should look now.`, '<button class="main" data-do="ready">I am ready</button>', PEOPLE[state.me]);
   if (front.dataset.html === html) return;
   // It opens once, not again whenever a word on it changes.
-  const title = /<h1>.*?<\/h1>/.exec(html)?.[0];
+  const title = /<h([13])>.*?<\/h\1>/.exec(html)?.[0];
   front.classList.toggle("still", Boolean(title) && front.dataset.html?.includes(title));
   const held = front.contains(document.activeElement) && document.activeElement.dataset.do;
   set(front, html);
@@ -1139,6 +1143,7 @@ const commands = {
     attempt(ui.table.redo()).then(draw);
   },
   menu: () => open("menu"),
+  home: ({ seat }) => open(`home:${seat}`),
   guide: () => open("guide"),
   supply: () => open("supply"),
   discard: ({ seat }) => open(`discard:${seat}`),
@@ -1198,6 +1203,8 @@ document.addEventListener("click", (event) => {
   if (event.detail) document.activeElement?.closest?.("#hud button, #front button")?.blur();
   if (event.target.closest(".tools .end") && tooSoon(event)) return;
   const twice = event.isTrusted && presses.twice;
+  // The card of a home closes with a click anywhere.
+  if (sheet?.startsWith("home") && !twice && event.target.closest("#front")) return open(null);
   if (twice && event.target.closest("#hud .menu")) return;
   const button = event.target.closest("[data-do]");
   if (button && !button.closest("#door")) {

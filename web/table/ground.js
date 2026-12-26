@@ -2,7 +2,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
-const DRUM = 0.36;
+const DRUM = 0.47;
 const TEETH = 9;
 
 /** A drum of a column, with grooves all around. */

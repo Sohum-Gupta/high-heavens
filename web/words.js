@@ -8,6 +8,11 @@ const PLAYED = ["norse", "greek"];
 export const SIDES = PLAYED.map((p) => PANTHEONS[p].name);
 const ARMIES = ["The Norse", "The Greeks"];
 export const HOMES = ["Asgard", "Olympus"];
+/** What the cards of the two homes say. */
+export const REALMS = [
+  { of: "Home of the Norse gods", head: "Beyond the rainbow bridge", text: "Odin's golden halls, under the branches of the world tree. If they fall, Ragnarok has come." },
+  { of: "Home of the Greek gods", head: "Throne of the thunderer", text: "Zeus holds court here, above the clouds. Giants once stacked mountains to storm it, and fell." },
+];
 export const name = (id) => CARDS[id]?.name ?? "";
 const list = (words) => words.join(" and ");
 

@@ -315,7 +315,7 @@ export function createStage(scene3d, { sound = () => {}, say = () => {} } = {}) 
     const god = standing(hex);
     if (god) return god.node.position.clone().setY(god.node.position.y + god.lift + 0.85);
     const lying = ground.get(hex);
-    return placeOf(hex).setY(BASES.includes(hex) ? 0.9 : lying?.arch ? 0.3 * lying.arch : 0.35);
+    return placeOf(hex).setY(BASES.includes(hex) ? 0.9 : lying?.arch ? extra.tall * 0.83 * lying.arch : 0.35);
   }
   function change(hex, kind, n) {
     const lying = { ...(ground.get(hex) ?? { armor: 0, attack: 0, trap: 0, arch: 0 }) };

@@ -79,6 +79,13 @@ export function cardHtml(id, { tag = "button", extra = "", attributes = "", note
     <span class="text${c.text.length > 105 ? " full" : ""}">${god ? `<h4>${c.power}${free ? "" : '<i class="cost">1 action</i>'}</h4>` : ""}<p>${c.text}</p></span><span class="edge"></span>${note ? `<span class="lack">${note}</span>` : ""}</${tag}>`;
 }
 
+/** The card of a home, made like those of the gods. `health` is what it has left of `most`. */
+export const homeCard = (side, { name, of, head, text }, health, most) => `<div class="card ${side} home">
+    <span class="back" style="background-image:url(art/home-${side}.webp)"></span>
+    <span class="head"><h3>${name}</h3><h5>${of}</h5></span>
+    <ul class="stats"><li data-tip="At 0 the war is lost.">${icon("health")}<b>${health}</b><span>of ${most}</span></li></ul>
+    <span class="text"><h4>${head}</h4><p>${text}</p></span><span class="edge"></span></div>`;
+
 /** The same in a few lines, for a small screen. */
 export function brief(id, note = "", state = "") {
   const c = CARDS[id];
