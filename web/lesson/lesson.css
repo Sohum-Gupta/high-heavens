@@ -54,3 +54,7 @@
   .teacher .go { padding: 3px 0 0; justify-items: start; } .teacher .go button.main { justify-self: stretch; padding: 0.6em; } .teacher .go button.plain { padding: 0; font-size: 13.500px; } .teacher button.skip { top: 3px; right: 5px; }
   #hud:has(.teacher) .inspect { display: none; }
 }
+/* With the lesson to choose, the online form has one line more, and still has to fit a laptop. */
+@media (max-height: 840px) and (min-width: 641px) {
+  .setup:has([name="lesson"]) { gap: 11px; padding-block: 40px 38px; } .setup:has([name="lesson"]) :is(.banners .crest, .banners i) { width: 52px; height: 52px; } .setup:has([name="lesson"]) .banners span { padding: 7px 4px 6px; } .setup:has([name="lesson"]) .buttons { grid-template-columns: 1.5fr 1fr; }
+}
