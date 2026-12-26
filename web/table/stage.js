@@ -27,12 +27,12 @@ const STARTS = new Set(["turn", "invoke", "attack", "ability", "power", "over", 
 
 export function createStage(scene3d, { sound = () => {}, say = () => {} } = {}) {
   const { scene, onTick } = scene3d;
+  workFor(scene3d); // before the board, whose homes are models too
   const board = createBoard(scene3d);
   const effects = createEffects(scene3d);
   const { run, spark, puff } = effects;
   for (const name of PROPS) scene3d.warm(propOf(name));
   for (const name of BEASTS) scene3d.warm(beastOf(name));
-  workFor(scene3d);
 
   // --- rings -------------------------------------------------------------------
   const rings = createRings(scene, MOST);
