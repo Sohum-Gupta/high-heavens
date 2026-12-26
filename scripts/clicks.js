@@ -3,6 +3,7 @@
 // the guided first game for one, and learn the same for two online.
 // MAP=on plays on the strategic map, MAP=flip goes back and forth between it and
 // the table, also while something still moves.
+// LEVEL=Hard picks how the computer plays; it is Easy otherwise.
 // Needs Playwright, which the game itself does not. It checks that every legal
 // choice can be reached with the mouse, and that the table ends up showing what
 // the rules say.
@@ -71,7 +72,7 @@ async function alone() {
   }
   await page.fill("[name=name]", "Ann");
   if (how === "together") await page.fill("[name=other]", "Ben");
-  else await page.click("text=Easy");
+  else await page.click(`text=${process.env.LEVEL ?? "Easy"}`);
   await page.click("button.main");
   await page.mouse.move(1, 1); // or it would keep pointing at a card of the hand
   await seated(page);

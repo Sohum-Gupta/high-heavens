@@ -71,7 +71,6 @@
 //   line      { up, since }: whether we hear from the server, and since when not
 //
 // Names and chat are what people typed: show them as text, never as HTML.
-import { choose } from "../game/bot.js";
 import { actorOf, createGame } from "../game/engine.js";
 import { play, redo, startSession, undo } from "../game/history.js";
 import { viewFor } from "../game/view.js";
@@ -463,7 +462,10 @@ function newThinker() {
   return {
     think: (view, level) =>
       new Promise((done) => {
-        const here = () => done(choose(view, { level }));
+        const here = () =>
+          import("../game/bot.js").then(({ choose }) =>
+            done(choose(view, { level })),
+          );
         if (broken) return here();
         worker ??= new Worker(
           new URL("../game/bot-worker.js", import.meta.url),
