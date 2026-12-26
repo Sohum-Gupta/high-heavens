@@ -96,6 +96,26 @@ test("it takes a win that is on the board", () => {
   assert.match(ask(next, "easy"), /^(range|shot):thor:2,8$/);
 });
 
+test("it also goes on when it is about to lose its last god", () => {
+  const s = table([["odin", "2,2"], ["zeus", "0,7"]], { seat: 1 });
+  const all = s.seats[0].draw.splice(0);
+  s.seats[0].discard.push(...all);
+  s.gods.odin.poison = 1;
+  s.chips.poison -= 1;
+  s.chips.health += s.gods.odin.health - 1;
+  s.gods.odin.health = 1;
+  const last = play(play(s, 1, "end"), 1, "draw"); // the poison fells Odin
+  assert.ok(last.gods.odin.fallen);
+  for (const level of BOT_LEVELS)
+    assert.equal(run(last, [level, level], () => false).result.by, "pantheon");
+  // With a choice to make before that.
+  const poor = structuredClone(last);
+  poor.seats[0].discard.splice(poor.seats[0].discard.indexOf("berserk"), 1);
+  poor.seats[0].hand.push("berserk");
+  for (const level of BOT_LEVELS)
+    assert.equal(run(poor, [level, level], () => false).result.by, "pantheon");
+});
+
 test("it keeps to its time", () => {
   let s = createGame({ seed: 8 });
   s = run(s, ["medium", "medium"], (x) => x.turn.number > 14);
