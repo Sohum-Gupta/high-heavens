@@ -7,6 +7,7 @@ import { brief, cardHtml, crest, face, icon, safe, sign } from "./cards.js";
 import { offers, ownerOf } from "./choices.js";
 import { openDoor } from "./door.js";
 import { GUIDE } from "./guide.js";
+import { createTeacher } from "./lesson/teacher.js";
 import { condition, placeName, prompt, question, why } from "./hints.js";
 import { createMap } from "./map/map.js";
 import { flatOnly } from "./map/flat-only.js";
@@ -92,6 +93,7 @@ const map = createMap(world, {
   card: (id, seat) => cardShown(id, seat),
 });
 tags.before(map.root);
+const teacher = createTeacher({ ui, hud, spotOf: (hex) => spotOf(hex), say, run: { choose: (id) => choose(id), draw: () => draw(), leave: (...to) => leave(...to) } });
 globalThis.table = { ui, scene, stage, map }; // for the browser tests
 
 export function say(text) {
@@ -120,6 +122,8 @@ function choicesNow() {
 }
 
 async function choose(id) {
+  // A lesson leaves out what is not its subject yet, such as ending the turn.
+  if (teacher.on() && !view().decision.choices.some((c) => c.id === id)) return;
   const keep = ui.chosen;
   sound("tap");
   Object.assign(ui, { picks: [], menu: null });
@@ -370,7 +374,7 @@ function placeMap() {
   const hand = at(".hand").getBoundingClientRect();
   const beside = innerWidth > innerHeight * 1.2 ? 74 : 6;
   // The line that says what to do, and the one about the numbers.
-  const words = (innerHeight < 480 ? 46 : 58) + (ui.danger ? at(".numbers")?.offsetHeight ?? 0 : 0);
+  const words = (teacher.on() ? (innerWidth < 641 ? 190 : 150) : innerHeight < 480 ? 46 : 58) + (ui.danger ? at(".numbers")?.offsetHeight ?? 0 : 0);
   map.place({ left: beside, right: innerWidth - beside, top: top + 4, bottom: Math.max(top + 120, (hand.height ? hand.top : innerHeight - 90) - words) });
   placeMenu();
 }
@@ -553,7 +557,6 @@ function draw() {
   // What to do.
   drawAsk();
   const end = at(".end");
-  end.hidden = !mine() || decision.kind === "step";
   if (decision.kind === "discard") {
     end.dataset.id = "draw";
     const n = Math.min(5 - hand.length, v.seats[turn.seat].drawCount);
@@ -562,6 +565,7 @@ function draw() {
     end.dataset.id = "end";
     set(end, `<b>End turn</b><small>${points ? `${points} action${points > 1 ? "s" : ""} left` : "no actions left"}</small>`);
   }
+  end.hidden = !mine() || !decision.choices.some((c) => c.id === end.dataset.id);
   end.classList.toggle("main", mine() && !points);
   at('[data-do="undo"]').disabled = !state.canUndo || state.busy;
   at('[data-do="redo"]').disabled = !state.canRedo || state.busy;
@@ -586,6 +590,7 @@ function draw() {
   drawStory();
   drawFront();
   drawTitle();
+  teacher.draw();
 }
 
 /** The tab (and the Mac app's icon) tells when the table needs somebody who is looking elsewhere. */
@@ -602,7 +607,7 @@ for (const type of ["focus", "blur", "visibilitychange"]) addEventListener(type,
 
 function drawAsk() {
   const numbers = ui.flat && ui.danger && !view().result && !ui.curtain;
-  set(at(".ask"), ask(choicesNow()) + (numbers ? '<p class="numbers"><b>Numbers:</b> how many enemy gods can strike there, if each walks once first</p>' : ""));
+  set(at(".ask"), teacher.words() + (teacher.quiet() ? "" : ask(choicesNow())) + (numbers ? '<p class="numbers"><b>Numbers:</b> how many enemy gods can strike there, if each walks once first</p>' : ""));
 }
 function ask(now) {
   const { state, chosen } = ui;
@@ -822,10 +827,11 @@ function drawFront() {
       ${state.link ? '<button data-do="link">Copy the link to this table</button>' : ""}
       <button data-do="sound">Music and effects</button>
       <button data-do="graphics">Graphics: ${GRAPHICS[settings.graphics]}</button>
-      ${v.result || state.me === null ? "" : '<button class="grave" data-do="giveUp">Give up this game</button>'}
+      ${v.result || v.lesson || state.me === null ? "" : '<button class="grave" data-do="giveUp">Give up this game</button>'}
       <button data-do="leave">Leave the table</button>`);
   else if (sheet === "resign" && !v.result)
     html = panel("Give up this game?", `${SIDES[1 - state.me]} victory. This cannot be undone.`, '<button class="main" data-do="close">Keep playing</button><button class="grave" data-do="resign">Give up</button>');
+  else if (v.lesson && v.result) html = ui.still && sheet !== "seen" ? teacher.farewell() : "";
   else if (v.result && ui.still && sheet !== "seen") {
     const [won, why] = ending(v.result);
     const head = hasSide(state) && v.result.winner === state.me ? "Victory is yours" : won;
@@ -845,6 +851,7 @@ const panel = (head, text, buttons, side = "", kind = "", more = "") =>
   `<div class="sheet ${side} ${kind}">${side ? crest(side) : ""}<h1>${head}</h1>${text ? `<p>${text}</p>` : ""}${more}<div class="buttons">${buttons}</div></div>`;
 
 const commands = {
+  lesson: (data) => teacher.press(data),
   turnTo: ({ god }) => select(god),
   god: ({ god }) => select(god),
   drawer() {
@@ -1009,7 +1016,10 @@ function sit(table) {
     placeMap();
   });
 }
-function leave() {
+/** Back to the start page, or to one of its ways. */
+function leave(to, ...more) {
+  // A friend's invitation is still open after a lesson.
+  const invited = teacher.on() && !ui.state.online;
   quit();
   closeMixer();
   musicFor("calm");
@@ -1022,20 +1032,20 @@ function leave() {
   document.body.classList.remove("playing", "yours");
   hud.innerHTML = herald.innerHTML = "";
   set(front, "");
-  history.replaceState(null, "", location.pathname);
+  if (!invited) history.replaceState(null, "", location.pathname);
   drawTitle();
-  door();
+  door(typeof to === "string" ? [to, ...more] : []);
 }
 /** Until the last move has been shown, or for ten seconds: a page nobody looks at stands still. */
 async function settled() {
   for (let i = 0; i < 100 && stage.isBusy(); i++) await new Promise((done) => setTimeout(done, 100));
 }
-function door() {
+function door(at = []) {
   const tall = innerWidth < innerHeight * 0.9;
   const armies = showcase(tall);
   stage.show(armies);
   scene.look("door");
-  openDoor({ root: front, say, sit, settled });
+  openDoor({ root: front, say, sit, settled, learn: teacher.table, at });
   return Promise.all(Object.keys(armies.gods).map((id) => stage.gods.get(id)?.figure?.userData.ready));
 }
 

@@ -33,7 +33,7 @@ const SIDE = choice(
 );
 const FIRST = (me, other) => choice({ name: "first", words: "First turn" }, [["random", "Random"], [me, "Me"], [other, "Them"]], "random");
 
-export function openDoor({ root, say, sit, settled }) {
+export function openDoor({ root, say, sit, settled, learn, at = [] }) {
   const client = connectTo();
   let hosted = false;
   let gone = false;
@@ -89,8 +89,11 @@ export function openDoor({ root, say, sit, settled }) {
         ${hosted ? way("online", "friend", "Play a friend online", "Send them a link") : ""}
         ${way("computer", "computer", "Play the computer", "Easy, medium or hard")}
         ${way("together", "together", "Two players", "On this screen")}
-        ${way("guide", "guide", "How to play", "The rules on one page")}</div>`);
+        ${way("lesson", "guide", "Learn to play", "A short guided game", remembered() || going ? "" : 'class="main"')}
+        <button type="button" class="rules" data-go="guide">The rules on one page</button></div>`);
     },
+    /** The guided first game, on a seat. */
+    lesson: (me) => enter(learn(typeof me === "number" ? me : 0, remembered())),
     guide() {
       page(`${GUIDE}<div class="buttons"><button type="button" class="main" data-go="${invitationIn(location.hash) ? "invited" : "start"}">Back</button></div>`, null, "How to play");
       root.firstChild.classList.add("wide");
@@ -113,9 +116,10 @@ export function openDoor({ root, say, sit, settled }) {
     },
     online() {
       page(`${nameField()}${SIDE}${FIRST("host", "guest")}
+        ${choice({ name: "lesson", words: "Begin with" }, [["", "The game"], ["yes", "A lesson for you both"]], "")}
         ${choice({ name: "minutes", words: "Clock for each player" }, [["0", "None"], ["30", "30 min"], ["60", "60 min"]], "0")}
-        <div class="buttons"><button class="main">Open a table</button>${back}</div>`, async ({ name, side, first, minutes }) =>
-        wait(await client.create({ name, side, first, minutes: Number(minutes) })), "Play a friend online");
+        <div class="buttons"><button class="main">Open a table</button>${back}</div>`, async ({ name, side, first, minutes, lesson }) =>
+        wait(await client.create({ name, side, first, minutes: Number(minutes), lesson: lesson === "yes" })), "Play a friend online");
     },
     async invited() {
       const link = location.hash;
@@ -130,10 +134,10 @@ export function openDoor({ root, say, sit, settled }) {
         ways.start();
         throw error;
       }
-      const { open, players } = found;
+      const { open, players, lesson } = found;
       const seat = players.findIndex(Boolean); // whoever opened the table
       if (open)
-        return page(`${crest(seat ? "norse" : "greek")}<p>${seat ? "You lead the Norse for Asgard." : "You lead the Greeks for Olympus."}</p><p class="hint">High Heavens is a battle of gods for two. New to it? The rules fit on one page, and the table tells you what you can do.</p>${nameField()}<div class="buttons"><button class="main">Sit down</button><button type="button" data-go="guide">How to play</button></div>`,
+        return page(`${crest(seat ? "norse" : "greek")}<p>${seat ? "You lead the Norse for Asgard." : "You lead the Greeks for Olympus."}</p><p class="hint">High Heavens is a battle of gods for two. ${lesson ? "It begins with a short lesson for you both, so nobody has to know the rules." : "New to it? Play the short lesson first. Your friend's table waits."}</p>${nameField()}<div class="buttons"><button class="main">Sit down</button>${lesson ? "" : '<button type="button" data-go="lesson">Learn to play first</button>'}<button type="button" data-go="guide">The rules on one page</button></div>`,
           async ({ name }) => wait(await client.join(link, { name })), `${safe(players[seat]?.name ?? "A friend")} invites you`);
       page(`<p>Both seats at this table are taken. Did you lose yours?</p><div class="buttons">
         ${players.map((p, seat) => p ? `<button type="button" data-go="claim" data-seat="${seat}">I am ${safe(p.name)}</button>` : "").join("")}
@@ -202,7 +206,7 @@ export function openDoor({ root, say, sit, settled }) {
     });
   }
 
-  ways.start();
+  ways[at[0] ?? "start"](...at.slice(1));
   client.hosted().then((yes) => {
     hosted = yes;
     if (gone) return;

@@ -1,7 +1,7 @@
 // The JSON API of the online tables. web/net.js is its only user.
 //
 //   GET  /api/health                whether this is a High Heavens server
-//   POST /api/rooms                 open a table    { name, side, first, minutes, key }
+//   POST /api/rooms                 open a table    { name, side, first, minutes, lesson, key }
 //   POST /api/rooms/:id/join        take the seat   { name, invite, key }
 //   POST /api/rooms/:id/door        who sits there  { invite }
 //   POST /api/rooms/:id/ask         ask for a lost seat { invite, seat, name, key }

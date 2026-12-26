@@ -1,5 +1,6 @@
 // Plays whole games in a real browser, only by clicking: node scripts/clicks.js [games] [seed] [how]
-// `how` is together (one screen), computer, or online (two browsers).
+// `how` is together (one screen), computer, or online (two browsers); lesson is
+// the guided first game for one, and learn the same for two online.
 // MAP=on plays on the strategic map, MAP=flip goes back and forth between it and
 // the table, also while something still moves.
 // Needs Playwright, which the game itself does not. It checks that every legal
@@ -22,7 +23,7 @@ const browser = await chromium.launch({
 let failed = false;
 try {
   for (let game = 0; game < games; game++) {
-    const pages = how === "online" ? await online() : [await alone()];
+    const pages = ["online", "learn"].includes(how) ? await online() : [await alone()];
     const reports = await Promise.all(pages.map((page, i) => page.evaluate(play, { seed: seed + game + i * 100, flip: process.env.MAP === "flip" })));
     for (const [i, report] of reports.entries()) {
       if (report.problems.length) failed = true;
@@ -64,6 +65,10 @@ function seated(page) {
 async function alone() {
   const page = await open();
   await page.click(`[data-go=${how}]`);
+  if (how === "lesson") {
+    await seated(page);
+    return page;
+  }
   await page.fill("[name=name]", "Ann");
   if (how === "together") await page.fill("[name=other]", "Ben");
   else await page.click("text=Easy");
@@ -75,6 +80,7 @@ async function online() {
   const host = await open();
   await host.click("[data-go=online]");
   await host.fill("[name=name]", "Ann");
+  if (how === "learn") await host.click("text=A lesson for you both");
   await host.click("button.main");
   await host.waitForSelector(".link");
   const guest = await open(await host.inputValue(".link"));
@@ -87,6 +93,7 @@ async function online() {
 /** Runs in the page. */
 async function play({ seed, flip }) {
   const { offers, ownerOf } = await import("/web/choices.js");
+  const { stepsFor } = await import("/game/lesson.js");
   const { ui, stage, scene, map } = globalThis.table;
   const board = () => (ui.flat ? map : stage);
   const { placeOf } = await import("/web/table/board.js");
@@ -114,6 +121,10 @@ async function play({ seed, flip }) {
   const press = (node) => {
     report.clicks++;
     node.click();
+  };
+  /** The map swells a little as it opens. Nobody clicks that fast, so this waits too. */
+  const mapOpen = async () => {
+    while (ui.flat && getComputedStyle(map.root).transform !== "none") await new Promise((done) => setTimeout(done, 20));
   };
   const pressOnMap = (hex) => {
     const { x, y } = map.middle(hex);
@@ -173,10 +184,12 @@ async function play({ seed, flip }) {
     press(document.querySelector("[data-do=map]"));
     report.used.flips = (report.used.flips ?? 0) + 1;
     await wait();
+    await mapOpen();
     for (let i = 0; i < 40; i++) scene.step((clock += 50)); // the camera glides to its place
     check();
   };
   await wait();
+  await mapOpen();
   for (let i = 0; i < 60; i++) scene.step((clock += 50)); // the camera glides to the table first
   for (let n = 0; n < 900 && report.problems.length < 5; n++) {
     const ready = document.querySelector("[data-do=ready]");
@@ -184,11 +197,22 @@ async function play({ seed, flip }) {
     const { view } = ui.state;
     if (view.result) {
       report.end = `won by ${view.result.winner}`;
-      if (!document.querySelector("[data-do=rematch]")) report.problems.push("no end screen");
+      if (!document.querySelector(view.lesson ? ".sheet.lesson" : "[data-do=rematch]")) report.problems.push("no end screen");
       break;
     }
     if (flip && random(5) === 0) await turnOver();
-    const { choices } = view.decision;
+    // A lesson has pauses to read, and riddles that chance would hardly solve.
+    const read = document.querySelector(".teacher [data-go=next], .teacher [data-go=again]");
+    if (read) {
+      press(read);
+      await new Promise((done) => setTimeout(done, 60));
+      await wait();
+      continue;
+    }
+    const riddle = view.lesson && stepsFor(view.lesson.alone)[view.lesson.at]?.goal ? stepsFor(view.lesson.alone)[view.lesson.at] : null;
+    const way = riddle?.way[view.log.filter((e) => ["power", "ability", "attack"].includes(e.type)).length];
+    // The first time it goes wrong on purpose, to see that it can be tried again.
+    const choices = riddle && view.decision.choices.length ? view.decision.choices.filter((c) => c.id === (view.lesson.tries ? way : "end")) : view.decision.choices;
     if (!choices.length) {
       // The other side is thinking. Two such fast players can also reach the server's
       // limit of requests, and then have to wait for the next minute.
