@@ -33,14 +33,17 @@ import { pathKey, travel, walks } from "./travel.js";
 
 export { RuleError };
 
+/** Gods in an opening hand. The rulebook asks for 1, but 2 have to enter before any may walk off. */
+export const FIRST_GODS = 2;
+
 export function createGame(options) {
   const s = newState(options);
   for (const [seat, me] of s.seats.entries()) {
     shuffle(s, me.draw);
-    // A hand without a god is shown, shuffled back and drawn again.
+    // A hand with too few gods is shown, shuffled back and drawn again.
     for (;;) {
       me.hand = me.draw.splice(0, HAND);
-      if (me.hand.some(isGod)) break;
+      if (me.hand.filter(isGod).length >= FIRST_GODS) break;
       log(s, "redraw", { seat, cards: [...me.hand] });
       me.draw.push(...me.hand);
       shuffle(s, me.draw);

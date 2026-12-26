@@ -6,6 +6,7 @@ import { after, before, test } from "node:test";
 import { brotliDecompressSync } from "node:zlib";
 import { actorOf, createGame } from "../game/engine.js";
 import { play, startSession } from "../game/history.js";
+import { CARDS } from "../game/cards.js";
 import { viewFor } from "../game/view.js";
 import { namesCard, noSecretNames, openServer, pick } from "./online.js";
 
@@ -79,6 +80,8 @@ test("the host picks a side and who begins, and one friend sits down", async () 
     assert.equal(joined.status, "playing");
     assert.equal(joined.me, 1 - lobby.me);
     assert.equal(joined.view.turn.seat, begins);
+    for (const { hand } of server.saved(t.id).session.game.seats)
+      assert.ok(hand.filter((card) => CARDS[card].kind === "god").length >= 2);
     assert.equal((await t.join()).me, joined.me, "joining twice is one seat");
     const third = await t.door("join", { name: "Cy", key: keyOf("c") });
     assert.deepEqual([third.code, third.me], [409, undefined]);

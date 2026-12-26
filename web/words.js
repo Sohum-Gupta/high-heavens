@@ -207,7 +207,7 @@ export function line(e) {
     case "draw":
       return n ? `${ARMIES[seat]} draw ${n} card${n > 1 ? "s" : ""}.` : null;
     case "redraw":
-      return `${ARMIES[seat]} had no god in hand and drew again.`;
+      return `${ARMIES[seat]} had fewer than 2 gods in hand (${e.cards.map(name).join(", ")}), so they shuffled and drew again.`;
     default:
       return null;
   }
