@@ -658,30 +658,51 @@ function drawMenu({ ready }) {
   }).join("") + (ui.other ? `<button role="menuitem" data-do="turnTo" data-god="${ui.other}">${face(ui.other)}<b>Choose ${name(ui.other)}</b></button>` : ""));
   placeMenu();
 }
+/** Where the menu lies: which of its places, and what that was found for. */
+const lies = { place: 0, found: "" };
+/** Above, below or beside its hex, wherever it leaves the most lit hexes free to click. */
 function placeMenu() {
   const menu = at(".menu");
   if (!menu || menu.hidden) return;
-  if (ui.flat) return besideHex(menu);
-  const { x, y } = spotOf(ui.menu);
-  const wide = menu.offsetWidth;
-  const left = Math.max(8, Math.min(x - wide / 2, innerWidth - wide - 8));
-  const top = Math.max(70, y - menu.offsetHeight - 30);
+  const [w, h] = [menu.offsetWidth, menu.offsetHeight];
+  // The table asks in every picture. While nobody turns it, the menu stays where it is.
+  const found = [ui.menu, ui.flat, w, h, innerWidth, innerHeight, menu.dataset.html, ui.flat ? map.middle(ui.menu).x : camera.matrixWorld.elements.map((n) => n.toFixed(3))].join();
+  if (found === lies.found) return;
+  if (!lies.found.startsWith(ui.menu)) lies.place = 0;
+  lies.found = found;
+  const { x, y } = middleOf(ui.menu);
+  const far = Math.abs(y - spotOf(ui.menu).y) + (ui.flat ? 14 : 30);
+  const lit = [...choicesNow().next.keys()].map(partsOf);
+  const own = partsOf(ui.menu);
+  const floor = Math.min(innerHeight, at("footer").getBoundingClientRect().top) - h - 4;
+  const places = [
+    [x - w / 2, y - h - far], [x - w / 2, y + Math.min(far, 60)],
+    ...[1, 1.6, 2.6].flatMap((n) => [[x + 56 * n, y - h / 2], [x - w - 56 * n, y - h / 2], [x + 56 * n, y - h - 20], [x - w - 56 * n, y - h - 20], [x + 56 * n, y + 20], [x - w - 56 * n, y + 20]]),
+    // Beside the board, when it is lit from end to end.
+    [innerWidth, y - h / 2], [0, y - h / 2], [x - w / 2, 0], [x - w / 2, innerHeight],
+  ].map(([left, top]) => {
+    const at = { left: Math.max(8, Math.min(left, innerWidth - w - 8)), top: Math.max(70, Math.min(top, floor)) };
+    const over = (p) => p.x > at.left - 6 && p.x < at.left + w + 6 && p.y > at.top - 6 && p.y < at.top + h + 6;
+    // A hex that is wholly covered is far worse than some that still show a part.
+    const cost = [...lit, own].reduce((sum, parts) => {
+      const hidden = parts.filter(over).length;
+      return sum + hidden + (hidden === parts.length ? 100 : hidden && over(parts[0]) ? 4 : 0);
+    }, 0);
+    return { ...at, cost };
+  });
+  const best = places.reduce((least, p, i) => (p.cost < places[least].cost ? i : least), 0);
+  // It does not hop about for little while the table turns.
+  if (places[lies.place].cost > places[best].cost + 6) lies.place = best;
+  const { left, top } = places[lies.place];
   menu.style.transform = `translate(${left}px, ${top}px)`;
 }
-
-/** On the map: above, below or beside its hex, wherever it hides the fewest lit ones. */
-function besideHex(menu) {
-  const { x, y } = map.middle(ui.menu);
-  const [w, h] = [menu.offsetWidth, menu.offsetHeight];
-  const far = Math.abs(y - map.above(ui.menu).y) + 14;
-  const lit = [...choicesNow().next.keys()].map(map.middle);
-  const places = [[x - w / 2, y - h - far], [x - w / 2, y + far], [x + far, y - h / 2], [x - w - far, y - h / 2], [x + far * 2.6, y - h / 2], [x - w - far * 2.6, y - h / 2]].map(([left, top]) => {
-    const at = { left: Math.max(8, Math.min(left, innerWidth - w - 8)), top: Math.max(70, Math.min(top, innerHeight - h - 8)) };
-    const hides = (p) => p.x > at.left - 12 && p.x < at.left + w + 12 && p.y > at.top - 12 && p.y < at.top + h + 12;
-    return { ...at, hidden: lit.filter(hides).length + (hides({ x, y }) ? 1 : 0) };
-  });
-  const best = places.reduce((a, b) => (b.hidden < a.hidden ? b : a));
-  menu.style.transform = `translate(${best.left}px, ${best.top}px)`;
+/** The middle of a hex on the page, and that with four parts around it where one could click. */
+const middleOf = (hex) => (ui.flat ? map.middle(hex) : onPage(placeOf(hex)));
+function partsOf(hex) {
+  const at = middleOf(hex);
+  if (!ui.flat) return [at, ...[[0.6, 0], [-0.6, 0], [0, 0.6], [0, -0.6]].map(([x, z]) => onPage(placeOf(hex).add({ x, y: 0, z })))];
+  const far = Math.abs(at.y - map.above(hex).y) * 0.6;
+  return [at, ...[[far, 0], [-far, 0], [0, far], [0, -far]].map(([x, y]) => ({ x: at.x + x, y: at.y + y }))];
 }
 
 const MARKS = { melee: "melee", range: "range", move: "movement", invoke: "health", acquire: "armor" };
