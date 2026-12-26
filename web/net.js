@@ -14,13 +14,20 @@
 //   client.watch(link)                          -> table, without either hand
 //   await client.reclaim(link, { seat, name }, signal)  -> table, or null for no
 //   client.open(id)                             -> table, with a seat we have
-//   client.myTables()                           -> [{ id, name, at }], newest first
+//   client.myTables()                           -> [{ id, name, friend, over, at }], newest
+//                                                first; friend and over as last seen
 //   client.forget(id)
+//   localGames()                                -> [{ kind, names, turn }] that can go on
+//        kind: "computer" or "together"; one of each is kept, and savedGames()
+//        also tells of those that are over
 //   createLocal({ names, first, resume, computer })  -> table on this device
+//        resume: a kind, or true for the one played last
 //        computer: { seat, level, pause } lets the computer play that seat;
 //                  level: "easy" | "medium" | "hard"
-//                  pause: ms before each of its choices, 900 unless given;
+//                  pause: ms before each of its choices, 900 unless given,
+//                  and hardly any before those that show nothing
 //        settled() is waited for as well, such as the end of an animation
+//        beat(ms) makes that pause, for a page that can hurry it
 //
 // `link` is a whole invitation link or just its last part, as in location.hash
 // (`invitationIn(text)` tells whether there is one).
@@ -70,7 +77,8 @@ import { play, redo, startSession, undo } from "../game/history.js";
 import { viewFor } from "../game/view.js";
 
 const SEATS = "high-heavens-seats";
-const LOCAL = "high-heavens-local";
+/** The unfinished games on this device. The first also held the other kind once. */
+const LOCAL = { computer: "high-heavens-local", together: "high-heavens-together" };
 const PATIENCE = 14_000; // the server answers within 10 seconds
 const TRIES = [600, 1500, 3000, 5000]; // pauses between them
 
@@ -188,6 +196,19 @@ export function connectTo({
     readSeats();
     if (seat) seats[id] = { ...seat, at: Date.now() };
     else delete seats[id];
+    writeSeats();
+  }
+  /** Remembers who else sits there and whether the game is over, for the list. */
+  function noteSeat(id, { me, players, status }) {
+    const seat = seats[id];
+    const news = { friend: players[1 - me]?.name ?? null, over: status === "over" };
+    if (!seat || (seat.friend === news.friend && seat.over === news.over)) return;
+    readSeats();
+    if (!seats[id]) return;
+    Object.assign(seats[id], news);
+    writeSeats();
+  }
+  function writeSeats() {
     try {
       storage.setItem(SEATS, JSON.stringify(seats));
     } catch {
@@ -229,6 +250,7 @@ export function connectTo({
         reach: here ? "here" : protocol === "https:" ? "anywhere" : "nearby",
         heard: performance.now(),
       });
+      if (next.me !== null) noteSeat(id, next);
     }
     function setLine(up) {
       if (up !== table.state.line.up)
@@ -394,7 +416,7 @@ export function connectTo({
     },
     myTables: () =>
       Object.entries(readSeats())
-        .map(([id, { name, at }]) => ({ id, name, at }))
+        .map(([id, { name, friend = null, over = false, at }]) => ({ id, name, friend, over, at }))
         .sort((a, b) => b.at - a.at),
     forget: (id) => keepSeat(id, null),
   };
@@ -403,17 +425,35 @@ export function connectTo({
 
 // ------------------------------------------------------------ On one device
 
+/** The games saved on this device, also finished ones, the one played last first. */
+export const savedGames = (storage = globalThis.localStorage) =>
+  Object.keys(LOCAL)
+    .map((kind) => ({ kind, saved: readLocal(storage, kind) }))
+    .filter(({ saved }) => saved)
+    .sort((a, b) => (b.saved.at ?? 0) - (a.saved.at ?? 0))
+    .map(({ kind, saved: { names, session } }) => ({
+      kind,
+      names,
+      turn: session.game.turn.number,
+      over: Boolean(session.game.result),
+    }));
+/** Those that can go on. */
+export const localGames = (storage) => savedGames(storage).filter(({ over }) => !over);
 /** Whether a game on this device can go on with `createLocal({ resume: true })`. */
-export const hasLocal = (storage = globalThis.localStorage) =>
-  readLocal(storage) !== null;
-function readLocal(storage) {
-  try {
-    const saved = JSON.parse(storage.getItem(LOCAL));
-    viewFor(saved.session.game, 0); // fails for a game of another version
-    return saved;
-  } catch {
-    return null;
+export const hasLocal = (storage) => localGames(storage).length > 0;
+const kindOf = (computer) => (computer ? "computer" : "together");
+function readLocal(storage, kind) {
+  // Both kinds were once kept in the first place.
+  for (const place of new Set([LOCAL[kind], LOCAL.computer])) {
+    try {
+      const saved = JSON.parse(storage.getItem(place));
+      viewFor(saved.session.game, 0); // fails for a game of another version
+      if (kindOf(saved.computer) === kind) return saved;
+    } catch {
+      // Nothing there that can go on.
+    }
   }
+  return null;
 }
 
 /** The computer's thoughts, in a worker where there is one. */
@@ -458,6 +498,7 @@ export function createLocal({
   computer = null,
   storage = globalThis.localStorage,
   settled = async () => {},
+  beat = pause,
 } = {}) {
   const deal = () =>
     startSession(
@@ -466,7 +507,8 @@ export function createLocal({
         first: { norse: 0, greek: 1 }[first] ?? null,
       }),
     );
-  const saved = resume ? readLocal(storage) : null;
+  const last = resume === true ? savedGames(storage)[0]?.kind : resume;
+  const saved = last ? readLocal(storage, last) : null;
   let players = saved?.names ?? names;
   let session = saved?.session ?? deal();
   let rival = saved ? saved.computer : computer;
@@ -506,8 +548,8 @@ export function createLocal({
     session = next;
     try {
       storage.setItem(
-        LOCAL,
-        JSON.stringify({ names: players, session, computer: rival }),
+        LOCAL[kindOf(rival)],
+        JSON.stringify({ names: players, session, computer: rival, at: Date.now() }),
       );
     } catch {
       // Then it lasts as long as the page.
@@ -523,10 +565,12 @@ export function createLocal({
     const before = session;
     if (left || !rival || actorOf(before.game) !== rival.seat) return;
     const { seat, level, pause: ms = 900 } = rival;
-    const [id] = await Promise.all([
-      thinker.think(viewFor(before.game, seat), level),
-      pause(ms),
-    ]);
+    const from = performance.now();
+    const id = await thinker.think(viewFor(before.game, seat), level);
+    // Nobody has to wait to see that it ends its turn or throws a card away.
+    const quiet = /^(end|draw|discard:.*)$/.test(id);
+    const rest = (quiet ? Math.min(ms, 120) : ms) - (performance.now() - from);
+    if (rest > 0) await beat(rest);
     await settled(); // the last move has been shown
     // Meanwhile somebody may have left, resigned or dealt again.
     if (!left && session === before) show(play(session, seat, id));

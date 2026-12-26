@@ -294,7 +294,10 @@ export function createMap(parent, { sound = () => {}, ...ears } = {}) {
     above: (hex) => onPage({ x: spot(hex).x, y: spot(hex).y - (standing(hex) || BASES.includes(hex) ? 78 : 40) }),
     middle: (hex) => onPage(spot(hex)),
     hexAt,
-    setSpeed: (n) => (speed = n),
+    setSpeed(n) {
+      speed = n;
+      if (speed > 50) for (const end of [...waits]) end();
+    },
     clear() {
       for (const id of [...gods.keys()]) remove(id);
       lies.clear();

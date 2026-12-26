@@ -9,6 +9,8 @@ import { openDoor } from "./door.js";
 import { GUIDE } from "./guide.js";
 import { createTeacher } from "./lesson/teacher.js";
 import { condition, placeName, prompt, question, why } from "./hints.js";
+import { keep, recall, setOpenGame } from "./keep.js";
+import { KEYS, onKeys } from "./keys.js";
 import { createMap } from "./map/map.js";
 import { flatOnly } from "./map/flat-only.js";
 import { dangers, reachOf, threats } from "./map/reach.js";
@@ -21,6 +23,7 @@ import { placeOf } from "./table/board.js";
 import { loadFigures } from "./table/figures.js";
 import { createScene } from "./table/scene.js";
 import { createStage } from "./table/stage.js";
+import { createTempo } from "./tempo.js";
 import "./tips.js";
 import { CHIPS } from "../game/state.js";
 import { HOMES, SIDES, SUPPLY, about, deeds, ending, lack, label, line, name } from "./words.js";
@@ -52,9 +55,11 @@ function openScene() {
 const solid = openScene();
 const { scene, stage } = solid
   // While the map is open, the table catches up without a sound.
-  ? { scene: solid, stage: createStage(solid, { sound: (...what) => ui.flat || sound(...what), say: (at, ...what) => ui.flat || float(onPage(at), ...what) }) }
+  ? { scene: solid, stage: createStage(solid, { sound: (...what) => ui.flat || heardNow(...what), say: (at, ...what) => ui.flat || float(onPage(at), ...what) }) }
   : flatOnly();
 hearFrom(scene.camera);
+/** What is skipped makes no sound. */
+const heardNow = (...what) => tempo.skipping || sound(...what);
 /** The buttons for the ways to look at the board. */
 const LOOKS = [
   ["board", "See the whole board"],
@@ -82,9 +87,13 @@ const ui = {
   arrived: false, // the friend came while nobody looked
   flat: false, // the strategic map is open instead of the table
   danger: false, // the map shows where the enemy can strike
+  mark: null, // the table as it was before the other side's last turn
+  again: false, // that turn is being shown once more
+  missed: false, // something happened while the page was hidden
+  slow: false, // the last choice takes long to reach the server
 };
 const map = createMap(world, {
-  sound,
+  sound: heardNow,
   tell: float,
   tap,
   point,
@@ -93,8 +102,9 @@ const map = createMap(world, {
   card: (id, seat) => cardShown(id, seat),
 });
 tags.before(map.root);
+const tempo = createTempo({ stage, scene, map, flat: () => ui.flat });
 const teacher = createTeacher({ ui, hud, spotOf: (hex) => spotOf(hex), say, run: { choose: (id) => choose(id), draw: () => draw(), leave: (...to) => leave(...to) } });
-globalThis.table = { ui, scene, stage, map }; // for the browser tests
+globalThis.table = { ui, scene, stage, map, tempo }; // for the browser tests
 
 export function say(text) {
   const note = document.createElement("p");
@@ -113,7 +123,7 @@ const attempt = async (promise) => {
 
 // --- what can be done now --------------------------------------------------------
 const view = () => ui.state?.view ?? null;
-const mine = () => Boolean(view()?.decision.choices.length) && !ui.curtain;
+const mine = () => Boolean(view()?.decision.choices.length) && !ui.curtain && !ui.again;
 const clear = () => Object.assign(ui, { chosen: null, picks: [], menu: null, other: null });
 
 function choicesNow() {
@@ -202,8 +212,14 @@ canvas.addEventListener("pointerup", (event) => {
   if (event.pointerType === "touch") point(hex);
   tap(hex);
 });
+let tapped = { hex: null, at: 0 };
 function tap(hex) {
   if (!ui.state) return;
+  // The second half of a double click would attack once more, or let go of the god.
+  const now = performance.now();
+  const twice = hex && hex === tapped.hex && now - tapped.at < 350;
+  tapped = { hex, at: now };
+  if (twice) return;
   if (hex) return clickHex(hex);
   clear();
   draw();
@@ -305,6 +321,7 @@ scene.onTick(drawTags);
 
 /** Numbers that rise from whoever was hit or healed. */
 function float({ x, y }, text, kind) {
+  if (tempo.skipping) return;
   const node = document.createElement("div");
   node.className = `float ${kind}`;
   node.textContent = text;
@@ -349,6 +366,7 @@ function begin(state) {
 }
 
 function cardShown(id, seat) {
+  if (tempo.skipping) return;
   cast.className = seat === 0 ? "west" : "east";
   cast.innerHTML = cardHtml(id, { tag: "div" });
   cast.style.opacity = "";
@@ -358,6 +376,7 @@ stage.onCard((id, seat) => ui.flat || cardShown(id, seat));
 
 // --- the strategic map in place of the table -------------------------------------------
 const KEY = "high-heavens-map";
+const VIEW = "high-heavens-view";
 let lookedAt = "board"; // how the table was seen before the map came
 /** Whether the player had the map open the last time. */
 const likesMap = () => {
@@ -399,7 +418,7 @@ function showMap(flat, { at: once = false } = {}) {
     turning = setTimeout(rest, once ? 0 : 700);
   } else {
     if (v) stage.jump(v).then(() => {
-      if (!ui.flat) stage.effects.setSpeed(1);
+      tempo.apply();
       rested();
     });
     if (v) map.jump(v);
@@ -410,12 +429,102 @@ function showMap(flat, { at: once = false } = {}) {
   draw();
 }
 const rested = () => {
-  ui.still = !busy();
-  if (!ui.still) return;
+  ui.still = !busy() && !ui.missed;
+  if (!ui.still || !ui.state?.view) return;
+  ui.again = false;
+  tempo.showAgain(false);
+  if (tempo.skipping && !computerPlays()) skipped();
+  remember();
   musicFor(moodOf(view()));
   draw();
 };
 const busy = () => (ui.flat ? map : stage).isBusy();
+
+// --- getting past moves, and seeing them again ---------------------------------------------
+/** Whether the computer is about to do something. */
+const computerPlays = () => {
+  const { players, view: v } = ui.state;
+  return !v.result && Boolean(players[v.turn.seat]?.computer);
+};
+/** Shows what the last choices did. What nobody would see waits until somebody looks. */
+function present({ first = false } = {}) {
+  const v = view();
+  ui.still = false;
+  ui.missed = document.hidden && !first;
+  if (ui.missed) return;
+  const board = ui.flat ? map : stage;
+  const instant = tempo.instant && !v.lesson; // a lesson is there to be seen
+  if (instant && !first && !tempo.skipping) told(v);
+  (instant ? board.jump(v) : board.show(v)).then(rested);
+}
+addEventListener("visibilitychange", () => {
+  if (!document.hidden && ui.missed && view()) present();
+}, true);
+/** When moves are not shown, their most important news still is: whose turn it is. */
+let toldTurn = 0;
+function told({ turn, result }) {
+  if (turn.number === toldTurn) return;
+  toldTurn = turn.number;
+  if (!result && hasSide(ui.state) && turn.seat === ui.state.me) announce(turn.seat, "Your turn");
+}
+function skipped() {
+  tempo.skipping = false;
+  told(view());
+}
+/** Goes past what is being shown, and past the rest of the computer's turn. */
+async function skip() {
+  if (!canSkip() || tempo.skipping) return;
+  tempo.skipping = true;
+  toldTurn = ui.again ? view().turn.number : 0;
+  cast.innerHTML = "";
+  drawEnd();
+  await tempo.finish();
+  if (ui.state) rested();
+}
+function canSkip() {
+  const { state } = ui;
+  // A lesson has its own way to go on.
+  if (!state?.view || state.view.lesson || ui.curtain || mine()) return false;
+  return ui.again || computerPlays() || (!ui.still && !ui.missed);
+}
+/** Whether there is a last turn of the other side to be shown again. */
+function canRepeat() {
+  const v = view();
+  return Boolean(ui.mark && !v.lesson && ui.still && !ui.again && (mine() || v.result)) &&
+    v.turn.number - ui.mark.turn.number <= 2 && v.log.length > ui.mark.log.length;
+}
+async function repeat() {
+  if (!canRepeat()) return;
+  clear();
+  Object.assign(ui, { again: true, still: false, shown: null });
+  tempo.showAgain(true);
+  if (sheet !== "seen") sheet = null;
+  const board = ui.flat ? map : stage;
+  await board.jump(ui.mark);
+  if (!view()) return;
+  board.show(view()).then(rested);
+  draw();
+}
+/** What this player has seen of the game, for when they come back to it later. */
+const SEEN = "high-heavens-seen";
+const nameOfTable = ({ online, id, players }) => (online ? id : players.some((p) => p?.computer) ? "computer" : "together");
+function remember() {
+  const { state } = ui;
+  if (hasSide(state) && !state.view.lesson) keep(SEEN, { table: nameOfTable(state), me: state.me, view: state.view, mark: ui.mark });
+}
+/** Coming back to a table: what happened meanwhile is acted out. */
+function comeBack(state) {
+  const seen = recall(SEEN);
+  if (!hasSide(state) || state.view.lesson || seen?.table !== nameOfTable(state) || seen.me !== state.me) return present({ first: true });
+  ui.mark = goesOn(seen.mark, state.view) ? seen.mark : null;
+  if (!goesOn(seen.view, state.view) || seen.view.log.length === state.view.log.length) return present({ first: true });
+  if (!ui.mark && seen.view.turn.seat === state.me) ui.mark = seen.view;
+  (ui.flat ? map : stage).jump(seen.view);
+  present();
+}
+/** Whether a view is an earlier moment of the same game. */
+const goesOn = (old, now) => Boolean(old) && old.log.length <= now.log.length && JSON.stringify(old.log) === JSON.stringify(now.log.slice(0, old.log.length));
+
 /** Lets the table stand still while the map is open: it is not drawn, and costs nothing. */
 async function rest() {
   scene.stop();
@@ -465,9 +574,9 @@ function build() {
     <nav><button data-do="menu" data-tip="Menu, and how to play" aria-label="Menu">${sign("menu")}</button>
       <button data-do="map"></button><button data-do="danger" data-tip="Where the enemy can strike next (D)" aria-label="Where the enemy can strike next">${sign("danger")}</button>
       ${(solid ? LOOKS : []).map(([name, words]) => `<button data-do="look" data-view="${name}" data-tip="${words}" aria-label="${words}">${sign(name)}</button>`).join("")}
-      <button data-do="sound" data-tip="Music and effects (S for silence)" aria-label="Music and effects"></button></nav>
+      <button data-do="sound" data-tip="Music and effects (S for silence)" aria-label="Music and effects"></button><button data-do="repeat" data-tip="Watch the last turn again (R)" aria-label="Watch the last turn again" hidden>${sign("again")}</button></nav>
     <footer><div class="ask" role="status"></div><div class="hand"></div>
-      <div class="tools"><button data-do="undo" data-tip="Take back your last step. Not after a card was drawn or chance decided something.">${sign("undo")}<span>Undo</span></button><button data-do="redo" data-tip="Do the step again after all">${sign("redo")}<span>Redo</span></button><button class="end" data-id="end"></button></div></footer>
+      <div class="tools"><button data-do="undo" data-tip="Take back your last step. Not after a card was drawn or chance decided something.">${sign("undo")}<span>Undo</span></button><button data-do="redo" data-tip="Do the step again after all">${sign("redo")}<span>Redo</span></button><button class="end" data-id="end"></button><button class="end more" hidden></button></div></footer>
     <div class="menu" role="menu" hidden></div><div class="tip" hidden></div>`;
   hud.querySelector(".chat").addEventListener("submit", (event) => {
     event.preventDefault();
@@ -556,19 +665,10 @@ function draw() {
 
   // What to do.
   drawAsk();
-  const end = at(".end");
-  if (decision.kind === "discard") {
-    end.dataset.id = "draw";
-    const n = Math.min(5 - hand.length, v.seats[turn.seat].drawCount);
-    set(end, `<b>Pass the turn</b><small>${n > 0 ? `draw ${n} card${n > 1 ? "s" : ""}` : "nothing to draw"}</small>`);
-  } else {
-    end.dataset.id = "end";
-    set(end, `<b>End turn</b><small>${points ? `${points} action${points > 1 ? "s" : ""} left` : "no actions left"}</small>`);
-  }
-  end.hidden = !mine() || !decision.choices.some((c) => c.id === end.dataset.id);
-  end.classList.toggle("main", mine() && !points);
-  at('[data-do="undo"]').disabled = !state.canUndo || state.busy;
-  at('[data-do="redo"]').disabled = !state.canRedo || state.busy;
+  drawEnd();
+  at('[data-do="undo"]').disabled = !state.canUndo || state.busy || ui.again;
+  at('[data-do="redo"]').disabled = !state.canRedo || state.busy || ui.again;
+  at('[data-do="repeat"]').hidden = !canRepeat();
 
   // The board.
   const marks = new Map(now.next);
@@ -593,6 +693,34 @@ function draw() {
   teacher.draw();
 }
 
+/** The big button: ends the turn, passes it on, gets past moves, or leads back to the result. */
+let endTurned = { how: "", at: 0 };
+function drawEnd() {
+  const v = view();
+  const { decision, turn, result } = v;
+  const [end, more] = [at(".end"), at(".more")];
+    if (decision.kind === "discard") {
+    end.dataset.id = "draw";
+    const { drawCount, handCount } = v.seats[turn.seat];
+    const n = Math.min(5 - handCount, drawCount);
+    set(end, `<b>Pass the turn</b><small>${n > 0 ? `draw ${n} card${n > 1 ? "s" : ""}` : "nothing to draw"}</small>`);
+  } else {
+    end.dataset.id = "end";
+    set(end, `<b>End turn</b><small>${turn.points ? `${turn.points} action${turn.points > 1 ? "s" : ""} left` : "no actions left"}</small>`);
+  }
+  end.hidden = !mine() || !decision.choices.some((c) => c.id === end.dataset.id);
+  end.classList.toggle("main", mine() && !(decision.kind === "act" && turn.points));
+  const back = result && ui.still && sheet === "seen";
+  more.hidden = !back && !canSkip();
+  more.disabled = !back && tempo.skipping;
+  more.dataset.do = back ? "close" : "skip";
+  set(more, back ? "<b>The result</b><small>play again or leave</small>" : `<b>Skip</b><small>${ui.again ? "back to the game" : computerPlays() ? "to your turn" : "this move"}</small>`);
+  const how = `${end.hidden} ${end.dataset.id} ${more.hidden}`;
+  if (how !== endTurned.how) endTurned = { how, at: performance.now() };
+}
+/** Whether the big button has only just come to mean something else: then a click was meant for the old one. */
+const tooSoon = (event) => event.isTrusted && performance.now() - endTurned.at < 450;
+
 /** The tab (and the Mac app's icon) tells when the table needs somebody who is looking elsewhere. */
 const looking = () => !document.hidden && document.hasFocus();
 function drawTitle() {
@@ -612,14 +740,18 @@ function drawAsk() {
 function ask(now) {
   const { state, chosen } = ui;
   const { decision, result, turn } = state.view;
-  if (!state.line.up) return "<p>Lost the connection. Trying again.</p>";
+  if (!state.line.up) return `<p>${lost(state)}</p>`;
   if (result || ui.curtain) return "";
+  if (ui.again && !(ui.saying && ui.acting !== state.me)) return "<p>What happened in the last turn</p>";
   if (!ui.still && ui.saying && ui.acting !== state.me) return `<p>${ui.saying}</p>`;
   if (!mine()) {
     if (state.me === null) return `<p>You are watching. ${SIDES[turn.seat]} turn.</p>`;
     const other = state.players[turn.seat];
+    if (state.online && other && !other.here)
+      return `<p>${safe(other.name)} is away. The game waits, and goes on when they open the link again.</p><button data-do="link">Copy the link</button>`;
     return `<p>${other?.computer ? "The computer" : safe(other?.name ?? SIDES[turn.seat])} is thinking.</p>`;
   }
+  if (ui.slow) return "<p>Sending your move. The connection is slow.</p>";
   if (decision.kind === "discard") return "<p>Click any cards you do not want, to throw them away. Then pass the turn: you draw back up to 5.</p>";
   const done = decision.choices.some((c) => c.type === "done") ? '<button data-id="done">Done</button>' : "";
   if (decision.task?.cards)
@@ -639,6 +771,14 @@ function ask(now) {
     : now.next.size ? prompt(state.view, chosen, ui.picks) + (state.view.gods[chosen] && !ui.picks.length ? legend(now.next) : "")
     : plain.length ? "" : why(state.view, chosen, turn.seat);
   return `${words ? `<p>${words}</p>` : ""}${row}${done}`;
+}
+
+/** Why nothing happens while the server does not answer. */
+function lost({ line, players, me }) {
+  if (Date.now() - line.since < 15_000) return "Lost the connection. Trying again.";
+  if (["localhost", "127.0.0.1"].includes(location.hostname)) return "The game on this computer has stopped. Open High Heavens again. Your game is saved.";
+  const host = players.find((p, seat) => p?.host && seat !== me)?.name;
+  return `Still trying. ${host ? `If ${safe(host)} closed the game, they have to open it again and send you the new link.` : "Check your internet connection."} Nothing is lost.`;
 }
 
 /** What the colours of the lit hexes mean. */
@@ -791,6 +931,7 @@ function drawStory() {
 
 setInterval(() => {
   const clocks = ui.state?.clock && timeLeft(ui.state);
+  if (ui.state?.view && !ui.state.line.up) drawAsk();
   for (const seat of [0, 1]) {
     const node = hud.querySelector(`.side[data-seat="${seat}"] .time`);
     if (!node) continue;
@@ -825,10 +966,15 @@ function drawFront() {
     html = panel("High Heavens", "", `<button class="main" data-do="close">Back to the game</button>
       <button data-do="guide">How to play</button>
       ${state.link ? '<button data-do="link">Copy the link to this table</button>' : ""}
+      ${matchMedia("(any-pointer: fine)").matches ? '<button data-do="keys">Keys</button>' : ""}
+      <button data-do="speed">Speed of moves: ${tempo.words}</button>
+      ${isShared(state) ? `<button data-do="cover">Hide hands between turns: ${covers() ? "yes" : "no"}</button>` : ""}
       <button data-do="sound">Music and effects</button>
       <button data-do="graphics">Graphics: ${GRAPHICS[settings.graphics]}</button>
       ${v.result || v.lesson || state.me === null ? "" : '<button class="grave" data-do="giveUp">Give up this game</button>'}
-      <button data-do="leave">Leave the table</button>`);
+      <button data-do="leave">Leave the table</button>`, "", "choices");
+  else if (sheet === "keys")
+    html = `<div class="sheet"><h1>Keys</h1><ul class="keys">${KEYS.filter(([, , only]) => !only || only(state)).map(([key, words]) => `<li><kbd>${key}</kbd>${words}</li>`).join("")}</ul><button class="main" data-do="close">Back to the game</button></div>`;
   else if (sheet === "resign" && !v.result)
     html = panel("Give up this game?", `${SIDES[1 - state.me]} victory. This cannot be undone.`, '<button class="main" data-do="close">Keep playing</button><button class="grave" data-do="resign">Give up</button>');
   else if (v.lesson && v.result) html = ui.still && sheet !== "seen" ? teacher.farewell() : "";
@@ -839,7 +985,7 @@ function drawFront() {
     const asked = offer && offer.by === state.players[state.me]?.name;
     const again = state.me === null ? ""
       : offer && !asked ? `<p>${safe(offer.by)} wants to play again${offer.swap ? " with the sides swapped" : ""}.</p><button class="main" data-do="rematch" data-swap="${offer.swap ? 1 : ""}">Accept</button>`
-      : asked ? "<p>Waiting for the other player.</p>"
+      : asked ? `<p>${state.players[1 - state.me]?.here ? `Waiting for ${player(1 - state.me)} to accept.` : `${player(1 - state.me)} has left the table. They see your offer when they open the link again.`}</p>`
       : '<button class="main" data-do="rematch">Play again</button><button data-do="rematch" data-swap="1">Swap sides</button>';
     const { turns, best } = deeds(v.log);
     const told = best.length ? `<ul class="deeds">${best.map(({ id, damage }) => `<li class="${CARDS[id].pantheon}">${face(id)}<b>${name(id)}</b><small>${damage} damage</small></li>`).join("")}</ul>` : "";
@@ -861,6 +1007,7 @@ const commands = {
   look({ view: name }) {
     const seat = ui.state?.me ?? 0;
     lookedAt = name;
+    keep(VIEW, name);
     if (ui.flat) return commands.map();
     scene.look(name, seat === 0 ? -1 : 1);
   },
@@ -879,6 +1026,17 @@ const commands = {
     draw();
     placeMap();
     drawMapButton();
+  },
+  skip,
+  repeat,
+  keys: () => open("keys"),
+  speed() {
+    tempo.next();
+    draw();
+  },
+  cover() {
+    keep(COVER, !covers());
+    draw();
   },
   sound() {
     if (sheet) open(null);
@@ -910,7 +1068,7 @@ const commands = {
       await navigator.clipboard.writeText(ui.state.link);
       say("Copied. Send it to your friend.");
     } catch {
-      say(ui.state.link);
+      say(ui.state.link ?? "The link is not ready yet. Try again in a moment.");
     }
   },
   graphics() {
@@ -937,7 +1095,16 @@ function open(what) {
   draw();
 }
 
+/** Two people at one device, and no computer between them. */
+const isShared = ({ online, players }) => !online && !players.some((p) => p?.computer);
+const COVER = "high-heavens-cover";
+/** Whether a cover hides the hand while a shared device is passed on. */
+const covers = () => recall(COVER, true) !== false;
+
 document.addEventListener("click", (event) => {
+  // A button that was clicked must not be pressed again by the next space or enter.
+  if (event.detail) document.activeElement?.closest?.("#hud button, #front button")?.blur();
+  if (event.target.closest(".tools .end") && tooSoon(event)) return;
   const button = event.target.closest("[data-do]");
   if (button && !button.closest("#door")) {
     sound("tap");
@@ -951,48 +1118,89 @@ document.addEventListener("click", (event) => {
   if (view().decision.kind === "discard" && mine()) return choose(`discard:${id}`);
   select(id);
 });
-addEventListener("keydown", (event) => {
-  const typing = event.target.closest?.("input") || event.metaKey || event.ctrlKey || event.altKey;
-  if (!typing && !event.repeat && ui.state?.view && !front.innerHTML) {
-    const key = event.key.toLowerCase();
-    if (key === "m" && solid) return commands.map();
-    if (key === "d" && ui.flat) return commands.danger();
-  }
-  if (event.key !== "Escape" || !ui.state?.view) return;
-  if (sheet) return open(null);
-  clear();
-  ui.shown = null;
-  draw();
+onKeys({
+  /** Whether the game is there, and nothing lies over it. */
+  free: () => Boolean(view()) && !front.innerHTML,
+  escape() {
+    if (!view()) return;
+    if (sheet && sheet !== "seen") return open(null);
+    if (!ui.chosen && !ui.shown && !ui.picks.length && !(view().result && front.innerHTML)) return open("menu");
+    clear();
+    ui.shown = null;
+    draw();
+  },
+  enter: () => front.querySelector('button.main:is([data-do="ready"], [data-do="close"])')?.click(),
+  keys: {
+    " ": skip,
+    e: (event) => at(".end:not(.more):not([hidden])") && !tooSoon(event) && at(".end").click(),
+    u: () => at('[data-do="undo"]:enabled')?.click(),
+    y: () => at('[data-do="redo"]:enabled')?.click(),
+    r: repeat,
+    g: nextGod,
+    c: () => (ui.flat ? null : scene.look()),
+    v: () => solid && commands.look({ view: ui.flat ? lookedAt : lookedAt === "board" ? "behind" : "board" }),
+    t: () => ui.state.online && talk(),
+    m: () => solid && commands.map(),
+    d: () => ui.flat && commands.danger(),
+    "?": () => open("keys"),
+  },
+  card: (n) => at(`.hand [data-card]:nth-child(${n})`)?.click(),
 });
+/** Chooses the next god of yours that can do something. */
+function nextGod() {
+  if (!mine() || view().decision.kind !== "act") return;
+  const able = new Set(view().decision.choices.map(ownerOf));
+  const list = Object.values(view().gods).filter((g) => able.has(g.id)).map((g) => g.id);
+  const next = list[(list.indexOf(ui.chosen) + 1) % list.length];
+  if (next && next !== ui.chosen) select(next);
+}
+function talk() {
+  if (!ui.drawer) commands.drawer();
+  at(".chat input").focus();
+}
 
 // --- one table after another -----------------------------------------------------------------
 let quit = () => {};
 function sit(table) {
-  Object.assign(ui, { table, state: null, shown: null, read: table.state.chat.length, curtain: false, still: true });
+  Object.assign(ui, { table, state: null, shown: null, read: table.state.chat.length, curtain: false, still: true, mark: null, again: false, missed: false, slow: false });
+  Object.assign(tempo, { skipping: false });
+  setOpenGame(table.state.online || table.state.view?.lesson ? null : nameOfTable(table.state));
   clear();
   sheet = null;
   build();
   document.body.classList.add("playing");
   ui.arrived = table.state.online && !looking();
-  // Two people at one device, and no computer between them.
   stage.depart();
   map.clear();
-  lookedAt = "board";
-  scene.look("board");
-  const shared = !table.state.online && !table.state.players.some((p) => p?.computer);
+  lookedAt = hasSide(table.state) && recall(VIEW) === "behind" ? "behind" : "board";
+  scene.look(lookedAt, table.state.me === 1 ? 1 : -1);
+  const shared = isShared(table.state);
+  let slow = null;
   let first = true;
   quit = table.subscribe((state) => {
     const before = ui.state;
     const over = before?.view?.result;
     ui.state = state;
+    if (Boolean(before?.busy) !== state.busy) {
+      clearTimeout(slow);
+      ui.slow = false;
+      if (state.busy) slow = setTimeout(() => {
+        ui.slow = true;
+        draw();
+      }, 900);
+    }
     if (state.status === "lobby") return;
     if (over && !state.view?.result) {
       stage.clear();
       map.clear();
       sheet = null;
+      ui.mark = null;
       clear();
     }
-    if (shared && !state.view.result && (first || before?.me !== state.me)) {
+    // The other player wants another game while you still look at the board.
+    if (state.rematch && !before?.rematch && sheet === "seen") sheet = null;
+    if (before) hearChat(before, state);
+    if (shared && covers() && !state.view.result && (first || before?.me !== state.me)) {
       ui.curtain = true;
       clear();
       ui.shown = null;
@@ -1000,6 +1208,7 @@ function sit(table) {
     if (before?.view && state.view && before.view.turn.number !== state.view.turn.number) {
       clear();
       ui.shown = null;
+      if (hasSide(state) && before.view.turn.seat === before.me) ui.mark = before.view;
     }
     const moved = before?.view?.log.length !== state.view?.log.length || first;
     // A phone held upright fits the board only when it is seen lengthwise.
@@ -1007,19 +1216,25 @@ function sit(table) {
     if (ui.flat) map.sit(state.me ?? 0);
     if (first && state.view && (!solid || likesMap())) showMap(true, { at: true });
     if ((first || over) && state.view?.turn.number === 1 && !ui.curtain) begin(state);
+    if (first) comeBack(state);
+    else if (moved && state.view) present();
     first = false;
-    if (moved && state.view) {
-      ui.still = false;
-      (ui.flat ? map : stage).show(state.view).then(rested);
-    }
     draw();
     placeMap();
   });
+}
+/** Shows what the friend says to somebody who has the chat closed. */
+function hearChat(before, state) {
+  const last = before.chat.at(-1)?.id ?? 0;
+  if (ui.drawer) return;
+  for (const { id, name, text } of state.chat) if (id > last && name && name !== state.players[state.me]?.name) say(`${name}: ${text}`);
 }
 /** Back to the start page, or to one of its ways. */
 function leave(to, ...more) {
   // A friend's invitation is still open after a lesson.
   const invited = teacher.on() && !ui.state.online;
+  setOpenGame(null);
+  tempo.skipping = false;
   quit();
   closeMixer();
   musicFor("calm");
@@ -1038,14 +1253,14 @@ function leave(to, ...more) {
 }
 /** Until the last move has been shown, or for ten seconds: a page nobody looks at stands still. */
 async function settled() {
-  for (let i = 0; i < 100 && stage.isBusy(); i++) await new Promise((done) => setTimeout(done, 100));
+  for (let i = 0; i < 100 && busy() && !document.hidden; i++) await new Promise((done) => setTimeout(done, 100));
 }
 function door(at = []) {
   const tall = innerWidth < innerHeight * 0.9;
   const armies = showcase(tall);
   stage.show(armies);
   scene.look("door");
-  openDoor({ root: front, say, sit, settled, learn: teacher.table, at });
+  openDoor({ root: front, say, sit, settled, beat: tempo.beat, learn: teacher.table, at });
   return Promise.all(Object.keys(armies.gods).map((id) => stage.gods.get(id)?.figure?.userData.ready));
 }
 

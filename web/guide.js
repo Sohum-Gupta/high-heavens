@@ -27,5 +27,6 @@ export const GUIDE = `
     <h2>Good to know</h2>
     <p>Point at any number or sign to read what it means, or tap it on a phone. Hold a button there to read about it. The golden hexes in the middle have no rule of their own.</p>
     <p>Splashes and earthquakes hurt your own side too. Attack the enemy's home whenever you can: it is often the fastest way to win. Undo takes back your last step.</p>
+    <p>Skip takes you past the other side's moves, and the round arrow on the left (or the R key) shows their last turn once more. The menu has the speed of moves and a list of keys.</p>
     <p>The map button on the left (or the M key) opens the strategic map: the whole war flat and at a glance. Point at a god there to see how far it walks and strikes. The warning sign (or D) shows where the enemy can strike next: the number on a hex counts the enemy gods that could walk once and then hit it with an attack. Powers and abilities may still reach further.</p>
   </div>`;

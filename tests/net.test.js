@@ -6,6 +6,7 @@ import {
   createLocal,
   hasLocal,
   invitationIn,
+  localGames,
   timeLeft,
 } from "../web/net.js";
 import { namesCard, noSecretNames, openServer, pick } from "./online.js";
@@ -360,4 +361,47 @@ test("the computer waits before each choice, and stops when we leave", async () 
   const { state } = table;
   await new Promise((done) => setTimeout(done, 200));
   assert.equal(table.state, state);
+});
+
+test("it does not pause before what shows nothing, and the page can end a pause", async () => {
+  const pauses = [];
+  const beat = async (ms) => void pauses.push(ms);
+  const computer = { seat: 0, level: "easy", pause: 5000 };
+  const table = createLocal({ first: "norse", computer, storage: storage(), beat });
+  await when(table, (s) => s.view.result || s.view.turn.seat === 1);
+  table.leave();
+  assert.ok(pauses.some((ms) => ms > 3000), "before a move");
+  assert.ok(pauses.at(-1) <= 120, "before it draws");
+});
+
+test("a game against the computer and one for two are kept side by side", async () => {
+  const kept = storage();
+  assert.deepEqual(localGames(kept), []);
+  const computer = { seat: 1, level: "easy", pause: 5 };
+  const one = createLocal({ names: ["Ana", "Computer"], first: "norse", computer, storage: kept });
+  one.leave();
+  await new Promise((done) => setTimeout(done, 5));
+  const two = createLocal({ names: ["Ana", "Ben"], storage: kept });
+  assert.deepEqual(localGames(kept).map((g) => [g.kind, g.names[1], g.turn]), [["together", "Ben", 1], ["computer", "Computer", 1]]);
+  assert.deepEqual(createLocal({ resume: "computer", storage: kept }).state.view, one.state.view);
+  await two.resign();
+  assert.deepEqual(localGames(kept).map((g) => g.kind), ["computer"]);
+  // Before, both kinds were kept in one place.
+  const old = storage();
+  old.setItem("high-heavens-local", kept.getItem("high-heavens-together"));
+  assert.equal(createLocal({ resume: "together", storage: old }).state.players[1].name, "Ben");
+});
+
+test("the list of tables tells who the friend is, and whether the game is over", async () => {
+  const kept = storage();
+  const host = connectTo({ server: server.base, storage: kept });
+  const table = keep(await host.create({ name: "Ana", side: "norse", first: "host", minutes: 0 }));
+  assert.equal(host.myTables()[0].friend, null);
+  await when(table, (s) => s.link);
+  const guest = connectTo({ server: server.base, storage: storage() });
+  keep(await guest.join(table.state.link, { name: "Ben" }));
+  await when(table, (s) => s.view);
+  assert.deepEqual([host.myTables()[0].friend, host.myTables()[0].over], ["Ben", false]);
+  await table.resign();
+  assert.equal(host.myTables()[0].over, true);
 });

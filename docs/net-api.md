@@ -40,7 +40,7 @@ await table.choose(state.view.decision.choices[0].id);
 | give up, play again              | `table.resign()`, `table.rematch({ swap })`                             |
 | chat                             | `table.say(text)`                                                       |
 | stop listening                   | `table.leave()`; the seat stays yours                                   |
-| go on with a game on this device | `hasLocal()`, then `createLocal({ resume: true })`                      |
+| go on with a game on this device | `localGames()`, then `createLocal({ resume: kind })`                     |
 
 ## What to show when
 
@@ -70,11 +70,14 @@ seat (0 Norse, 1 Greek). `level` is `"easy"`, `"medium"` or `"hard"`.
 
 - `me` stays the seat of the person, and `view` never shows the computer's hand.
 - The computer makes one choice at a time, each a new state, with at least
-  `pause` milliseconds before each (900 unless given). While it plays,
+  `pause` milliseconds before each (900 unless given), but hardly any before it
+  ends its turn, throws a card away or draws. `beat(ms)` makes these pauses, so that
+  a page can cut them short (`web/tempo.js`). While it plays,
   `view.decision.kind` is `"wait"`, and `choose`, `undo` and `redo` answer false.
 - `undo` takes back only the person's own choices, until they end their turn.
 - `players[seat].computer` is the level, or null for a person.
-- `createLocal({ resume: true })` goes on with the same opponent. `rematch({ swap:
+- One game against the computer and one for two people are kept on a device.
+  `createLocal({ resume: "computer" })` goes on with the same opponent. `rematch({ swap:
   true })` gives it the other side.
 - Call `table.leave()` when the table closes, or the computer plays on.
 - It thinks in a web worker (`game/bot-worker.js`), so animations keep running.
