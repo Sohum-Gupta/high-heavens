@@ -19,6 +19,7 @@
       if (!globalThis.table) return;
       clearInterval(waiting);
       table.scene.stop();
+      table.scene.start = () => {};
     }, 20);
     """
 
@@ -32,29 +33,37 @@
       throw new Error("never saw " + what);
     };
     const see = (selector) => until(() => document.querySelector(selector), selector);
-    const until3D = async () => {
-      await until(() => globalThis.table?.ui.state?.view, "the game");
-      await new Promise((r) => setTimeout(r, 8000)); // the figures arrive
-    };
     if (step === "table") {
       const link = (await see(".link")).value;
       return { link, sound: speakers.map((x) => x.state).join() || "none", clipboard: !!navigator.clipboard, secure: isSecureContext,
         seats: Object.keys(JSON.parse(localStorage["high-heavens-seats"])).length };
     }
-    if (step === "game") {
-      // The friend: another seat, with a storage of its own.
-      const { connectTo } = await import("/web/net.js");
-      const kept = new Map();
-      const storage = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v) };
-      globalThis.friend = await connectTo({ server: location.origin, storage })
-        .join(document.querySelector(".link").value, { name: "Ben" });
-      await until3D();
+    // Plays some choices against the friend, and lets the gods come to rest.
+    if (step === "game" || step === "joined") {
+      await until(() => globalThis.table?.ui.state?.view, "the game");
+      let choices = 0;
+      const many = step === "game" ? 60 : 20;
+      await until(() => {
+        const { state, table: game } = table.ui;
+        const now = state.view.decision;
+        if (state.busy || !now?.choices?.length || now.kind === "wait") return false;
+        const best = now.choices.filter((c) => ["invoke", "acquire"].includes(c.type));
+        const from = best.length ? best : now.choices;
+        game.choose(from[Math.floor(Math.random() * from.length)].id);
+        return ++choices >= many || state.status === "over";
+      }, "the end of my choices");
+      let clock = performance.now();
+      for (let i = 0; i < 400; i++) {
+        table.scene.step((clock += 50));
+        await new Promise((r) => setTimeout(r, 5));
+      }
       const gl = document.querySelector("canvas").getContext("webgl2");
       const about = gl?.getExtension("WEBGL_debug_renderer_info");
       const start = performance.now();
       table.scene.draw(start);
       gl?.finish();
-      return { players: table.ui.state.players.map((p) => p.name).join(" and "),
+      return { choices, at: location.origin, online: table.ui.state.online,
+        players: table.ui.state.players.map((p) => p.name).join(" and "),
         gods: table.stage.gods.size, sharp: devicePixelRatio, lost: gl?.isContextLost(),
         graphics: about ? gl.getParameter(about.UNMASKED_RENDERER_WEBGL) : "unknown",
         millisecondsForOnePicture: Math.round(performance.now() - start),
@@ -76,8 +85,10 @@
       exit(1)
     }
     let folder = URL(fileURLWithPath: ProcessInfo.processInfo.environment["SHOTS"] ?? "/tmp")
+    var friends: [Process] = []
     func end(_ words: String, _ code: Int32) -> Never {
       print(words)
+      friends.forEach { $0.terminate() }
       app.applicationWillTerminate(Notification(name: NSApplication.willTerminateNotification))
       exit(code)
     }
@@ -115,6 +126,26 @@
         try await Task.sleep(nanoseconds: UInt64(wait) * 1_000_000_000)
       }
       end("FAILED: a friend cannot open the link", 1)
+    }
+    /// Another player, in a program of its own: mac/friend.js. Answers with its first line.
+    func friend(_ how: String, _ what: String) throws -> String {
+      let process = Process()
+      let output = Pipe()
+      process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+      process.arguments = ["node", "mac/friend.js", how, what]
+      process.standardOutput = output
+      try process.run()
+      friends.append(process)
+      let line = String(decoding: output.fileHandleForReading.availableData, as: UTF8.self)
+      return line.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+    @MainActor func fill(_ name: String) async throws {
+      _ = try await app.web.callAsyncJavaScript(
+        """
+        for (let i = 0; i < 100 && !document.querySelector("[name=name]"); i++)
+          await new Promise((r) => setTimeout(r, 100));
+        document.querySelector("[name=name]").value = name;
+        """, arguments: ["name": name], contentWorld: .page)
     }
     /// Clicks with the mouse, because a page may do some things only then.
     @MainActor func click(_ selector: String) async throws {
@@ -164,8 +195,7 @@
         try await shot("start")
         print("first picture taken")
         try await click("[data-go=online]")
-        _ = try await app.web.callAsyncJavaScript(
-          "document.querySelector('[name=name]').value = 'Ann'", contentWorld: .page)
+        try await fill("Ann")
         try await click("button.main")
         for step in ["table", "game"] {
           let found = try await app.web.callAsyncJavaScript(
@@ -179,11 +209,22 @@
             }
             print("the link can be copied")
             try await reach(link)
+            _ = try friend("join", link) // over the internet, like a real one
           }
           // Panels fade in.
           try await Task.sleep(nanoseconds: 800_000_000)
           try await shot(step)
         }
+        // The other way round: somebody else hosts, and the app joins by link.
+        app.visit(URL(string: try friend("host", "\(5900)"))!)
+        try await Task.sleep(nanoseconds: 3_000_000_000)
+        try await fill("Ann")
+        try await click("button.main")
+        let found = try await app.web.callAsyncJavaScript(
+          steps, arguments: ["step": "joined"], contentWorld: .page)
+        print("joined: \(found ?? "nothing")")
+        try await shot("joined")
+        friends.forEach { $0.terminate() }
         end("PASSED", 0)
       } catch {
         let image = try? await app.web.takeSnapshot(configuration: nil)

@@ -238,14 +238,14 @@ export function connectTo({
     });
 
     /** Takes the server's answer, unless we already know something newer. */
-    function take({ address, opening, ...next }) {
+    function take({ address, opening, pass, ...next }) {
       if (next.stamp <= table.state.stamp) return;
       const base = address ?? server;
       const { protocol, hostname } = new URL(base);
       const here = ["localhost", "127.0.0.1"].includes(hostname);
       table.update({
         ...next,
-        link: opening ? null : `${base}/web/#${id}.${invite}`,
+        link: opening ? null : `${base}/web/${pass ? `?pass=${encodeURIComponent(pass)}` : ""}#${id}.${invite}`,
         reach: here ? "here" : protocol === "https:" ? "anywhere" : "nearby",
         heard: performance.now(),
       });
