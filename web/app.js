@@ -327,6 +327,7 @@ function begin(state) {
 function cardShown(id, seat) {
   cast.className = seat === 0 ? "west" : "east";
   cast.innerHTML = cardHtml(id, { tag: "div" });
+  cast.style.opacity = "";
   cast.firstChild.addEventListener("animationend", () => (cast.innerHTML = ""));
 }
 stage.onCard((id, seat) => ui.flat || cardShown(id, seat));
@@ -984,5 +985,17 @@ function door() {
 // long: then the gods appear one by one.
 const patience = (ms) => new Promise((done) => setTimeout(done, ms));
 const armies = door();
-Promise.race([scene.start().then(() => Promise.race([armies, patience(1500)])), patience(9000)]).finally(() => document.body.classList.add("seen"));
+/** Shows two cards on the start page, all but unseen: the first real one then comes without a hitch. */
+async function rehearse() {
+  const both = cardHtml("berserk", { tag: "div" }) + cardHtml("gifts", { tag: "div" });
+  Object.assign(cast, { className: "west", innerHTML: both });
+  cast.style.opacity = 0.004;
+  await patience(1700);
+  if (cast.childElementCount === 2) cast.innerHTML = "";
+  cast.style.opacity = "";
+}
+Promise.race([scene.start().then(() => Promise.race([armies, patience(1500)])), patience(9000)]).finally(() => {
+  document.body.classList.add("seen");
+  rehearse();
+});
 Promise.race([armies, patience(9000)]).finally(() => loadFigures(Object.values(CARDS).filter((c) => c.kind === "god").map((c) => c.id)));

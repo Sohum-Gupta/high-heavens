@@ -23,31 +23,43 @@ const PICTURES = 40; // looked at together,
 const ENOUGH = [6, 2500]; // or fewer, when these many took this many milliseconds
 const SETTLE = 15; // not counted after a change
 const SLOW = 21; // milliseconds for one picture; 60 a second are 16.7
+const CRAWL = 45;
+const SMOOTH = 12; // this many good looks in a row, and a finer picture gets one try
 const middle = (list) => [...list].sort((a, b) => a - b)[list.length >> 1];
 
 /**
- * Watches how fast pictures come and calls `change(level)` when they are slow.
+ * Watches how fast pictures come and calls `change(level)` when they are slow
+ * twice in a row, or crawl. Later it tries the next finer picture once, as it may
+ * have been slow for another reason. `best` is the finest it may try.
+ *
  * Some browsers only show 30 a second, to save power. There a plainer picture
  * does not help, so the fine one comes back and stays.
  */
-export function createPace({ level = 0, last = LEVELS.length - 1, change }) {
+export function createPace({ level = 0, best = level, last = LEVELS.length - 1, change }) {
   const first = level;
   let before = 0; // how slow it was at first
   let given = false;
+  let tried = false;
+  let trying = false;
+  let [slow, good] = [0, 0];
   let skip = SETTLE;
   let times = [];
   let then = null;
   const to = (next) => {
     level = next;
     skip = SETTLE;
+    slow = good = 0;
     change(level);
   };
   return {
     get level() {
       return level;
     },
-    /** To be called for every picture the browser offers. */
-    picture(now) {
+    /**
+     * To be called for every picture the browser offers. While something else keeps
+     * the computer busy, such as loading, only crawling counts.
+     */
+    picture(now, busy = false) {
       const each = now - (then ?? now);
       then = now;
       if (given || !each) return;
@@ -65,13 +77,24 @@ export function createPace({ level = 0, last = LEVELS.length - 1, change }) {
       // The middle one, as a single long wait says nothing about the graphics.
       const usual = middle(times);
       times = [];
-      if (usual <= SLOW) return;
+      if (usual <= SLOW) {
+        slow = 0;
+        if (busy || level <= best || tried || ++good < SMOOTH) return;
+        tried = trying = true;
+        return to(level - 1);
+      }
+      good = 0;
+      if (usual <= CRAWL && (busy || ++slow < 2)) return;
+      if (trying) {
+        trying = false;
+        return to(level + 1);
+      }
       before ||= usual;
       if (level - first >= 2 && before < 36 && usual > before * 0.92) {
         given = true;
         return to(first);
       }
-      if (level < last) to(Math.min(last, level + (usual > 45 ? 2 : 1)));
+      if (level < last) to(Math.min(last, level + (usual > CRAWL ? 2 : 1)));
     },
   };
 }

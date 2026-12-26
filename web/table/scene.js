@@ -243,7 +243,7 @@ export function createScene(canvas, { graphics = "auto" } = {}) {
     resize();
     remember(chip, dots, level);
   }
-  const pace = graphics === "auto" ? createPace({ level, change: setLevel }) : null;
+  const pace = graphics === "auto" ? createPace({ level, best: weak ? 1 : 0, change: setLevel }) : null;
 
   // --- getting ready -------------------------------------------------------
   /** Once built, a shader stays, even when the last thing that wore it is gone. */
@@ -292,11 +292,13 @@ export function createScene(canvas, { graphics = "auto" } = {}) {
   const waiting = []; // those who wait for the next picture
   const nextPicture = () => new Promise((done) => waiting.push(done));
   let heating = Promise.resolve();
+  let busy = 1; // how much is still being got ready; one is the start itself
   /** Gets something ready long before it is needed, between two moves. `make` builds it. */
   function heat(make) {
     const quiet = async () => {
       while (!running || api.moving()) await pause(150);
     };
+    busy += 1;
     heating = heating
       .then(async () => {
         await quiet();
@@ -305,7 +307,8 @@ export function createScene(canvas, { graphics = "auto" } = {}) {
         await quiet();
         await show(thing);
       })
-      .catch((error) => console.warn(error));
+      .catch((error) => console.warn(error))
+      .finally(() => (busy -= 1));
     return heating;
   }
   /** Draws something once in the cellar. */
@@ -324,7 +327,7 @@ export function createScene(canvas, { graphics = "auto" } = {}) {
   controls.addEventListener("change", () => (turnedAt = performance.now()));
   /** For every picture the browser offers. */
   function offered(now) {
-    pace?.picture(now);
+    pace?.picture(now, busy > 0);
     // Fast screens show 120 a second. While nothing happens, half of them do.
     if (now - last < 11 && !api.moving() && !glide && performance.now() - turnedAt > 300) return;
     draw(now);
@@ -383,8 +386,10 @@ export function createScene(canvas, { graphics = "auto" } = {}) {
       await first;
       if (!running) return;
       renderer.setAnimationLoop(offered);
-      if (early.children.length) await show(early, 2).then(() => early.clear());
-      else await nextPicture();
+      if (!early.children.length) return nextPicture();
+      await show(early, 2);
+      early.clear();
+      setTimeout(() => (busy -= 1), 5000); // the figures of the start page are still coming
     },
     stop() {
       running = false;
