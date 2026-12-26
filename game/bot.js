@@ -335,6 +335,7 @@ function judge(ends, seat, { deals, reply }, late, random) {
     // The same cards for every plan, so that luck does not decide.
     const order = shuffled(deckOf(pantheon), random);
     const values = ends.map((end) => {
+      if (end.s.result) return end.value; // the turn itself ended the game
       const s = copy(end.s);
       const { hand, draw } = s.seats[foe];
       const pool = [...hand, ...draw].sort(
