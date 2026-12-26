@@ -607,24 +607,33 @@ function set(node, html) {
   node.dataset.html = html;
   node.innerHTML = html;
 }
-/** Like `set`, but a card that was there stays: it is not dealt anew, nor slips from under the pointer. */
-function setCards(node, html) {
-  if (node.dataset.html === html) return;
-  node.dataset.html = html;
-  const next = document.createElement("div");
-  next.innerHTML = html;
-  const old = [...node.children];
-  const list = [...next.children].map((card) => {
-    const i = old.findIndex((one) => one.dataset.card && one.dataset.card === card.dataset.card);
-    if (i < 0) return card;
-    const [one] = old.splice(i, 1);
-    one.className = card.className;
-    one.style.cssText = card.style.cssText;
-    if (one.innerHTML !== card.innerHTML) one.innerHTML = card.innerHTML;
-    return one;
+/** The cards that stay keep their place and move over; only new ones are dealt. */
+function drawHand(cards) {
+  const box = at(".hand");
+  if ("html" in box.dataset) {
+    delete box.dataset.html; // the backs of the cards lay here
+    box.replaceChildren();
+  }
+  const left = [...box.children];
+  const nodes = cards.map(({ id, note, extra }) => {
+    const i = left.findIndex(({ dataset }) => dataset.card === id && dataset.note === note);
+    if (i >= 0) return left.splice(i, 1)[0];
+    const holder = document.createElement("template");
+    holder.innerHTML = cardHtml(id, { note, extra }).trim();
+    holder.content.firstChild.dataset.note = note;
+    return holder.content.firstChild;
   });
-  for (const one of old) one.remove();
-  list.forEach((one, i) => node.children[i] !== one && node.insertBefore(one, node.children[i] ?? null));
+  for (const node of left) node.remove();
+  let fresh = 0;
+  nodes.forEach((node, i) => {
+    const { extra, middle } = cards[i];
+    for (const name of ["usable", "idle", "chosen"]) node.classList.toggle(name, extra.split(" ").includes(name));
+    node.style.setProperty("--i", middle);
+    node.style.setProperty("--n", Math.abs(middle));
+    if (box.children[i] === node) return;
+    node.style.setProperty("--late", `${fresh++ * 0.06}s`);
+    box.insertBefore(node, box.children[i] ?? null);
+  });
 }
 function drawSound() {
   const button = at('[data-do="sound"]');
@@ -681,10 +690,12 @@ function draw() {
   loadFigures(hand.filter((id) => CARDS[id].kind === "god"), { soon: true });
   const cards = decision.kind === "step" && decision.task?.cards ? null : hand;
   const covered = ui.curtain ? Array.from({ length: v.seats[state.me].handCount }, (_, i) => `<div class="cover ${PEOPLE[state.me]}" style="--i:${i - (v.seats[state.me].handCount - 1) / 2}"></div>`).join("") : "";
-  setCards(at(".hand"), covered || (cards ?? []).map((id, i) => {
-    const middle = i - (hand.length - 1) / 2;
-    return cardHtml(id, { note: v.short[id] && !v.short[id].some ? lack(v.short[id]) : "", extra: `${usable.has(id) ? "usable" : "idle"}${ui.chosen === id ? " chosen" : ""}`, attributes: `style="--i:${middle};--n:${Math.abs(middle)}"` });
-  }).join(""));
+  if (covered) set(at(".hand"), covered);
+  else
+    drawHand((cards ?? []).map((id, i) => {
+      const middle = i - (hand.length - 1) / 2;
+      return { id, middle, note: v.short[id] && !v.short[id].some ? lack(v.short[id]) : "", extra: `${usable.has(id) ? "usable" : "idle"}${ui.chosen === id ? " chosen" : ""}` };
+    }));
 
   // What to do.
   drawAsk();
@@ -817,7 +828,13 @@ function drawInspect() {
   const note = lacks ? lack(lacks) : "";
   const { counts, notes } = condition(view(), id, ui.state.me ?? view().turn.seat);
   const now = counts.length + notes.length ? `<div class="state"><p>${counts.map(([kind, n, tip]) => `<span data-tip="${tip}">${icon(kind)}${n}</span>`).join("")}</p>${notes.map(([kind, words]) => `<p>${icon(kind)}<em>${words}</em></p>`).join("")}</div>` : "";
-  set(at(".inspect"), id && CARDS[id] ? now + cardHtml(id, { tag: "div", note }) + brief(id, note, now) : "");
+  const box = at(".inspect");
+  const html = id && CARDS[id] ? now + cardHtml(id, { tag: "div", note }) + brief(id, note, now) : "";
+  if (box.dataset.html === html) return;
+  // It slides in once, not again whenever a number beside it changes.
+  box.classList.toggle("still", box.dataset.shows === String(id));
+  box.dataset.shows = id;
+  set(box, html);
 }
 
 function drawMenu({ ready }) {

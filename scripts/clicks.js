@@ -73,6 +73,7 @@ async function alone() {
   if (how === "together") await page.fill("[name=other]", "Ben");
   else await page.click("text=Easy");
   await page.click("button.main");
+  await page.mouse.move(1, 1); // or it would keep pointing at a card of the hand
   await seated(page);
   return page;
 }
@@ -82,10 +83,12 @@ async function online() {
   await host.fill("[name=name]", "Ann");
   if (how === "learn") await host.click("text=A lesson for you both");
   await host.click("button.main");
+  await host.mouse.move(1, 1); // or it would keep pointing at a card of the hand
   await host.waitForSelector(".link");
   const guest = await open(await host.inputValue(".link"));
   await guest.fill("[name=name]", "Ben");
   await guest.click("button.main");
+  await guest.mouse.move(1, 1); // or it would keep pointing at a card of the hand
   await Promise.all([host, guest].map(seated));
   return [host, guest];
 }

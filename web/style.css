@@ -148,16 +148,16 @@ button.grave { border-image-source: url(art/ui/button-red.webp) !important; }
 .ask { min-height: 52px; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 10px; padding: 0 12px 12px; font-size: 18px; z-index: 3; transition: opacity 0.15s; }
 /* Beside the card that lies at the left. */
 @media (min-width: 1101px) { .ask { max-width: calc(100vw - 2 * var(--card) - 260px); } }
-footer:has(.hand .card:hover:not(.chosen)) .ask { opacity: 0; }
+footer:has(.hand .card:not(.chosen):hover) .ask { opacity: 0; }
 .ask p { padding: 5px 44px; text-align: center; font-weight: 700; text-shadow: 0 1px 4px #000; background: linear-gradient(90deg, #080b1a00, #080b1ae0 18%, #080b1ae0 82%, #080b1a00); border: solid; border-width: 1px 0; border-image: linear-gradient(90deg, #0000, var(--line) 25%, var(--line) 75%, #0000) 1; }
 .ask:empty { display: none; }
 .legend i { display: inline-block; width: 13px; height: 15px; margin: 0 5px 0 14px; vertical-align: -2px; background: var(--c); clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); }
-.ask button { padding: 0.7em 1.7em; } .ask button small { display: block; max-width: 34em; margin-top: 5px; font: 700 14px/1.2 Alegreya; letter-spacing: 0; text-wrap: balance; }
+.ask:has(button small) { padding-bottom: 8px; } .ask button { padding: 0.7em 1.7em; } .ask button:has(small) { padding: 0.46em 2.1em; } .ask button small { display: block; max-width: 60em; margin-top: 2px; font: 700 14px/1.05 Alegreya; letter-spacing: 0; text-wrap: balance; }
 .ask .many { display: flex; flex-wrap: wrap; gap: 4px 6px; flex-basis: 100%; justify-content: center; } .ask .many button { padding: 0.55em 1.5em; }
 .ask .seen { display: flex; gap: 16px; flex-basis: 100%; justify-content: center; }
 .ask .seen .card { --card: 226px; padding: 0; border-image: none; } .ask .seen .card:hover { filter: brightness(1.12); }
 .hand { display: flex; justify-content: center; align-items: start; height: calc(var(--card) * 1.17); padding: 0 220px 0 150px; }
-.hand .card { margin: 0 -5px; transform-origin: 50% 160%; transform: rotate(calc(var(--i) * 2.2deg)) translateY(calc(var(--n) * 5px)); transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.3, 1), filter 0.18s, box-shadow 0.18s; animation: deal 0.35s backwards; }
+.hand .card { margin: 0 -5px; transform-origin: 50% 160%; transform: rotate(calc(var(--i) * 2.2deg)) translateY(calc(var(--n) * 5px)); transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.3, 1), filter 0.18s, box-shadow 0.18s; animation: deal 0.35s var(--late, 0s) backwards; }
 .hand .card:hover { z-index: 5; transform: translateY(calc(var(--card) * -0.72)) scale(1.62); box-shadow: 0 14px 40px #000; }
 /* In the hand the lowest part of a card is off the page, so the words stand higher. */
 .hand .card .text { transition: bottom 0.2s; } .hand .card:not(:hover, .chosen) .text { bottom: 25cqw; }
@@ -166,6 +166,10 @@ footer:has(.hand .card:hover:not(.chosen)) .ask { opacity: 0; }
 .piles .cover { display: inline-block; width: 13px; height: 18px; margin-right: 5px; vertical-align: -4px; border-radius: 1.5px; box-shadow: 0 0 0 0.5px #ffffff50, 0 1px 3px #000; } .piles .heap { box-shadow: 0 0 0 0.5px #ffffff50, 1.500px -1.500px 0 #55607e, 3px -3px 0 #333c58; }
 .hand .cover { flex: none; width: var(--card); aspect-ratio: 5 / 7; margin: 0 -5px; transform-origin: 50% 160%; transform: rotate(calc(var(--i) * 2.2deg)); }
 .hand .card.chosen { transform: translateY(-8%); box-shadow: 0 0 0 2px #fff2cf, 0 0 30px 6px #ffbf4db0; z-index: 2; }
+/* A chosen card is shown large in the corner, so under the pointer it leaves the board free. */
+.hand .card.chosen:hover { transform: translateY(-8%); box-shadow: 0 0 0 2px #fff2cf, 0 0 30px 6px #ffbf4db0; }
+/* On a phone the last touch counts as pointing. */
+@media (hover: none) { .hand .card.usable:not(.chosen):hover { transform: rotate(calc(var(--i) * 2.2deg)) translateY(calc(var(--n) * 5px)); z-index: auto; } footer:has(.hand .card.usable:hover) .ask { opacity: 1; } }
 .yours .hand .card.usable:not(.chosen, :hover) { box-shadow: 0 0 0 1.500px #ffe3a3, 0 0 16px 1px #ffb84390, 0 6px 18px #000b; }
 .hand .card.idle { filter: brightness(0.7) saturate(0.8); } .hand .card.idle:hover { filter: none; }
 @keyframes deal { from { transform: translateY(90%); opacity: 0; } }
@@ -177,6 +181,7 @@ footer:has(.hand .card:hover:not(.chosen)) .ask { opacity: 0; }
 
 /* Beside the board */
 .inspect { position: absolute; left: 18px; bottom: 18px; } .inspect .card { --card: clamp(180px, 14.2vw, 260px); animation: come 0.25s cubic-bezier(0.2, 0.8, 0.3, 1); box-shadow: 0 14px 44px #000c; }
+.inspect.still .card { animation: none; }
 @keyframes come { from { opacity: 0; transform: translateX(-24px) rotate(-3deg); } }
 /* How a god on the board is doing, above its card */
 .state { display: grid; gap: 3px; width: clamp(180px, 14.2vw, 260px); margin-bottom: 7px; padding: 8px 13px; font-size: 16px; line-height: 1.2; border-radius: 9px; background: linear-gradient(#232c54f2, #0d1125f2); box-shadow: inset 0 0 0 1.5px #b98f4c, inset 0 1px 0 2px #ffffff14, 0 6px 20px #0009; } .state p { display: flex; flex-wrap: wrap; gap: 2px 13px; } .state p:has(em) { flex-wrap: nowrap; gap: 3px; } .state p:empty { display: none; } .state em { font-style: normal; } .state span { font-weight: 800; white-space: nowrap; } .state .i { width: 15px; height: 15px; margin-right: 4px; } .state .i.ability { color: var(--gold); }
