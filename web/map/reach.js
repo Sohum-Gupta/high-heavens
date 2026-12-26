@@ -44,13 +44,18 @@ export function reachOf(view, id) {
   return { go, hit, later };
 }
 
-/** How many enemies of a seat can strike each hex, if each of them may walk first. */
-export function dangers(view, seat) {
-  const count = new Map();
+/**
+ * Which enemies of a seat can strike each hex, if each of them may walk once
+ * first. Shots that a god makes once a turn count; other abilities and cards do not.
+ */
+export function threats(view, seat) {
+  const found = new Map();
   for (const god of Object.values(view.gods)) {
     if (god.seat === seat || god.fallen) continue;
     const { hit, later } = reachOf(view, god.id);
-    for (const hex of [...hit, ...later]) count.set(hex, (count.get(hex) ?? 0) + 1);
+    for (const hex of [...hit, ...later]) found.set(hex, [...(found.get(hex) ?? []), god.id]);
   }
-  return count;
+  return found;
 }
+/** How many of them. */
+export const dangers = (view, seat) => new Map([...threats(view, seat)].map(([hex, ids]) => [hex, ids.length]));

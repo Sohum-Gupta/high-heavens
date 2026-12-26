@@ -51,8 +51,8 @@
 #map .keep text { font: 900 26px/1 Cinzel, serif; paint-order: stroke; stroke: #000a; stroke-width: 4; }
 #map .rising .i { color: #fff; } #map .rising .armor { color: #dfe9ff; } #map .rising .attack { color: #ffb05a; } #map .rising .poison { color: #8dff6a; }
 
-.tip.key { font-size: 14px; } .tip.key i { display: inline-block; width: 13px; height: 13px; margin: 0 5px 0 14px; vertical-align: -2px; border: 2px solid #7cc8ff; background: #3a9df099; } .tip.key i:first-child { margin-left: 0; }
-.tip.key .hit { border-color: #ff5a40; background: #ff2e1870; } .tip.key .later { border: 2px dotted #ff7a5a; background: none; }
+.tip .key { font-size: 14px; } .tip .key i { display: inline-block; width: 13px; height: 13px; margin: 0 5px 0 14px; vertical-align: -2px; border: 2px solid #7cc8ff; background: #3a9df099; } .tip .key i:first-child { margin-left: 0; }
+.tip .key .hit { border-color: #ff5a40; background: #ff2e1870; } .tip .key .later { border: 2px dotted #ff7a5a; background: none; }
 
 /* Its buttons */
 body:not(.flat) [data-do="danger"] { display: none; }
@@ -60,3 +60,7 @@ body:not(.flat) [data-do="danger"] { display: none; }
 @media (prefers-reduced-motion: reduce) { #map .lit path { fill-opacity: 0.8; } }
 /* On an upright phone the words about a god lie over the hand, not over the far end of the map. */
 @media (max-width: 640px) { .flat .inspect { left: 6px; right: 6px; top: auto; bottom: 72px; z-index: 5; } }
+.ask:has(.numbers) { flex-direction: column; flex-wrap: nowrap; } .ask .numbers { padding: 3px 14px; font-size: 16px; font-weight: 500; border: 0; border-radius: 4px; background: #080b1ae0; } .ask .numbers b { color: #ff9a86; margin-right: 4px; }
+@media (max-width: 900px), (max-height: 640px) { .ask { row-gap: 3px; } .ask .numbers { font-size: 14px; line-height: 1.15; } }
+/* On the parchment, light words need something dark behind them. */
+@media (min-width: 641px) { .flat .piles { background: #080b1ab8; border-radius: 9px; box-shadow: 0 0 0 4px #080b1ab8; } }

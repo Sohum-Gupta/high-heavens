@@ -92,6 +92,16 @@ button.grave { border-image-source: url(art/ui/button-red.webp) !important; }
 .turn p { font: 700 19px/1.1 Cinzel, serif; } .turn.norse p { color: var(--norse); } .turn.greek p { color: var(--greek); }
 .points { display: flex; gap: 1px; min-height: 36px; }
 .points img { height: 36px; } .points .on { filter: drop-shadow(0 0 7px #ffb43a); animation: charge 0.4s backwards; }
+.middle { display: grid; justify-items: center; }
+/* The chips that are left for both players. */
+.supply { display: flex; margin-top: 5px; padding: 0 4px; font: 800 16px/1 Alegreya; font-variant-numeric: tabular-nums; background: linear-gradient(90deg, #080b1a90, #080b1ae6 15%, #080b1ae6 85%, #080b1a90); box-shadow: inset 0 0 0 1px #d6a55848; border-radius: 14px; transition: background-color 0.15s; } .supply:hover { background-color: #2a3052; }
+.supply span { display: flex; align-items: center; gap: 4px; padding: 6px 7px; border-radius: 12px; text-shadow: 0 1px 2px #000; } .supply .i { width: 15px; height: 15px; } .i.column { color: #f1e8d4; }
+.supply .low { color: #ffd05e; box-shadow: inset 0 0 0 1.500px #ffb938; background: #6b430c70; }
+.supply .none { color: #ff9a86; box-shadow: inset 0 0 0 1.500px #ff6a55; background: #7a161070; } .supply .none .i { opacity: 0.55; }
+.stock { display: grid; gap: 9px; text-align: left; } .stock li { display: grid; grid-template-columns: 26px 108px 1fr 74px; gap: 1px 10px; align-items: center; } .stock .i { width: 24px; height: 24px; grid-row: span 2; } .stock b { font: 700 16px/1.1 Cinzel, serif; text-transform: capitalize; }
+.stock i { height: 8px; border-radius: 4px; background: linear-gradient(90deg, #c9a15a, #ffe0a0) 0 0 / calc(var(--part) * 100%) 100% no-repeat #060914; box-shadow: 0 0 0 1px #d6a55850; } .stock em { font: 800 19px/1 Alegreya; text-align: right; } .stock small { font-weight: 500; font-size: 14px; color: var(--soft); } .stock p { grid-column: 2 / -1; font-size: 15px !important; color: var(--soft); }
+.stock .low em { color: #ffd05e; } .stock .none em { color: #ff9a86; } .stock .low i { background-image: linear-gradient(#ffb938, #ffb938); }
+.card .lack { position: absolute; inset: 45cqw 4.500cqw auto; padding: 3cqw; text-align: center; font: 800 8.200cqw/1.12 Alegreya; color: #ffe3da; background: #5d100bf2; box-shadow: 0 0 0 0.8cqw #ff8a72, 0 1cqw 4cqw #000; border-radius: 2cqw; text-shadow: 0 0.5cqw 1cqw #000; } .card.god .lack { left: 31cqw; font-size: 7.400cqw; top: 27cqw; } .brief .lack { color: #ffb3a2; font-weight: 700; }
 @keyframes charge { from { transform: scale(1.7); filter: brightness(3); } }
 
 /* Tags over the gods */
@@ -190,7 +200,7 @@ nav button { width: 44px; height: 42px; display: grid; place-items: center; colo
 .menu button { display: grid; grid-template-columns: 24px 1fr; column-gap: 10px; align-items: center; text-align: left; line-height: 1.15; min-width: 206px; padding: 10px 16px 10px 13px; transition: background 0.12s; } .menu button + button { border-top: 1px solid #d6a55833; }
 .menu button:hover { background: #eebf6d30; } .menu .i, .menu .face { grid-row: span 2; width: 24px; height: 24px; color: var(--gold); } .menu b { font: 700 16px/1.15 Cinzel, serif; } .menu small { grid-column: 2; font-weight: 500; font-size: 15px; color: var(--soft); } .menu b:last-child { grid-row: span 2; }
 .menu :is(.melee, .range) .i { color: #ff7460; } .menu .move .i { color: #7cc4ff; }
-.tip { background: #0a0e20f2; box-shadow: 0 0 0 1px var(--line), 0 4px 14px #000a; padding: 5px 13px; white-space: nowrap; font-size: 16px; z-index: 6; } .tip .i { color: var(--gold); margin-right: 6px; }
+.tip { background: #0a0e20f2; box-shadow: 0 0 0 1px var(--line), 0 4px 14px #000a; padding: 5px 13px; width: max-content; max-width: min(350px, calc(100vw - 16px)); font-size: 16px; line-height: 1.25; text-wrap: pretty; z-index: 6; } .tip .about { font-size: 15px; color: #d9dbe6; } .tip .about b { color: #fff; } .tip .threat { color: #ffb3a2; } .tip .key { white-space: nowrap; } .tip .i { color: var(--gold); margin-right: 6px; }
 
 /* A power as it is played */
 #herald { position: fixed; inset: 0; pointer-events: none; display: grid; align-items: start; padding-top: 15.5vh; overflow: clip; }
@@ -260,11 +270,13 @@ nav button { width: 44px; height: 42px; display: grid; place-items: center; colo
   .side { grid-template: "home who" auto "life life" auto "army army" auto "piles piles" auto / auto minmax(0, 1fr); } .side.greek { grid-template: "who home" auto "life life" auto "army army" auto "piles piles" auto / minmax(0, 1fr) auto; }
   .piles { justify-content: start; margin-top: 7px; } .greek .piles { justify-content: end; }
   #hud nav, #hud aside { top: 146px; }
+  .supply { display: grid; grid-template-columns: repeat(3, 1fr); } .supply span { padding: 4px 7px; }
 }
 @media (max-width: 900px), (max-height: 640px) {
   :root { --card: clamp(84px, 15vh, 124px); }
   #hud header { padding: 6px 8px; gap: 6px; } .side { --crest: 52px; column-gap: 6px; } .side .who { font-size: 14px; } .side h2, .norse h2 { font-size: 16px !important; } .life { height: 26px; margin-bottom: 4px; } .life b { font-size: 14px; } .piles span { display: none; } .piles { font-size: 13px; }
   .roster { gap: 5px; } .roster button { font-size: 15px; } .roster b { font-size: 11px; height: 14px; min-width: 14px; line-height: 14px; }
+  .supply { font-size: 14px; margin-top: 3px; padding: 0 2px; } .supply span { padding: 3px 5px; gap: 3px; } .supply .i { width: 13px; height: 13px; }
   .turn { padding: 8px 20px 7px; margin-top: -6px; gap: 2px; } .turn p { font-size: 14px; } .points, .points img { min-height: 0; height: 25px; }
   /* No room for a whole card beside the board: its words alone, next to the hand. */
   .tools button:not(.end) svg { display: none; }
@@ -282,6 +294,7 @@ nav button { width: 44px; height: 42px; display: grid; place-items: center; colo
   .side h2 { padding: 1px 0 0 46px; } .side.greek h2 { padding: 1px 46px 0 0; text-align: right; }
   .side .who, .side.greek .who { grid-area: home; padding: 0 0 0 46px; font-size: 13px; } .side.greek .who { padding: 0 46px 0 0; }
   .life, .greek .life { margin: 2px 0 4px; } .piles, .greek .piles { margin-top: 5px; font-size: 13px; } .piles { justify-content: start; } .greek .piles { justify-content: end; }
+  .stock li { grid-template-columns: 24px 92px 1fr 66px; } .stock b { font-size: 14px; } .stock p { font-size: 14px !important; }
   .turn { padding: 8px 15px 6px; min-width: 104px; } .turn p { font-size: 13px; }
   .roster { gap: 3px; } .roster button { font-size: 14.500px; } .time { top: 17px; font-size: 15px; }
   #hud nav, #hud aside { top: 126px; } #hud nav button { width: 38px; height: 36px; } #hud aside { bottom: 260px; } .drawer { width: min(300px, 74vw); }

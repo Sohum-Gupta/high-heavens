@@ -8,7 +8,7 @@ import { openDoor } from "./door.js";
 import { GUIDE } from "./guide.js";
 import { createMap } from "./map/map.js";
 import { flatOnly } from "./map/flat-only.js";
-import { dangers, reachOf } from "./map/reach.js";
+import { dangers, reachOf, threats } from "./map/reach.js";
 import { timeLeft } from "./net.js";
 import { showcase } from "./showcase.js";
 import { hearFrom, setSound, sound, soundOn } from "./sound.js";
@@ -16,7 +16,8 @@ import { placeOf } from "./table/board.js";
 import { loadFigures } from "./table/figures.js";
 import { createScene } from "./table/scene.js";
 import { createStage } from "./table/stage.js";
-import { HOMES, SIDES, deeds, ending, label, line, name } from "./words.js";
+import { CHIPS } from "../game/state.js";
+import { HOMES, SIDES, SUPPLY, about, deeds, ending, lack, label, line, name } from "./words.js";
 
 const $ = (selector) => document.querySelector(selector);
 const [world, tags, hud, cast, herald, front, notes] = ["#world", "#tags", "#hud", "#cast", "#herald", "#front", "#notes"].map($);
@@ -304,7 +305,7 @@ function heard(e) {
     if (hasSide(ui.state) && e.seat === ui.state.me) announce(e.seat, "Your turn");
   }
   else if (!["draw", "discard"].includes(e.type)) ui.saying = line(e) || ui.saying;
-  if (ui.state?.view && at(".ask")) set(at(".ask"), ask(choicesNow()));
+  if (ui.state?.view && at(".ask")) drawAsk();
 }
 stage.onEventStart((e) => ui.flat || heard(e));
 
@@ -344,7 +345,8 @@ function placeMap() {
   const top = at("header").getBoundingClientRect().bottom;
   const hand = at(".hand").getBoundingClientRect();
   const beside = innerWidth > innerHeight * 1.2 ? 74 : 6;
-  const words = innerHeight < 480 ? 46 : 58; // the line that says what to do
+  // The line that says what to do, and the one about the numbers.
+  const words = (innerHeight < 480 ? 46 : 58) + (ui.danger ? at(".numbers")?.offsetHeight ?? 0 : 0);
   map.place({ left: beside, right: innerWidth - beside, top: top + 4, bottom: Math.max(top + 120, (hand.height ? hand.top : innerHeight - 90) - words) });
   placeMenu();
 }
@@ -407,7 +409,7 @@ scene.onTick(() => {
 function drawArea() {
   const v = view();
   if (!ui.flat || !v) return;
-  const danger = ui.danger ? dangers(v, ui.state.me ?? v.turn.seat) : null;
+  const danger = ui.danger ? dangers(v, watchedSeat(v)) : null;
   const seen = lookedInto();
   map.area({ ...(seen && reachOf(v, seen)), danger });
 }
@@ -422,7 +424,7 @@ function lookedInto() {
 function build() {
   hud.innerHTML = `
     <header>
-      ${[0, 1].map((seat) => `${seat ? '<div class="turn"><p></p><div class="points"></div></div>' : ""}<section class="side ${PEOPLE[seat]}" data-seat="${seat}">
+      ${[0, 1].map((seat) => `${seat ? '<div class="middle"><div class="turn"><p></p><div class="points"></div></div><button class="supply" data-do="supply" title="Chips left for both players"></button></div>' : ""}<section class="side ${PEOPLE[seat]}" data-seat="${seat}">
         ${crest(PEOPLE[seat])}<h2>${HOMES[seat]}</h2><p class="who"></p><p class="time"></p>
         <div class="life"><i></i><b></b></div><div class="roster"></div><p class="piles"></p></section>`).join("")}
     </header>
@@ -504,6 +506,12 @@ function draw() {
   at(".turn").className = `turn ${result ? "" : PEOPLE[turn.seat]}`;
   at(".points").title = `${points} actions left`;
 
+  // The chips that are left for everybody.
+  set(at(".supply"), Object.entries(SUPPLY).map(([kind, { icon: sign, name: what, low }]) => {
+    const left = v.chips[kind];
+    return `<span class="${left ? (left <= low ? "low" : "") : "none"}" title="${left} of ${CHIPS[kind]} ${what} chips left">${icon(sign)}<b>${left}</b></span>`;
+  }).join(""));
+
   // The hand.
   const usable = new Set(mine() ? decision.choices.map(ownerOf) : []);
   const hand = state.me === null || ui.curtain ? [] : (v.seats[state.me].hand ?? []);
@@ -512,11 +520,11 @@ function draw() {
   const covered = ui.curtain ? Array.from({ length: v.seats[state.me].handCount }, (_, i) => `<div class="cover ${PEOPLE[state.me]}" style="--i:${i - (v.seats[state.me].handCount - 1) / 2}"></div>`).join("") : "";
   set(at(".hand"), covered || (cards ?? []).map((id, i) => {
     const middle = i - (hand.length - 1) / 2;
-    return cardHtml(id, { extra: `${usable.has(id) ? "usable" : "idle"}${ui.chosen === id ? " chosen" : ""}`, attributes: `style="--i:${middle};--n:${Math.abs(middle)}"` });
+    return cardHtml(id, { note: v.short[id] && !v.short[id].some ? lack(v.short[id]) : "", extra: `${usable.has(id) ? "usable" : "idle"}${ui.chosen === id ? " chosen" : ""}`, attributes: `style="--i:${middle};--n:${Math.abs(middle)}"` });
   }).join(""));
 
   // What to do.
-  set(at(".ask"), ask(now));
+  drawAsk();
   const end = at(".end");
   end.hidden = !mine() || decision.kind === "step";
   if (decision.kind === "discard") {
@@ -563,6 +571,10 @@ function drawTitle() {
 }
 for (const type of ["focus", "blur", "visibilitychange"]) addEventListener(type, drawTitle, true);
 
+function drawAsk() {
+  const numbers = ui.flat && ui.danger && !view().result && !ui.curtain;
+  set(at(".ask"), ask(choicesNow()) + (numbers ? '<p class="numbers"><b>Numbers:</b> how many enemy gods can strike there, if each walks once first</p>' : ""));
+}
 function ask(now) {
   const { state, chosen } = ui;
   const { decision, result, turn } = state.view;
@@ -590,7 +602,7 @@ function ask(now) {
   const words = ui.menu ? `What should ${name(chosen)} do here?${now.next.size ? " Or choose another lit hex." : ""}`
     : now.next.size
     ? decision.kind === "step" || ui.picks.length ? "Choose the next lit hex." : `Choose a hex for ${name(chosen)}${legend(now.next, CARDS[chosen].kind === "god" && !state.view.gods[chosen])}`
-    : plain.length ? "" : `${name(chosen)} can do nothing now.`;
+    : plain.length ? "" : state.view.short[chosen] ? `${name(chosen)}: ${lack(state.view.short[chosen]).toLowerCase()}.` : `${name(chosen)} can do nothing now.`;
   return `${words ? `<p>${words}</p>` : ""}${row}${done}`;
 }
 
@@ -604,7 +616,9 @@ function legend(next, enters) {
 
 function drawInspect() {
   const id = ui.chosen ?? ui.shown;
-  set(at(".inspect"), id && CARDS[id] ? cardHtml(id, { tag: "div" }) + brief(id) : "");
+  const lacks = view().short[id];
+  const note = lacks ? lack(lacks) : "";
+  set(at(".inspect"), id && CARDS[id] ? cardHtml(id, { tag: "div", note }) + brief(id, note) : "");
 }
 
 function drawMenu({ ready }) {
@@ -645,28 +659,40 @@ function besideHex(menu) {
 
 const MARKS = { melee: "melee", range: "range", move: "movement", invoke: "health", acquire: "armor" };
 
-/** What a click on the hex under the pointer would do. */
+/** What a click on the hex under the pointer would do, and what the numbers there mean. */
 function drawTip() {
   const tip = at(".tip");
   if (!tip) return;
-  tip.hidden = true;
-  tip.classList.remove("key");
-  const seen = view() && lookedInto();
-  if (seen && ui.hover === view().gods[seen].hex) {
-    const { go, hit } = reachOf(view(), seen);
-    tip.innerHTML = go.size + hit.size ? '<i class="go"></i>walks<i class="hit"></i>strikes now<i class="later"></i>strikes after a walk' : "Cannot act now";
-    tip.classList.add("key");
-    return showTip();
-  }
-  if (!ui.hover || ui.menu || !mine()) return;
-  if (!choicesNow().next.has(ui.hover)) return;
-  const { ready, next } = offers(view(), ui.chosen, [...ui.picks, ui.hover]);
-  if (ready.length !== 1 || next.size) return;
-  const [what, more] = label(ready[0], view());
-  if (what === "Move" && !more) return;
-  tip.innerHTML = `${icon(MARKS[ready[0].type] ?? "ability")}<b>${what}</b>${more ? ` ${more}` : ""}`;
+  const v = view();
+  const html = v && ui.hover && !ui.menu && !ui.curtain ? doing() + meaning(v) : "";
+  tip.hidden = !html;
+  if (!html) return;
+  tip.innerHTML = html;
   showTip();
 }
+function doing() {
+  const seen = lookedInto();
+  if (seen && ui.hover === view().gods[seen].hex) {
+    const { go, hit } = reachOf(view(), seen);
+    return `<p class="key">${go.size + hit.size ? '<i class="go"></i>walks<i class="hit"></i>strikes now<i class="later"></i>strikes after a walk' : "Cannot act now"}</p>`;
+  }
+  if (!mine() || !choicesNow().next.has(ui.hover)) return "";
+  const { ready, next } = offers(view(), ui.chosen, [...ui.picks, ui.hover]);
+  if (ready.length !== 1 || next.size) return "";
+  const [what, more] = label(ready[0], view());
+  if (what === "Move" && !more) return "";
+  return `<p>${icon(MARKS[ready[0].type] ?? "ability")}<b>${what}</b>${more ? ` ${more}` : ""}</p>`;
+}
+function meaning(v) {
+  const foe = Object.values(v.gods).some((g) => g.hex === ui.hover && !g.fallen && g.seat !== watchedSeat(v));
+  const danger = ui.flat && ui.danger && !foe ? (threats(v, watchedSeat(v)).get(ui.hover) ?? []) : null;
+  if (ui.chosen) return danger?.length ? about({ ...v, gods: {}, ground: {} }, ui.hover, danger) : "";
+  // Over the table every god has a plate that says it already.
+  const words = about(ui.flat ? v : { ...v, gods: {} }, ui.hover, danger);
+  return words && `<div class="about">${words}</div>`;
+}
+/** Whose danger the map shows. */
+const watchedSeat = (v) => ui.state.me ?? v.turn.seat;
 function showTip() {
   const tip = at(".tip");
   tip.hidden = false;
@@ -729,6 +755,12 @@ function drawFront() {
     const seat = Number(sheet.slice(-1));
     html = `<div class="sheet wide ${PEOPLE[seat]}"><h1>${SIDES[seat]} discard pile</h1><div class="pile">${v.seats[seat].discard.map((id) => cardHtml(id, { tag: "div" })).join("") || "<p>It is empty.</p>"}</div><button class="main" data-do="close">Close</button></div>`;
   } else if (sheet === "guide") html = `<div class="sheet wide"><h1>How to play</h1>${GUIDE}<button class="main" data-do="close">Back to the game</button></div>`;
+  else if (sheet === "supply")
+    html = `<div class="sheet"><h1>Chips left</h1><p>Both players take from the same supply. Whoever needs more than are left has to wait until some come back.</p>
+      <ul class="stock">${Object.entries(SUPPLY).map(([kind, { icon: sign, name: what, use, low }]) => {
+        const left = v.chips[kind];
+        return `<li class="${left ? (left <= low ? "low" : "") : "none"}">${icon(sign)}<b>${what}</b><i style="--part:${left / CHIPS[kind]}"></i><em>${left} <small>of ${CHIPS[kind]}</small></em><p>${use}</p></li>`;
+      }).join("")}</ul><button class="main" data-do="close">Back to the game</button></div>`;
   else if (sheet === "menu")
     html = panel("High Heavens", "", `<button class="main" data-do="close">Back to the game</button>
       <button data-do="guide">How to play</button>
@@ -780,7 +812,8 @@ const commands = {
   },
   danger() {
     ui.danger = !ui.danger;
-    drawArea();
+    draw();
+    placeMap();
     drawMapButton();
   },
   sound() {
@@ -797,6 +830,7 @@ const commands = {
   },
   menu: () => open("menu"),
   guide: () => open("guide"),
+  supply: () => open("supply"),
   discard: ({ seat }) => open(`discard:${seat}`),
   close: () => open(null),
   seen: () => open("seen"),

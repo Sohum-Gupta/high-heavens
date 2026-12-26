@@ -1,5 +1,7 @@
 // Everything the table says about cards, choices and events.
+import { BASES } from "../game/board.js";
 import { CARDS, PANTHEONS } from "../game/cards.js";
+import { BASE_HEALTH } from "../game/state.js";
 
 const PLAYED = ["norse", "greek"];
 export const SIDES = PLAYED.map((p) => PANTHEONS[p].name);
@@ -25,6 +27,43 @@ function outcome({ target, power }, view, ranged) {
   const left = god.health - Math.max(0, power - god.armor);
   if (left === god.health) return "armor stops it";
   return left > 0 ? `leaves ${left}` : "a killing blow";
+}
+
+/** The kinds of chips in the supply: icon, name, what they are for, and from how few on they run low. */
+export const SUPPLY = {
+  health: { icon: "health", name: "health", use: "Every god takes as many as it has health.", low: 14 },
+  armor: { icon: "armor", name: "armor", use: "Takes 1 off every hit.", low: 2 },
+  attack: { icon: "attack", name: "attack", use: "Adds 1 to every hit.", low: 2 },
+  poison: { icon: "poison", name: "poison", use: "Skadi's Snare takes 1, Ensorcel 2.", low: 2 },
+  black: { icon: "disabled", name: "trap/disable", use: "A disabled god takes 1, a trap 1 or 4.", low: 3 },
+  arch: { icon: "column", name: "column", use: "Hestia's Columns take 6.", low: 5 },
+};
+/** Why a card has to wait, such as "Needs 10 health chips, 8 left". */
+export function lack({ short, some }) {
+  const parts = short.map(({ kind, needs, left }) => `${needs} ${SUPPLY[kind].name} chip${needs === 1 ? "" : "s"}, ${left || "none"}\u00a0left`);
+  return `${some ? "Some targets need" : "Needs"} ${parts.join(", and ")}`;
+}
+
+/** What the small numbers on a hex mean: one line for each thing on it. */
+export function about(view, hex, threats = null) {
+  const lines = [];
+  for (const [seat, home] of BASES.entries())
+    if (home === hex) lines.push(`<b>${HOMES[seat]}</b> has ${view.seats[seat].base} of ${BASE_HEALTH} health left. At 0 the war is lost.`);
+  for (const god of Object.values(view.gods)) {
+    if (god.hex !== hex) continue;
+    if (god.fallen) {
+      lines.push(`<b>${name(god.id)}</b> has fallen, and is gone when its owner's turn ends.`);
+      continue;
+    }
+    const more = ["armor", "attack", "poison"].filter((kind) => god[kind]).map((kind) => `, ${god[kind]} ${kind}`).join("");
+    lines.push(`<b>${name(god.id)}</b> ${god.health} of ${CARDS[god.id].health} health${more}${god.disabled !== null ? ", disabled" : ""}`);
+  }
+  const { armor = 0, attack = 0, trap = 0, arch = 0 } = view.ground[hex] ?? {};
+  if (armor || attack) lines.push(`${list([armor && `${armor} armor`, attack && `${attack} attack`].filter(Boolean))} to pick up from a hex beside it`);
+  if (trap) lines.push(`<b>Trap</b> A god in it cannot act. ${trap} damage breaks it.`);
+  if (arch) lines.push(`<b>Column</b> It blocks the way. ${arch} damage breaks it.`);
+  if (threats) lines.push(threats.length ? `<span class="threat">Can be struck here by ${threats.map(name).join(", ")}</span>` : "No enemy god can strike here next");
+  return lines.map((text) => `<p>${text}</p>`).join("");
 }
 
 /** The two parts of a choice's button: what it does, and what comes of it. */

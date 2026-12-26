@@ -65,7 +65,7 @@ const STATS = [
   ["rangePower", "Ranged"],
 ];
 
-export function cardHtml(id, { tag = "button", extra = "", attributes = "" } = {}) {
+export function cardHtml(id, { tag = "button", extra = "", attributes = "", note = "" } = {}) {
   const c = CARDS[id];
   const god = c.kind === "god";
   const free = c.ability?.cost === 0 || c.shot || !c.ability;
@@ -75,12 +75,12 @@ export function cardHtml(id, { tag = "button", extra = "", attributes = "" } = {
     ${god ? `<img class="god" src="art/${id}.webp" alt="" draggable="false">` : ""}
     <span class="head"><h3${c.name.length > 13 ? ' class="long"' : ""}>${c.name}</h3><h5>${god ? c.title : `${side} power`}</h5></span>
     ${god ? `<ul class="stats">${STATS.map(([key, word]) => `<li title="${word}">${icon(key)}<b>${c[key]}</b><span>${word}</span></li>`).join("")}</ul>` : ""}
-    <span class="text${c.text.length > 105 ? " full" : ""}">${god ? `<h4>${c.power}${free ? "" : '<i class="cost" title="Costs 1 action">1 action</i>'}</h4>` : ""}<p>${c.text}</p></span><span class="edge"></span></${tag}>`;
+    <span class="text${c.text.length > 105 ? " full" : ""}">${god ? `<h4>${c.power}${free ? "" : '<i class="cost" title="Costs 1 action">1 action</i>'}</h4>` : ""}<p>${c.text}</p></span><span class="edge"></span>${note ? `<span class="lack">${note}</span>` : ""}</${tag}>`;
 }
 
 /** The same in a few lines, for a small screen. */
-export function brief(id) {
+export function brief(id, note = "") {
   const c = CARDS[id];
   const numbers = c.kind === "god" ? STATS.map(([key, word]) => `<span title="${word}">${icon(key)}${c[key]}</span>`).join(" ") : "";
-  return `<div class="brief ${c.pantheon}"><b>${c.name}</b>${numbers}<p>${c.kind === "god" ? `${c.power}: ` : ""}${c.text}</p></div>`;
+  return `<div class="brief ${c.pantheon}"><b>${c.name}</b>${numbers}<p>${c.kind === "god" ? `${c.power}: ` : ""}${c.text}</p>${note ? `<p class="lack">${note}</p>` : ""}</div>`;
 }

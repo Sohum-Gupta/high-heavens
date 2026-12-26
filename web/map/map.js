@@ -153,7 +153,11 @@ export function createMap(parent, { sound = () => {}, ...ears } = {}) {
     root.style.cursor = lively ? "pointer" : "";
     ears.point?.(hex);
   };
-  root.addEventListener("click", (event) => ears.tap?.(hexAt(event)));
+  root.addEventListener("click", (event) => {
+    // A finger cannot point at something first, so its tap does both.
+    if (event.pointerType === "touch") point(hexAt(event));
+    ears.tap?.(hexAt(event));
+  });
   root.addEventListener("pointermove", (event) => event.pointerType !== "touch" && point(hexAt(event)));
   root.addEventListener("pointerleave", () => point(null));
 
