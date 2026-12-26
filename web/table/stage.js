@@ -7,7 +7,7 @@ import { BASES, HEXES, NEIGHBOURS } from "../../game/board.js";
 import { CARDS } from "../../game/cards.js";
 import { COLORS, createBoard, placeOf } from "./board.js";
 import { createEffects, smooth, vec } from "./effects.js";
-import { createFigure, life, workFor } from "./figures.js";
+import { STAND, TALL, createFigure, life, weaponOf, workFor } from "./figures.js";
 import { createGround } from "./ground.js";
 import { abilities } from "./moves/abilities.js";
 import { drawings } from "./moves/arrivals.js";
@@ -23,6 +23,7 @@ const MOST = 170;
 const PACE = 0.88;
 /** How much of its speed a figure's head keeps when it stops. */
 const SWING = 0.95;
+const UP = new THREE.Vector3(0, 1, 0);
 const STILL = { x: 0, y: 0, z: 0, bx: 0, bz: 0, twist: 0, squash: 0, yaw: 0, rx: 0, rz: 0 };
 /** Lines of the record that begin something; the lines after them come of it. */
 const STARTS = new Set(["turn", "invoke", "attack", "ability", "power", "over", "poisoned", "draw"]);
@@ -99,6 +100,8 @@ export function createStage(scene3d, { sound = () => {}, say = () => {} } = {}) 
     const god = {
       id, seat, hex, node, figure,
       look: figure.userData.look,
+      limbs: figure.userData.limbs, // of a god whose body can move, or null
+      planted: null, // stands firm while it strikes: no swinging
       style: styleOf(id),
       health: 0, poison: 0, armor: 0, attack: 0, disabled: null, fallen: false,
       lift: 0, // how high the figure stands now
@@ -169,6 +172,7 @@ export function createStage(scene3d, { sound = () => {}, say = () => {} } = {}) 
   }
   const tipped = new THREE.Quaternion();
   const axis = vec();
+  const tipped2 = vec();
   /**
    * Weight. A figure hangs behind when its place starts to move, leans out in
    * a bend, and swings on when it stops: its head is on a spring.
@@ -215,6 +219,40 @@ export function createStage(scene3d, { sound = () => {}, say = () => {} } = {}) 
     });
   }
 
+  /**
+   * Where a point of a moving body is on the table (see limbs.js), were the figure
+   * in `pose`. Does what the shader does.
+   */
+  function pointOf(god, spot, pose = god.pose) {
+    const p = { ...god.pose, ...pose };
+    const { x, y, z } = god.node.position;
+    const at = spot.clone().setY(spot.y + STAND);
+    at.multiply(axis.set(god.size * (1 + p.squash * 0.5), god.size * (1 - p.squash), god.size * (1 + p.squash * 0.5)));
+    at.applyAxisAngle(UP, god.facing + p.yaw);
+    const up = Math.max(0, at.y) / TALL;
+    at.applyAxisAngle(UP, p.twist * up);
+    const lean = up ** 1.4;
+    at.y -= (p.bx ** 2 + p.bz ** 2) * 0.3 * up;
+    return at.add(axis.set(x + p.x + p.bx * lean, y + god.lift + p.y, z + p.z + p.bz * lean));
+  }
+  /** All corners of the statue of a god, or of a home, as they are now. */
+  function skinOf(thing) {
+    const list = [];
+    const root = thing.figure ?? thing;
+    root.updateWorldMatrix(true, true);
+    root.traverse((part) => {
+      if (!part.isMesh || (thing.figure && part !== root.userData.statue)) return;
+      const { position, skinIndex, skinWeight } = part.geometry.attributes;
+      const step = Math.max(1, Math.floor(position.count / 24000));
+      for (let i = 0; i < position.count; i += step) {
+        const at = vec().fromBufferAttribute(position, i);
+        if (thing.limbs && skinIndex) thing.limbs.held(at, skinIndex, skinWeight, i);
+        list.push(at.applyMatrix4(part.matrixWorld));
+      }
+    });
+    return list;
+  }
+
   let chosen = null;
   let owed = 0; // sparks that the gods still have to give off
   onTick((dt, time) => {
@@ -250,9 +288,15 @@ export function createStage(scene3d, { sound = () => {}, say = () => {} } = {}) 
         figure.position.y += Math.sin(tip) * 0.4;
       }
       figure.scale.set(god.size * (1 + p.squash * 0.5), god.size * (1 - p.squash), god.size * (1 + p.squash * 0.5));
+      // Who leaps at an enemy leaves the foot where it is.
+      const { foot } = figure.userData;
+      if (god.planted) foot.position.set(-p.x, -p.y, -p.z).applyQuaternion(tipped.copy(figure.quaternion).invert()).divide(figure.scale);
+      else foot.position.set(0, 0, 0);
       look.root.value.copy(node.position).add(figure.position);
       const { sway } = god;
       swing(god, dt);
+      if (god.planted) sway.x = sway.z = 0;
+      god.limbs?.tick(dt, time, tipped2.copy(node.position).add(figure.position), figure.rotation.y, { calm: effects.calm, stone: look.stone.value });
       look.bend.value.set(p.bx + sway.x, p.bz + sway.z);
       look.twist.value = p.twist;
       if (!god.fallen && own.length) put(node.position, [...below, ...own]);
@@ -382,7 +426,7 @@ export function createStage(scene3d, { sound = () => {}, say = () => {} } = {}) 
     /** Every sound comes with whose moment it is: a god or a card, and where that is. */
     sound: (name, more = {}) => sound(name, { by, at: gods.get(more.by ?? by)?.node.position, ...more }),
     tell: (spot, text, kind) => say(spot, text, kind),
-    pose, rest, face, glow, dissolve, jolt, throwRings, addRing, stackOf, addGod, addDouble, beastOf, removeGod, standing, high, change,
+    pose, rest, face, glow, dissolve, pointOf, skinOf, weaponOf, jolt, throwRings, addRing, stackOf, addGod, addDouble, beastOf, removeGod, standing, high, change,
     colorOf: (seat) => (seat === 0 ? COLORS.norse : COLORS.greek).getHex(),
     homeOf: (seat) => ({ node: board.homes[seat], at: placeOf(BASES[seat]), high: board.homes[seat].userData.high }),
     lose: (seat, n) => (homes[seat] -= n),
@@ -462,7 +506,10 @@ export function createStage(scene3d, { sound = () => {}, say = () => {} } = {}) 
     // Moves come to rest by themselves; this is for one that was cut short.
     run(0.7).then(() => {
       if (busy) return;
-      for (const god of gods.values()) if (Object.values(god.pose).some((n) => Math.abs(n) > 0.02)) rest(god);
+      for (const god of gods.values()) {
+        if (Object.values(god.pose).some((n) => Math.abs(n) > 0.02)) rest(god);
+        god.limbs?.settle(run);
+      }
     });
   }
 

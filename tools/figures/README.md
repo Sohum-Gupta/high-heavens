@@ -56,6 +56,16 @@ script is figures/recipe-norse/cut.py in the project folder).
 and a painting half as wide. Slow lines get it first and weak computers keep it.
 `collect.js` runs it; run it by hand after changing a figure another way.
 
+## Bones
+
+Thor and Odin can move their limbs. `rig/make.py ID ORIGINAL.glb` takes the figure as
+`collect.js` got it and gives it bones: `rig/ID.py` marks sure places of every part
+by hand, the rest finds itself. What only touches the body (a weapon, a cape) is cut
+free and the holes are closed. `web/table/rigs.js` has the same bones in the same order,
+with their joints and the stances of the blows. See a stance at
+`/web/figures.html?thor&turn=0,90&stance=wind`. A figure that is painted or shaped anew
+needs `make.py` again, then `small.py`: `collect.js` would bring back one without bones.
+
 ## Looking at the result
 
 Look at front, both sides, back and from high up. Wrong are: a missing or doubled limb

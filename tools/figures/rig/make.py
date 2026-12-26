@@ -1,0 +1,34 @@
+"""Puts bones into a figure: python3 make.py thor ORIGINAL.glb
+ORIGINAL is the figure without bones, as collect.js takes it. Writes web/figures/ID.glb.
+Run small.py afterwards for the light copy. Needs numpy, scipy, Pillow, and npx (gltfpack).
+Also writes ID-parts.glb to the temporary folder, where each part has its own colour."""
+
+import colorsys
+import importlib
+import os
+import subprocess
+import sys
+import tempfile
+import numpy as np
+
+god, original = sys.argv[1:3]
+work = tempfile.gettempdir()
+plain, parts, boned = (f"{work}/{god}-{k}.glb" for k in ("plain", "parts", "boned"))
+pack = lambda a, b, *how: subprocess.run(["npx", "--yes", "gltfpack@1", "-i", a, "-o", b, *how], check=True, capture_output=True)
+pack(original, plain, "-noq", "-kn", "-kv")
+sys.argv[2] = plain
+import glb
+import rig
+
+s = importlib.import_module(god)
+m, v, ix, f, F0, vn = s.m, s.v, s.ix, s.f, s.F0, s.vn
+label = rig.smooth_labels(f, rig.segment(v, f, vn, s.seeds), len(s.B))
+if hasattr(s, "fix"):
+    label = s.fix(label)
+label = rig.tidy(f, label, s.piece_of)
+print({b: int((label == i).sum()) for i, b in enumerate(s.B)})
+colors = np.array([colorsys.hsv_to_rgb((i * 0.382) % 1, 0.75 if i % 2 else 0.45, 1 if i % 3 else 0.75) for i in range(len(s.B))])
+glb.save(parts, *glb.write(None, m["P"], m["N"], m["U"], np.concatenate([colors[label][ix], np.zeros((len(ix), 1))], 1), F0))
+out, F, J, W = rig.build(m, f, F0, ix, v, label, s.B, s.I, s.piece_of, s.soft, s.tint, s.extra, rig.paint_of(m, god), getattr(s, "trim", None))
+glb.save(boned, *glb.write(None, *out, F, extra=dict(JOINTS_0=(J, 5121), WEIGHTS_0=(W, 5121))))
+pack(boned, f"{rig.WEB}/{god}.glb", "-cc", "-kn", "-kv", "-vp", "13", "-vn", "9", "-vtf")
