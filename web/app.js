@@ -223,7 +223,8 @@ function under(event) {
   const [ground] = caster.intersectObject(stage.board.ground);
   const hex = ground ? stage.board.hexAt(ground.point) : null;
   const lit = ui.state ? litNow() : new Map();
-  const god = stage.pick(caster.ray);
+  // Whoever looks for a target gets the one behind a figure that is none.
+  const god = (ui.chosen && stage.pick(caster.ray, (one) => lit.has(one.hex))) || stage.pick(caster.ray);
   // A lit hex seen behind a figure wins, unless the figure itself is lit.
   if (god && (lit.has(god.hex) || !lit.has(hex))) return { hex: god.hex, god: god.id };
   return { hex, god: null };

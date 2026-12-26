@@ -159,7 +159,7 @@ async function play({ seed, flip }) {
     const lit = offers(ui.state.view, ui.chosen, ui.picks).next.has(hex);
     // A person would click the figure's middle or an open part of its hex.
     const god = [...stage.gods.values()].find((g) => g.hex === hex);
-    const spots = [god && stage.headOf(god).multiply({ x: 1, y: 0.6, z: 1 }), placeOf(hex), ...[[0.6, 0], [-0.6, 0], [0, 0.6], [0, -0.6]].map(([x, z]) => placeOf(hex).add({ x, y: 0, z }))].filter(Boolean);
+    const spots = [god && stage.headOf(god).multiply({ x: 1, y: 0.6, z: 1 }), placeOf(hex), god && stage.headOf(god).add({ x: 0, y: -0.5, z: 0 }), ...[[0.6, 0], [-0.6, 0], [0, 0.6], [0, -0.6]].map(([x, z]) => placeOf(hex).add({ x, y: 0, z }))].filter(Boolean);
     const { width, height, left, top } = canvas.getBoundingClientRect();
     for (const [i, at] of spots.entries()) {
       at.project(scene.camera);
@@ -214,7 +214,7 @@ async function play({ seed, flip }) {
     await wait();
     await mapOpen();
     for (let i = 0; i < 40; i++) scene.step((clock += 50)); // the camera glides to its place
-    check();
+    if (ui.still) check(); // else the other side has just moved
   };
   await wait();
   await mapOpen();

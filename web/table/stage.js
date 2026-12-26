@@ -647,13 +647,13 @@ export function createStage(scene3d, { sound = () => {}, say = () => {} } = {}) 
       const more = { artemis: 0.16, hermes: 0.28 }[god.id] ?? 0; // bow and staff rise above their heads
       return god.node.position.clone().add(new THREE.Vector3(0, god.fallen ? 0.55 : god.lift + 1.92 + more, 0));
     },
-    /** The god whose figure or rings a ray hits first, or null. */
-    pick(ray) {
+    /** The god whose figure or rings a ray hits first, of those that `may` be meant, or null. */
+    pick(ray, may = () => true) {
       let best = null;
       let near = Infinity;
-      const middle = new THREE.Vector3();
       const hit = new THREE.Vector3();
       for (const god of gods.values()) {
+        if (!may(god)) continue;
         const top = god.fallen ? 0.4 : god.lift + 1.5;
         const cylinder = new THREE.Box3(
           new THREE.Vector3(-0.42, 0, -0.42).add(god.node.position),
@@ -662,7 +662,6 @@ export function createStage(scene3d, { sound = () => {}, say = () => {} } = {}) 
         if (!ray.intersectBox(cylinder, hit)) continue;
         const d = hit.distanceTo(ray.origin);
         if (d < near) [best, near] = [god, d];
-        cylinder.getCenter(middle);
       }
       return best;
     },
