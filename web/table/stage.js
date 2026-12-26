@@ -125,6 +125,13 @@ export function createStage(scene3d, { sound = () => {}, say = () => {} } = {}) 
     gods.set(id, god);
     return god;
   }
+  board.peek.follow(() => [
+    ...[...gods.values(), ...doubles].filter(({ node }) => node.visible).map((god) => {
+      const { x, y, z } = god.node.position;
+      return { key: god, x, y: y + 1.25, z, wide: 0.85, tall: 1.45 };
+    }),
+    ...board.lit().map((hex) => ({ key: hex, x: placeOf(hex).x, y: 0, z: placeOf(hex).z, wide: 0.95, tall: 0.62 })),
+  ]);
   /** A false god. It has no rings, and is taken away with removeGod. */
   function addDouble(id, seat, hex) {
     const god = Object.assign(build(id, seat, hex), { rings: false, double: true });
@@ -321,6 +328,7 @@ export function createStage(scene3d, { sound = () => {}, say = () => {} } = {}) 
   const t = {
     ...effects,
     camera: scene3d.camera,
+    lean: scene3d.lean,
     cards: CARDS,
     everywhere: spots.map((spot) => spot.at),
     /** A drawing on a canvas as a picture, and a flat plate that shows one. */
@@ -487,6 +495,7 @@ export function createStage(scene3d, { sound = () => {}, say = () => {} } = {}) 
         }
         watch();
         effects.hurry(PACE);
+        if (!view.result) scene3d.lean(null);
       }
       shown = view;
       settle(view);
@@ -528,6 +537,7 @@ export function createStage(scene3d, { sound = () => {}, say = () => {} } = {}) 
     onCard: (fn) => (showCard = fn),
     choose: (id) => (chosen = id),
     clear() {
+      scene3d.lean(null);
       for (const god of [...gods.values(), ...doubles]) removeGod(god);
       ground.clear();
       loose.clear();
