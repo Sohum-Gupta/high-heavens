@@ -40,7 +40,48 @@ works from anywhere, and your friend needs only a browser.
   only one of them can run at a time.
 - The window remembers your seats and unfinished games separately from your browser.
 
-The app is signed only for the Mac that made it, so each person builds their own.
+This app belongs to the Mac that made it. For a friend, make the one below.
+
+## An app for a friend's Mac
+
+```sh
+mac/build.sh --share ~/Desktop
+```
+
+This makes two files, `High Heavens.zip` for Macs with an Apple chip (all since
+late 2020) and `High Heavens (Intel).zip`. Each has the whole game in it. Your friend
+can host, join your game with your link, or play the computer without internet. They
+are also kept in this repository's releases, under **High Heavens for the Mac**; the
+**Mac app** action, started by hand, makes them again.
+
+Somebody in the app and somebody in a browser can play each other, whoever hosts.
+Whoever joins always gets the host's version of the game, so an older app still fits.
+
+macOS warns about apps from makers who do not pay Apple. The first time only:
+
+1. Open the zip, move High Heavens to Applications and open it. Close the warning.
+2. Open System Settings, Privacy & Security, scroll down and choose **Open Anyway**.
+
+The art in it belongs to the publisher, so give it to people you play with, and do not
+put it on a public page.
+
+## Always on, on Cloudflare
+
+The game can also live on Cloudflare's free plan, so that a link works while your
+computer is off. It needs an account but no card. It is behind a password, which every
+invitation carries, so friends only open the link you send.
+
+1. In the Cloudflare dashboard, open Workers & Pages, choose **Create**, then import
+   this repository from GitHub. Keep the suggested settings and deploy.
+2. Open the new worker's Settings, Variables and Secrets, and add a **Secret** with the
+   name `PASS`. Use a long password with letters and digits only. Until then the page
+   says that it is not set up.
+3. Open `https://<its address>/web/?pass=<the password>` and keep it as a bookmark.
+
+Every push to `main` then publishes itself. Changing the secret locks everybody out
+until they get a new link. At a daily limit of the free plan the game pauses until
+midnight UTC, and it never costs anything. Tables nobody touched for 90 days go.
+`npm run test:cloud` tries all of it on your own computer.
 
 ## With a terminal
 

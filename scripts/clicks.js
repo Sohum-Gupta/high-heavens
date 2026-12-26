@@ -3,6 +3,7 @@
 // the guided first game for one, and learn the same for two online.
 // MAP=on plays on the strategic map, MAP=flip goes back and forth between it and
 // the table, also while something still moves.
+// AT=<address> plays at a server that runs already, such as the one of `npx wrangler dev`.
 // LEVEL=Hard picks how the computer plays; it is Easy otherwise.
 // Needs Playwright, which the game itself does not. It checks that every legal
 // choice can be reached with the mouse, and that the table ends up showing what
@@ -15,7 +16,7 @@ const { chromium } = require("playwright");
 const [games = 1, seed = 1] = process.argv.slice(2, 4).map(Number);
 const how = process.argv[4] ?? "together";
 const port = 3900 + (process.pid % 90);
-const server = spawn(process.execPath, ["server/index.js"], { env: { ...process.env, PORT: port }, stdio: "ignore" });
+const server = process.env.AT ? null : spawn(process.execPath, ["server/index.js"], { env: { ...process.env, PORT: port }, stdio: "ignore" });
 await new Promise((done) => setTimeout(done, 800));
 
 const browser = await chromium.launch({
@@ -40,11 +41,11 @@ try {
   }
 } finally {
   await browser.close();
-  server.kill();
+  server?.kill();
 }
 process.exit(failed ? 1 : 0);
 
-async function open(address = `http://localhost:${port}/web/`) {
+async function open(address = process.env.AT ?? `http://localhost:${port}/web/`) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 820 } });
   const page = await context.newPage();
   page.on("pageerror", (error) => {
