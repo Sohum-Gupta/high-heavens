@@ -73,6 +73,10 @@ const POWERS = {
 };
 const SHOTS = { arrow: "arrow", fireArrow: "arrow", mistletoe: "arrow", hammer: "throw", apple: "throw" };
 
+/** What a step sounds like, where its name does not say it; as in table/moves/step.js. */
+const STEPS = { light: "shimmer", bridge: "shimmer", bolt: "zap", mist: "ghost", ravens: "shadow", night: "shadow", sun: "flame", war: "flame", forge: "flame" };
+const HEAVY = ["heavy", "hammer"];
+
 const acts = {
   async turn(t, { seat }) {
     t.sound("turn", { key: kindOf(seat) });
@@ -105,13 +109,13 @@ const acts = {
     t.paint(god);
     god.node.parentNode.append(god.node);
     t.drawGround(from);
-    t.sound("step", { key: { leap: "", heavy: "", light: "shimmer", bolt: "zap", mist: "ghost" }[styleOf(id).step] ?? styleOf(id).step, by: id, hex: from });
+    t.sound("step", { key: STEPS[styleOf(id).step] ?? styleOf(id).step, by: id, hex: from });
     const ms = 230 + Math.hypot(b.x - a.x, b.y - a.y) * 0.5;
     t.flash(`<path d="M0 0 ${b.x - a.x} ${b.y - a.y}" stroke="${SIDE[god.seat]}" stroke-width="12" stroke-dasharray="2 26" stroke-linecap="round" fill="none"/>`, a, [{ opacity: 0.9 }, { opacity: 0.9, offset: 0.6 }, { opacity: 0 }], ms + 350);
     t.move(god.node, [{ transform: t.css(a) }, { transform: t.css(b) }], ms, { easing: "ease-in-out", always: true });
     t.move(god.body, [{ transform: "scale(1)" }, { transform: "scale(1.16)" }, { transform: "scale(1)" }], ms);
     await t.wait(ms);
-    t.sound("land", { by: id, hex: to });
+    t.sound("land", { by: id, hex: to, ...(HEAVY.includes(styleOf(id).step) && { key: "stomp" }) });
     t.drawGround(to);
   },
 

@@ -28,6 +28,14 @@ def finish(x, wide):
     return x if wide else x.mean(1, keepdims=True)
 
 
+def lasting(x):
+    """The loudest 0.4 seconds, less the bass: how loud it feels."""
+    y = np.pad(kit.high(x, 110), ((0, int(kit.RATE * 0.4)), (0, 0))).mean(1) ** 2
+    n = int(kit.RATE * 0.4)
+    sums = np.cumsum(np.pad(y, (n, 0)))
+    return float(np.sqrt((sums[n:] - sums[:-n]).max() / n))
+
+
 def build(name):
     one = ALL[name]
     kit.used.clear()
@@ -35,8 +43,12 @@ def build(name):
     takes = one["make"]()
     takes = takes if isinstance(takes, list) else [takes]
     about = []
-    for i, x in enumerate(takes, 1):
-        x = finish(x, one["wide"])
+    takes = [finish(x, one["wide"]) for x in takes]
+    # A long take sounds louder than a short one. None may stand out among its brothers.
+    felt = [lasting(x) for x in takes]
+    usual = float(np.median(felt))
+    for i, (x, much) in enumerate(zip(takes, felt), 1):
+        x = x * min(1, usual / much)
         wav = OUT / f"{name}.{i}.wav"
         sf.write(wav, x, kit.RATE)
         subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", wav, "-c:a", "libmp3lame", "-q:a", "4", "-map_metadata", "-1", wav.with_suffix(".mp3")], check=True)

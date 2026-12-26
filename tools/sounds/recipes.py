@@ -68,6 +68,36 @@ def _():
             mix((rec("211447", long=0.5, b=0.25, by=0.85), 0, 0.7), (rec("319531", long=0.5, b=0.3), 0.05, 0.5))]
 
 
+@sound("begin", 0.75, 0.5, 0.0, wide=True)
+def _():
+    # Both armies stand. The theme of the music (music.py), in four notes.
+    horns = notes(HORN, [(0, 50, 0.75, 100), (0.75, 57, 0.25, 96), (1.0, 62, 1.8, 112), (1.0, 57, 1.8, 90), (1.0, 50, 1.8, 90)], 3.4)
+    drums = notes(TIMPANI, [(0, 38, 0.5, 90), (1.0, 38, 1.5, 112)], 3.4)
+    return mix((horns, 0, 1), (drums, 0, 0.6), (run(HARP, [62, 66, 69, 74, 78, 81], 0.06, 1.6), 1.0, 0.5), (chord(CHOIR, [62, 66, 69], long=1.8, force=95), 1.0, 0.45), long=3.4)
+
+
+@sound("call", 0.55, 0.5, 0.0)
+def _():
+    # For somebody who is looking elsewhere: it is your move.
+    return mix((notes(HORN, [(0, 57, 0.3, 84), (0.3, 62, 1.1, 96)], 2.2), 0, 0.9), (run(CELESTA, [74, 81], 0.3, 1.2, 80), 0.02, 0.5))
+
+
+@sound("word", 0.32, 0.2, 0.0)
+def _():
+    return run(CELESTA, [81, 86], 0.09, 0.5, 80)
+
+
+@sound("unroll", 0.34, 0.12)
+def _():
+    # The map is rolled out, or up.
+    return [mix((rec("319154", long=0.4, b=0.2, by=0.8), 0, 0.8), (sweep(0.42, 500, 2600, peak=p), 0, 0.6), (thump(0.12, 150, 90), 0.34, 0.35)) for p in (0.7, 0.35)]
+
+
+@sound("no", 0.4, 0.08)
+def _():
+    return mix((rec("406276", long=0.2, b=0.1, by=0.6), 0, 0.7), (thump(0.16, 130, 80), 0, 0.8), (rec("406277", long=0.2, b=0.1, by=0.55), 0.11, 0.6), (thump(0.16, 110, 70), 0.11, 0.7))
+
+
 @sound("turn", 0.5, 0.35, 0.0)
 def _():
     return mix((drum(41), 0, 0.8), (rec("375532", 0.1, 1.8, b=1.2), 0, 0.35))
@@ -83,7 +113,7 @@ def _():
     return mix((drum(45, 90), 0, 0.5), (run(HARP, [50, 57, 62, 69], 0.06, 1), 0.02, 0.9), (chord(CHOIR, [62, 69], long=0.8, force=80), 0.05, 0.3))
 
 
-@sound("over", 1.0, 0.4, 0.0, wide=True)
+@sound("over", 0.85, 0.4, 0.0, wide=True)
 def _():
     horns = notes(BRASS, [(0, 50, 0.3, 105), (0, 57, 0.3, 105), (0.36, 50, 0.16, 105), (0.36, 62, 0.16, 105), (0.54, 57, 0.2, 110), (0.54, 65, 0.2, 110),
                           (0.8, 50, 2.6, 118), (0.8, 57, 2.6, 118), (0.8, 62, 2.6, 118), (0.8, 66, 2.6, 118), (0.8, 69, 2.6, 118)], 4.2)
@@ -526,7 +556,7 @@ def _():
     return mix((rec("242048", 0.74, 3.6, b=2.4), 0, 1), (rec("399656", 0.15, 3.4, b=2.2), 0.05, 0.8, -0.4), (rec("397952", 0.62, 3.4, b=2.4), 0.13, 0.6, 0.4), (rec("396240", long=0.7, b=0.5, hi=700), 0, 0.4), (thump(1.1, 90, 25), 0.01, 0.9), long=3.7)
 
 
-@sound("valkyrie", 0.95, 0.4, 0.0, wide=True)
+@sound("valkyrie", 0.8, 0.4, 0.0, wide=True)
 def _():
     # They ride to Wagner, of course (1870, so it is everybody's now).
     e = 0.115
@@ -543,7 +573,7 @@ def _():
     return mix((horns, 0, 1), (ride, 0, 0.4), (wings, 0.05, 0.35), (rec("347036", None, 1.3, b=0.6), 0.15, 0.22, 0.4), long=3.8)
 
 
-@sound("berserk", 0.95, 0.35, 0.0, wide=True)
+@sound("berserk", 0.8, 0.35, 0.0, wide=True)
 def _():
     shouts = [("249807", 0, 0.9, 0), ("104035", 0.06, 0.45, -0.6), ("340363", 0.1, 0.4, 0.6), ("243380", 0.04, 0.4, 0.3)]
     war = notes(TAIKO, [(0, 36, 0.5, 127), (0.25, 38, 0.4, 110), (0.375, 38, 0.4, 110), (0.5, 36, 0.5, 127), (0.75, 38, 0.4, 115), (1, 36, 1, 127)], 2.2)
@@ -556,7 +586,7 @@ def _():
     return mix((notes(PANFLUTE, [(a, k, 0.16 if a < 1 else 0.9, 105) for a, k in tune], 2.4), 0, 1), (notes(PANFLUTE, [(a, k - 12, 0.16 if a < 1 else 0.9, 70) for a, k in tune], 2.4), 0.02, 0.35), (sweep(1.6, 600, 1500, peak=0.5), 0, 0.15))
 
 
-@sound("gjallerhorn", 1.0, 0.6, 0.0, wide=True)
+@sound("gjallerhorn", 0.75, 0.6, 0.0, wide=True)
 def _():
     call = mix((notes(HORN, [(0, 45, 0.5, 115), (0.45, 52, 2, 127)], 3.2), 0, 1), (notes(TUBA, [(0, 33, 0.5, 115), (0.45, 40, 2, 127)], 3.2), 0, 0.8), (notes(TROMBONE, [(0.02, 45, 0.45, 110), (0.47, 52, 2, 125)], 3.2), 0, 0.8))
     return mix((drive(call, 2.2), 0, 1), (back(call)[:1], 0, 0), long=3.2)
@@ -595,7 +625,7 @@ arrival("magni", of("146257", 0, 1.4, at=0.72, by=0.7, gain=0.9), of("132929", 0
 # Greek
 arrival("zeus", of("242048", 0.74, 2.3, at=0.7, b=1.5, gain=1.1), of("341609", None, 0.7, at=0.3, a=0.2, b=0.2, gain=0.5), of("96078", 4.2, 1.2, a=0.2, gain=0.5), base="greek", loud=1.0)
 arrival("ares", lambda: (notes(TAIKO, [(0, 36, 0.4, 120), (0.19, 38, 0.3, 105), (0.38, 36, 0.4, 120), (0.57, 38, 0.3, 110), (0.76, 36, 1, 127)], 1.8), 0, 0.7), of("249807", 0.4, 1.4, at=0.3, by=0.92, gain=0.8), of("346685", 0.1, 2, a=0.2, by=0.9, gain=0.5, hi=200), of("386163", 0, 1.2, at=0.74, gain=0.5), base="greek", loud=0.9)
-arrival("asclepius", of("406089", 0.8, 1.7, a=0.1, gain=0.7), of("360835", 0.2, 1.8, at=0.4, gain=0.4), base="greek")
+arrival("asclepius", of("406089", 0.8, 1.7, a=0.1, gain=0.7), of("360835", 0.2, 1.8, at=0.4, gain=0.4), base="greek", loud=0.52)
 arrival("athena", of("398734", 0.4, 1.9, gain=0.95, hi=200), of("386129", 0, 1.2, at=0.74, gain=0.5), base="greek")
 arrival("kronos", of("323626", 0.1, 1.9, by=0.8, gain=0.9, hi=250), of("76405", 0, 2.1, at=0.7, by=0.7, b=1.4, gain=0.8), base="greek", room=0.5)
 arrival("hades", of("326743", 2.6, 1.7, at=0.1, a=0.1, by=0.75, gain=0.8), of("193810", 2, 2.2, a=0.2, b=1, by=0.85, gain=0.5), of("386213", None, 1.1, at=0.6, by=0.8, gain=0.6), base="greek", room=0.6)

@@ -50,3 +50,14 @@ test("the list and the files are the same", () => {
   const listed = Object.entries(SOUNDS).flatMap(([name, { takes }]) => Array.from({ length: takes }, (_, i) => `${name}.${i + 1}.mp3`)).sort();
   assert.deepEqual(files, listed);
 });
+
+test("on the map a step sounds as it does on the table", () => {
+  const kinds = { shimmer: ["light", "bridge"], shadow: ["ravens", "night", "shadow"], flame: ["sun", "war", "forge", "flame"], zap: ["bolt"], ghost: ["mist"] };
+  const table = readFileSync(at("table/moves/step.js"), "utf8");
+  const map = readFileSync(at("map/acts.js"), "utf8");
+  for (const [key, steps] of Object.entries(kinds))
+    for (const step of steps) assert.ok(step === key || new RegExp(`\\b${step}: "${key}"`).test(map), step);
+  // The table's own way for two of them, so that a change there is noticed.
+  assert.match(table, /async ravens[\s\S]{0,700}key: "shadow"/);
+  assert.match(table, /async sun[\s\S]{0,300}key: "flame"/);
+});
