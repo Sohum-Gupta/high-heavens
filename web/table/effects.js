@@ -161,6 +161,7 @@ const bubble = new THREE.SphereGeometry(1, 40, 28);
 const tube = new THREE.CylinderGeometry(1, 1, 1, 48, 12, true).translate(0, 0.5, 0);
 const shaft = new THREE.CylinderGeometry(0.62, 0.7, 14, 40, 1, true).translate(0, 7, 0);
 const ring = hexRing(1, 0.86);
+const plate = hexRing(1, 0.02);
 
 /** A stroke in the plane of x and y, from the angle 0 on, against the clock. */
 const strokes = new Map();
@@ -572,6 +573,19 @@ export function createEffects(stage) {
     }).then(end);
   }
 
+  /** A hex lights up where a god sets foot, and goes out again. */
+  function tread(at, color, seconds = 0.9) {
+    const made = [new THREE.Mesh(plate, shining(color)), new THREE.Mesh(ring, shining(color))];
+    const ends = made.map((one) => (one.position.set(at.x, at.y + 0.045, at.z), show(one, { order: 2 })));
+    made[0].scale.setScalar(0.9);
+    return run(seconds, (t) => {
+      const light = Math.min(1, t * 9) * (1 - t) ** 1.7;
+      made[0].material.opacity = light * 0.17;
+      made[1].material.opacity = light * 0.65;
+      made[1].scale.setScalar(0.92 + 0.05 * easeOut(t));
+    }).then(() => ends.forEach((end) => end()));
+  }
+
   /** A veil around a place. `wide` and `tall` may be [from, to]. */
   function veil(at, { color = 0xffa040, rim = color, wide = 0.6, tall = 1.8, top = 1, seconds = 0.9, bands = 0, twist = 0, flow = 1.2, rough = 1, soft = 1, power = 1, dark = false, follow = null, inside = 0.12 } = {}) {
     const made = mesh(tube, "veil", { core: color, rim, bands, twist, flow, rough, soft }, 4);
@@ -695,18 +709,25 @@ export function createEffects(stage) {
     const mid = vec(at.x + side * 2.4, 9.5, at.z - 1.2);
     // It turns its broad side to whoever is looking.
     const across = at.clone().sub(mid).cross(camera.position.clone().sub(at)).normalize();
+    const line = new THREE.QuadraticBezierCurve3(from, mid, at);
+    return rainbow((n) => line.getPoint(n), () => across, seconds, { gap: 0.2, wide: 0.11, dim: 0.25 });
+  }
+  /**
+   * A band of all colours along `line(0 to 1)`, as broad as `across(0 to 1)`
+   * says. It is drawn from its start on, and goes the same way.
+   */
+  function rainbow(line, across, seconds, { gap = 0.13, wide = 0.068, dim = 1, quick = 3.2, late = 0.62, bright = 0.4 } = {}) {
+    const n = 26;
     const strips = RAINBOW.map((color, i) => {
-      const off = (i - 2.5) * 0.2;
-      const line = new THREE.QuadraticBezierCurve3(from, mid, at);
-      const n = 26;
+      const off = (i - 2.5) * gap;
       const place = [];
       const shade = [];
       const index = [];
       for (let k = 0; k <= n; k++) {
-        const spot = line.getPoint(k / n);
-        const seen = 0.25 + 0.75 * (k / n);
-        for (const half of [-0.11, 0.11]) {
-          place.push(...spot.clone().addScaledVector(across, off + half).toArray());
+        const spot = line(k / n);
+        const seen = dim + (1 - dim) * (k / n);
+        for (const half of [-wide, wide]) {
+          place.push(...spot.clone().addScaledVector(across(k / n), off + half).toArray());
           shade.push(seen, seen, seen);
         }
         if (k < n) index.push(k * 2, k * 2 + 1, k * 2 + 2, k * 2 + 1, k * 2 + 3, k * 2 + 2);
@@ -723,11 +744,10 @@ export function createEffects(stage) {
     const ends = strips.map((s) => show(s, { shape: true }));
     return run(seconds, (t) => {
       for (const s of strips) {
-        // It is drawn from the sky down, and goes the same way.
-        const head = Math.round(Math.min(1, t * 3.2) * (s.userData.all / 6)) * 6;
-        const tail = Math.round(Math.max(0, (t - 0.62) / 0.38) * (s.userData.all / 6)) * 6;
+        const head = Math.round(Math.min(1, t * quick) * (s.userData.all / 6)) * 6;
+        const tail = Math.round(Math.max(0, (t - late) / (1 - late)) * (s.userData.all / 6)) * 6;
         s.geometry.setDrawRange(tail, Math.max(0, head - tail));
-        s.material.opacity = (0.4 + 0.1 * Math.sin(clock * 9)) * Math.min(1, (1 - t) * 4);
+        s.material.opacity = (bright + 0.1 * Math.sin(clock * 9)) * Math.min(1, (1 - t) * 4);
       }
     }).then(() => ends.forEach((end) => end()));
   }
@@ -871,6 +891,7 @@ export function createEffects(stage) {
     rise,
     rubble,
     wave,
+    tread,
     veil,
     crack,
     pool,
@@ -881,6 +902,7 @@ export function createEffects(stage) {
     globe,
     beam,
     bifrost,
+    rainbow,
     bolt,
     ribbon,
     missile,

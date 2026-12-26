@@ -21,7 +21,9 @@ import { createRings, RING } from "./rings.js";
 const MOST = 170;
 /** How fast the moves are played. Below 1 leaves the eye more time. */
 const PACE = 0.88;
-const STILL = { x: 0, y: 0, z: 0, bx: 0, bz: 0, twist: 0, squash: 0, yaw: 0 };
+/** How much of its speed a figure's head keeps when it stops. */
+const SWING = 0.95;
+const STILL = { x: 0, y: 0, z: 0, bx: 0, bz: 0, twist: 0, squash: 0, yaw: 0, rx: 0, rz: 0 };
 /** Lines of the record that begin something; the lines after them come of it. */
 const STARTS = new Set(["turn", "invoke", "attack", "ability", "power", "over", "poisoned", "draw"]);
 
@@ -103,6 +105,7 @@ export function createStage(scene3d, { sound = () => {}, say = () => {} } = {}) 
       tilt: 0,
       facing: seat === 0 ? 0.55 : -0.55,
       pose: { ...STILL },
+      sway: { x: 0, z: 0, vx: 0, vz: 0, sx: 0, sz: 0, at: null }, // how it swings after its movement
       last: {}, // which movement of the pose is the newest
       size: figure.scale.x,
       rings: true, // whether its rings are shown
@@ -164,6 +167,35 @@ export function createStage(scene3d, { sound = () => {}, say = () => {} } = {}) 
     by = Math.atan2(Math.sin(by), Math.cos(by)) * much;
     return pose(god, { yaw: by }, seconds);
   }
+  const tipped = new THREE.Quaternion();
+  const axis = vec();
+  /**
+   * Weight. A figure hangs behind when its place starts to move, leans out in
+   * a bend, and swings on when it stops: its head is on a spring.
+   */
+  function swing({ node, sway }, dt) {
+    const { x, z } = node.position;
+    sway.at ??= { x, z };
+    const [fast, wide] = [(x - sway.at.x) / Math.max(dt, 0.001), (z - sway.at.z) / Math.max(dt, 0.001)];
+    Object.assign(sway.at, { x, z });
+    if (effects.calm) return;
+    // Who is suddenly elsewhere did not get there on foot.
+    const [sx, sz] = Math.hypot(fast, wide) > 22 ? [0, 0] : [fast, wide];
+    const near = 1 - Math.exp(-dt * 20);
+    const [ax, az] = [(sx - sway.sx) * near, (sz - sway.sz) * near];
+    sway.sx += ax;
+    sway.sz += az;
+    if (Math.abs(sway.x) + Math.abs(sway.z) + Math.abs(sway.vx) + Math.abs(sway.vz) + Math.abs(ax) + Math.abs(az) < 0.001) {
+      sway.x = sway.z = 0;
+      return;
+    }
+    sway.vx += -ax * SWING - (sway.x * 190 + sway.vx * 9) * dt;
+    sway.vz += -az * SWING - (sway.z * 190 + sway.vz * 9) * dt;
+    sway.x += sway.vx * dt;
+    sway.z += sway.vz * dt;
+    const far = Math.hypot(sway.x, sway.z) / 0.42;
+    if (far > 1) Object.assign(sway, { x: sway.x / far, z: sway.z / far });
+  }
   /** Lets a figure glow for a moment. */
   function glow(god, color, strength = 1.4, seconds = 0.3) {
     const mark = (god.last.flash = {});
@@ -199,7 +231,11 @@ export function createStage(scene3d, { sound = () => {}, say = () => {} } = {}) 
       const { figure, node, look, pose: p } = god;
       const lying = god.settled && ground.get(god.hex);
       const below = lying ? stackOf(lying) : [];
-      const own = god.rings ? stackOf(god) : [];
+      // Its rings come and go one by one, from the top.
+      const want = god.rings ? 1 : 0;
+      god.shown = effects.calm || god.shown === undefined ? want : god.shown + Math.max(-dt * 7, Math.min(dt * 7, want - god.shown));
+      const all = god.shown ? stackOf(god) : [];
+      const own = all.slice(0, Math.ceil(all.length * god.shown - 0.001));
       if (god.settled) node.position.y = heights[god.hex];
       const height = (below.length + (god.fallen ? 0 : own.length)) * RING;
       god.lift += (height - god.lift) * Math.min(1, dt * 11);
@@ -207,9 +243,17 @@ export function createStage(scene3d, { sound = () => {}, say = () => {} } = {}) 
       const side = god.seat ? -1 : 1;
       figure.position.set(0.62 * god.tilt * side + p.x, god.lift + hop + 0.16 * god.tilt + p.y, p.z);
       figure.rotation.set(0, god.facing + p.yaw, god.tilt * 1.42 * side);
+      const tip = Math.hypot(p.rx, p.rz);
+      if (tip > 0.001) {
+        // It tips over the edge of its foot, not through the ground.
+        figure.quaternion.premultiply(tipped.setFromAxisAngle(axis.set(p.rz / tip, 0, -p.rx / tip), tip));
+        figure.position.y += Math.sin(tip) * 0.4;
+      }
       figure.scale.set(god.size * (1 + p.squash * 0.5), god.size * (1 - p.squash), god.size * (1 + p.squash * 0.5));
       look.root.value.copy(node.position).add(figure.position);
-      look.bend.value.set(p.bx, p.bz);
+      const { sway } = god;
+      swing(god, dt);
+      look.bend.value.set(p.bx + sway.x, p.bz + sway.z);
       look.twist.value = p.twist;
       if (!god.fallen && own.length) put(node.position, [...below, ...own]);
     }

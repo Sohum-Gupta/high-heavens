@@ -75,7 +75,7 @@ const SHOTS = { arrow: "arrow", fireArrow: "arrow", mistletoe: "arrow", hammer: 
 
 /** What a step sounds like, where its name does not say it; as in table/moves/step.js. */
 const STEPS = { light: "shimmer", bridge: "shimmer", bolt: "zap", mist: "ghost", ravens: "shadow", night: "shadow", sun: "flame", war: "flame", forge: "flame" };
-const HEAVY = ["heavy", "hammer"];
+const HEAVY = ["heavy", "stride", "run", "bound", "hammer"];
 
 const acts = {
   async turn(t, { seat }) {
