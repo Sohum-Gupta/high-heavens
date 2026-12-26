@@ -8,7 +8,8 @@
 //        side:    "norse" | "greek" | "random"
 //        first:   "random" | "host" | "guest"   who takes the first turn
 //        minutes: 5 to 180 each for the whole game, or 0 for no clock
-//   await client.door(link)                     -> { open, status, players }
+//        lesson:  true to begin with the guided first game (game/lesson.js)
+//   await client.door(link)                     -> { open, lesson, status, players }
 //   await client.join(link, { name })           -> table, and the game starts
 //   client.watch(link)                          -> table, without either hand
 //   await client.reclaim(link, { seat, name }, signal)  -> table, or null for no
@@ -102,7 +103,7 @@ export function timeLeft({ clock, line, heard }) {
 }
 
 /** What every table has: a state, and those who want to hear of it. */
-function newTable(state) {
+export function newTable(state) {
   const ears = new Set();
   return {
     state: { busy: false, ...state },
@@ -346,9 +347,9 @@ export function connectTo({
       }
       return false;
     },
-    async create({ name, side, first, minutes }) {
+    async create({ name, side, first, minutes, lesson = false }) {
       const key = newKey();
-      const body = { name, side, first, minutes, key };
+      const body = { name, side, first, minutes, lesson, key };
       const { id, invite, room } = await send("rooms", body);
       keepSeat(id, { key, invite, name });
       return follow(id, { key, invite }, room);

@@ -13,8 +13,8 @@ import {
   timingSafeEqual,
 } from "node:crypto";
 import { RuleError, actorOf, createGame } from "../game/engine.js";
-import { play, redo, startSession, undo } from "../game/history.js";
-import { viewFor } from "../game/view.js";
+import { redo, startSession, undo } from "../game/history.js";
+import { lessonGame, play, viewFor } from "../game/lesson.js";
 import { count, newClock } from "./clock.js";
 
 const LONGEST_POLL = 10_000; // short, so that a dead line is soon noticed
@@ -209,14 +209,16 @@ export function openRooms(
     const host = room.seats.findIndex((x) => x.host);
     const first = { random: null, host, guest: 1 - host }[room.first];
     const seed = randomBytes(4).readInt32LE();
+    const { lesson } = room;
+    room.lesson = false; // the next game is a real one
     room.session = {
-      ...startSession(createGame({ seed, first })),
+      ...startSession(lesson ? lessonGame() : createGame({ seed, first })),
       // Goes on from the last game, so that an old choice never fits a new one.
       revision: (room.session?.revision ?? 0) + 1,
     };
     room.status = "playing";
     room.rematch = null;
-    room.clock = newClock(room.minutes);
+    room.clock = lesson ? null : newClock(room.minutes);
   }
   /** Ends the game for a reason that is not in the rules of the game. */
   function finish(room, winner, by) {
@@ -272,7 +274,8 @@ export function openRooms(
     },
     /** One player offers another game, and it starts once the other agrees. */
     rematch(room, p, { swap }) {
-      if (room.status !== "over")
+      // A lesson can be skipped at any time, if both want to.
+      if (room.status !== "over" && !room.session?.game.lesson)
         throw new Refusal(409, "The game is not over yet.");
       const offer = { by: room.seats[p].name, swap: swap === true };
       const agreed =
@@ -323,7 +326,7 @@ export function openRooms(
 
   // `home` says that a request comes from the computer the server runs on.
   return {
-    create({ name, side = "random", first = "random", minutes, key }, home) {
+    create({ name, side = "random", first = "random", minutes, lesson, key }, home) {
       const keyHash = hash(cleanKey(key));
       const known = answered.get(keyHash);
       if (known) return { ...known, room: look(load(known.id), known.seat) };
@@ -340,6 +343,7 @@ export function openRooms(
         seats,
         first: oneOf(["random", "host", "guest"], first, "who goes first"),
         minutes: newClock(minutes)?.minutes ?? 0,
+        lesson: lesson === true, // whether the guided first game comes first
         clock: null,
         chat: [],
         rematch: null, // { by, swap } while one player offers another game
@@ -375,6 +379,7 @@ export function openRooms(
       const room = invited(id, invite);
       return {
         open: room.seats.includes(null),
+        ...(room.lesson && { lesson: true }),
         status: room.status,
         players: room.seats.map(
           (x, p) => x && { name: x.name, here: isHere(room, p) },

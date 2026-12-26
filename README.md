@@ -14,6 +14,9 @@ does the same in a window of its own. Anywhere else, with Node 22 or newer:
 npm start          # then open the address it prints
 ```
 
+New to it? **Learn to play** on the start page is a guided first game of a few minutes. Two friends can
+also take it together: choose "A lesson for you both" when you open an online table.
+
 You can play a friend online, play the computer (easy, medium, hard), or share one screen.
 Drag to turn the table, scroll to come closer. The buttons on the left show the whole board or look
 from behind your own side. M opens the strategic map: the whole war flat and at a glance. Point at a
@@ -26,8 +29,9 @@ be played on either, and changed over at any moment. Browsers without 3D get the
 | --- | --- |
 | `game/` | The rules, without any screen: board, gods, powers, what each player may see, the computer player |
 | `game/pantheons/` | One file per pantheon with its cards. An expansion starts here |
+| `game/lesson.js` | The guided first game: its words, its positions, and what each step allows |
 | `server/` | Tables, seats, clocks and saving for online play ([docs/net-api.md](docs/net-api.md)) |
-| `web/` | The page: 3D table (`web/table/`), strategic map (`web/map/`), figures (`web/figures/`), art, sounds |
+| `web/` | The page: 3D table (`web/table/`), strategic map (`web/map/`), teacher (`web/lesson/`), figures (`web/figures/`), art, sounds |
 | `mac/` | The Mac app: a window around the page, which runs the launcher |
 | `tools/figures/` | How the painted figures are made |
 | `tools/sounds/` | How the sounds are made; who recorded them: `web/sounds/CREDITS.md` |

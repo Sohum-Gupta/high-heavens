@@ -19,6 +19,7 @@ if (invitationIn(location.hash)) {
     side: "random", // "norse", "greek"
     first: "random", // "host", "guest"
     minutes: 0, // or 5 to 180 for each player
+    lesson: false, // true: the guided first game comes before the real one
   });
 }
 // On one device: table = createLocal({ names: ["Ana", "Ben"], first: "random" });
@@ -77,6 +78,15 @@ seat (0 Norse, 1 Greek). `level` is `"easy"`, `"medium"` or `"hard"`.
   true })` gives it the other side.
 - Call `table.leave()` when the table closes, or the computer plays on.
 - It thinks in a web worker (`game/bot-worker.js`), so animations keep running.
+
+## The guided first game
+
+`game/lesson.js` holds its steps. Its `play` and `viewFor` stand in for those of
+`history.js` and `view.js`, and leave every other game as it is. In a lesson
+`view.lesson` tells the step, and `view.decision` offers only what the step is
+about. `choose` also takes `lesson:next` (read a pause) and `lesson:again` (try a
+riddle again). Online, `rematch` skips the lesson at any time once both ask for it.
+Alone it runs on `createLesson` in `web/lesson/solo.js`, which is never saved.
 
 ## Files
 
