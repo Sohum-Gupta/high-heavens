@@ -1,5 +1,5 @@
 // The gods whose bodies can move. Their models know which bone holds every
-// corner (tools/figures/rig.py); here are the joints and the stances. A god
+// corner (tools/figures/rig); here are the joints and the stances. A god
 // that is not here is one solid piece, and moves as before.
 //
 // Everything is in the model's own measure: 3 high, the feet at 0, x to the
