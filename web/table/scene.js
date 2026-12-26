@@ -7,6 +7,7 @@ import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { paintClouds, paintDark, paintSky } from "./noise.js";
+import { LEVELS, createPace, isWeak, remember, remembered } from "./pace.js";
 import { createSpace } from "./space.js";
 
 /**
@@ -22,8 +23,19 @@ const VIEWS = {
   behind: (side) => ({ from: [side * 23.4, 12.9, 0], at: [side * 2, 0.62, 0], wide: 0.82 }),
 };
 
-/** `fine` is off for slow graphics: fewer pixels, no glow. */
-export function createScene(canvas, { fine = true } = {}) {
+const pause = (ms) => new Promise((done) => setTimeout(done, ms));
+/** What draws the pictures, as the browser calls it. */
+function nameOf(gl) {
+  const more = gl.getExtension("WEBGL_debug_renderer_info");
+  return String(gl.getParameter(more?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER));
+}
+
+/**
+ * `graphics` is "auto", "full" or "simple". Simple is for very slow graphics:
+ * fewer pixels, no glow. On its own the table finds out what runs smoothly.
+ */
+export function createScene(canvas, { graphics = "auto" } = {}) {
+  const fine = graphics !== "simple";
   const renderer = new THREE.WebGLRenderer({
     canvas,
     antialias: !fine,
@@ -33,14 +45,19 @@ export function createScene(canvas, { fine = true } = {}) {
   renderer.toneMappingExposure = 1.05;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
-  renderer.setPixelRatio(Math.min(devicePixelRatio, fine ? 2 : 1));
+  const chip = nameOf(renderer.getContext());
+  const weak = !fine || (graphics === "auto" && isWeak(chip));
+  const dots = innerWidth * innerHeight * devicePixelRatio;
+  let level = graphics === "auto" ? (remembered(chip, dots) ?? (weak ? 1 : 0)) : 0;
+  const sharp = () => Math.min(devicePixelRatio, fine ? LEVELS[level].dots : 1);
+  renderer.setPixelRatio(sharp());
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(33, 1, 0.5, 260);
   camera.position.set(0, 13, 15);
 
   // --- sky -----------------------------------------------------------------
-  const sky = paintDark(renderer, fine ? 4096 : 2048);
+  const sky = paintDark(renderer, weak ? 2048 : 4096);
   const dome = new THREE.Mesh(
     new THREE.SphereGeometry(120, 48, 32),
     new THREE.ShaderMaterial({
@@ -66,7 +83,7 @@ export function createScene(canvas, { fine = true } = {}) {
   scene.add(dome);
 
   const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const space = createSpace({ scene, cloud: paintClouds(renderer, fine ? 2048 : 1024), fine, calm });
+  const space = createSpace({ scene, cloud: paintClouds(renderer, weak ? 1024 : 2048), fine, calm });
 
   // --- light ---------------------------------------------------------------
   // What shines back from polished stone is a dawn, brighter than the dark around the table.
@@ -82,7 +99,7 @@ export function createScene(canvas, { fine = true } = {}) {
   const sun = new THREE.DirectionalLight(0xffdcb0, 3.1);
   sun.position.set(9, 13, 5);
   sun.castShadow = true;
-  sun.shadow.mapSize.setScalar(fine ? 4096 : 2048);
+  sun.shadow.mapSize.setScalar(fine ? LEVELS[level].shadow : 2048);
   sun.shadow.radius = 3;
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.02;
@@ -151,7 +168,7 @@ export function createScene(canvas, { fine = true } = {}) {
   if (fine) {
     composer = new EffectComposer(
       renderer,
-      new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }),
+      new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: LEVELS[level].samples }),
     );
     bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.42, 0.55, 0.92);
     // The glow comes from no more than this much light, so that a flash or one
@@ -161,6 +178,7 @@ export function createScene(canvas, { fine = true } = {}) {
     composer.addPass(new RenderPass(scene, camera));
     composer.addPass(bloom);
     composer.addPass(new OutputPass());
+    bloom.enabled = LEVELS[level].glow;
   }
 
   let atHome = true;
@@ -203,33 +221,141 @@ export function createScene(canvas, { fine = true } = {}) {
     shake = Math.max(0, shake - dt * 1.4);
     offset.set(Math.sin(now * 0.071), Math.sin(now * 0.093), 0).multiplyScalar(shake * shake * 0.35);
   }
-  // A computer that cannot keep up gets fewer pixels, step by step.
-  let sharp = renderer.getPixelRatio();
-  const pace = { from: 0, pictures: 0 };
-  function keepUp(now) {
-    // After a pause, such as a hidden page, the count starts again.
-    if (now - last > 500) Object.assign(pace, { from: now, pictures: 0 });
-    if (++pace.pictures < 90) return;
-    const each = (now - pace.from) / pace.pictures;
-    Object.assign(pace, { from: now, pictures: 0 });
-    if (each < 30 || sharp <= 0.75) return;
-    sharp = Math.max(0.75, sharp * 0.8);
-    renderer.setPixelRatio(sharp);
+  // A computer that cannot keep up gets a plainer picture, step by step.
+  function setLevel(next) {
+    level = next;
+    const { samples, shadow, glow } = LEVELS[level];
+    renderer.setPixelRatio(sharp());
+    if (composer) {
+      for (const target of [composer.renderTarget1, composer.renderTarget2]) {
+        if (target.samples === samples) continue;
+        target.samples = samples;
+        target.dispose(); // it is made anew at the next picture
+      }
+      bloom.enabled = glow;
+    }
+    if (sun.shadow.mapSize.x !== shadow) {
+      sun.shadow.mapSize.setScalar(shadow);
+      sun.shadow.map?.dispose();
+      sun.shadow.map = null;
+      renderer.shadowMap.needsUpdate = true;
+    }
     resize();
+    remember(chip, dots, level);
+  }
+  const pace = graphics === "auto" ? createPace({ level, best: weak ? 1 : 0, change: setLevel }) : null;
+
+  // --- getting ready -------------------------------------------------------
+  /** Once built, a shader stays, even when the last thing that wore it is gone. */
+  const kept = new Set();
+  function keepShaders() {
+    for (const program of renderer.info.programs) {
+      if (kept.has(program)) continue;
+      kept.add(program);
+      program.usedTimes += 1;
+    }
+  }
+  /** All pictures that something wears. */
+  function picturesOf(thing) {
+    const found = new Set();
+    thing.traverse(({ material }) => {
+      for (const one of [material].flat()) for (const key of ["map", "bumpMap"]) if (one?.[key]) found.add(one[key]);
+    });
+    return found;
+  }
+  const given = new WeakSet(); // pictures that the graphics card has
+  /**
+   * Builds the shaders of something beside the game and hands its pictures to the
+   * graphics card, one at a time, so that nothing has to wait when it appears.
+   */
+  async function prepare(thing) {
+    const before = renderer.getRenderTarget();
+    // The shaders depend on where the picture is drawn to.
+    renderer.setRenderTarget(composer?.renderTarget1 ?? null);
+    const built = renderer.compileAsync(thing, camera, scene);
+    renderer.setRenderTarget(before);
+    keepShaders();
+    await Promise.race([built, pause(8000)]);
+    for (const map of picturesOf(thing)) {
+      if (given.has(map)) continue;
+      given.add(map);
+      renderer.initTexture(map);
+      if (running) await pause(16);
+    }
+  }
+  // Down here things are drawn once, too small to see: only then has the graphics
+  // card really got them.
+  const cellar = new THREE.Group();
+  cellar.position.y = -30;
+  cellar.scale.setScalar(0.001);
+  scene.add(cellar);
+  const waiting = []; // those who wait for the next picture
+  const nextPicture = () => new Promise((done) => waiting.push(done));
+  let heating = Promise.resolve();
+  let busy = 1; // how much is still being got ready; one is the start itself
+  /** Gets something ready long before it is needed, between two moves. `make` builds it. */
+  function heat(make) {
+    const quiet = async () => {
+      while (!running || api.moving()) await pause(150);
+    };
+    busy += 1;
+    heating = heating
+      .then(async () => {
+        await quiet();
+        const thing = await make();
+        await prepare(thing);
+        await quiet();
+        await show(thing);
+      })
+      .catch((error) => console.warn(error))
+      .finally(() => (busy -= 1));
+    return heating;
+  }
+  /** Draws something once in the cellar. */
+  async function show(thing, pictures = 1) {
+    thing.traverse((one) => (one.frustumCulled = false));
+    cellar.add(thing);
+    for (let i = 0; i < pictures; i++) {
+      renderer.shadowMap.needsUpdate = due = true;
+      await nextPicture();
+    }
+    cellar.remove(thing);
+  }
+
+  let due = true; // the shadows have to be drawn anew
+  let turnedAt = 0;
+  controls.addEventListener("change", () => (turnedAt = performance.now()));
+  /** For every picture the browser offers. */
+  function offered(now) {
+    pace?.picture(now, busy > 0);
+    // Fast screens show 120 a second. While nothing happens, half of them do.
+    if (now - last < 11 && !api.moving() && !glide && performance.now() - turnedAt > 300) return;
+    draw(now);
   }
   function draw(now) {
-    keepUp(now);
     step(now);
     // Shadows cost as much as the picture itself, so while nothing happens
     // they are only drawn now and then, for models that arrive late.
-    renderer.shadowMap.needsUpdate = api.moving() || ++still % 10 === 0;
+    renderer.shadowMap.needsUpdate = due || api.moving() || ++still % 10 === 0;
+    due = false;
     camera.position.add(offset);
     if (composer) composer.render();
     else renderer.render(scene, camera);
     camera.position.sub(offset);
+    keepShaders();
+    for (const done of waiting.splice(0)) done();
   }
 
+  // After a crash of the graphics nothing on the table is left. Start again, plainer.
+  canvas.addEventListener("webglcontextlost", () => {
+    remember(chip, dots, Math.min(LEVELS.length - 1, level + 2));
+    canvas.addEventListener("webglcontextrestored", () => location.reload(), { once: true });
+  });
+
   let still = 0;
+  let running = false;
+  let first = null; // all that is there from the start, got ready
+  const early = new THREE.Group();
   renderer.shadowMap.autoUpdate = false;
   const api = {
     /** Whether something moves on the table. The stage knows. */
@@ -243,8 +369,32 @@ export function createScene(canvas, { fine = true } = {}) {
     canvas,
     step,
     draw,
-    start: () => renderer.setAnimationLoop(draw),
-    stop: () => renderer.setAnimationLoop(null),
+    /** For weak graphics: smaller pictures of everything. */
+    weak,
+    prepare,
+    heat,
+    /** Adds something that is drawn once before the table is first seen. */
+    warm: (thing) => early.add(thing),
+    /** Shows the table from now on. The answer comes with the first picture. */
+    async start() {
+      running = true;
+      first ??= (async () => {
+        scene.add(early);
+        await prepare(scene);
+        scene.remove(early);
+      })();
+      await first;
+      if (!running) return;
+      renderer.setAnimationLoop(offered);
+      if (!early.children.length) return nextPicture();
+      await show(early, 2);
+      early.clear();
+      setTimeout(() => (busy -= 1), 5000); // the figures of the start page are still coming
+    },
+    stop() {
+      running = false;
+      renderer.setAnimationLoop(null);
+    },
     /** Calls `tick(seconds since last, seconds)` for every picture. */
     onTick(tick) {
       ticks.add(tick);

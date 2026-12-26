@@ -50,6 +50,12 @@ script is figures/recipe-norse/cut.py in the project folder).
 - `ID.webp` is 1024 x 1024: the painting, its colours spread past its edges.
 - Original paintings only: no names, photos or text in the files.
 
+## Light copies
+
+`small.py` makes a copy of every figure in `web/figures/small/`, with fewer triangles
+and a painting half as wide. Slow lines get it first and weak computers keep it.
+`collect.js` runs it; run it by hand after changing a figure another way.
+
 ## Looking at the result
 
 Look at front, both sides, back and from high up. Wrong are: a missing or doubled limb

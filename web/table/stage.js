@@ -7,13 +7,13 @@ import { BASES, HEXES, NEIGHBOURS } from "../../game/board.js";
 import { CARDS } from "../../game/cards.js";
 import { COLORS, createBoard, placeOf } from "./board.js";
 import { createEffects, smooth, vec } from "./effects.js";
-import { createFigure, life } from "./figures.js";
+import { createFigure, life, workFor } from "./figures.js";
 import { createGround } from "./ground.js";
 import { abilities } from "./moves/abilities.js";
 import { drawings } from "./moves/arrivals.js";
 import { styleOf } from "./moves/gods.js";
 import { acts } from "./moves/acts.js";
-import { powers } from "./moves/powers.js";
+import { powers, sights } from "./moves/powers.js";
 import { BEASTS, beastOf } from "./beasts.js";
 import { PROPS, propOf } from "./props.js";
 import { createRings, RING } from "./rings.js";
@@ -27,11 +27,12 @@ const STARTS = new Set(["turn", "invoke", "attack", "ability", "power", "over", 
 
 export function createStage(scene3d, { sound = () => {}, say = () => {} } = {}) {
   const { scene, onTick } = scene3d;
+  workFor(scene3d); // before the board, whose homes are models too
   const board = createBoard(scene3d);
   const effects = createEffects(scene3d);
   const { run, spark, puff } = effects;
-  for (const name of PROPS) effects.warm(propOf(name));
-  for (const name of BEASTS) effects.warm(beastOf(name));
+  for (const name of PROPS) scene3d.warm(propOf(name));
+  for (const name of BEASTS) scene3d.warm(beastOf(name));
 
   // --- rings -------------------------------------------------------------------
   const rings = createRings(scene, MOST);
@@ -107,6 +108,16 @@ export function createStage(scene3d, { sound = () => {}, say = () => {} } = {}) 
       rings: true, // whether its rings are shown
     };
     god.look.edge.value.set(god.style.color);
+    // On a slow line a god may stand there before its figure has come. Then it
+    // appears in its light, unless a move is just showing how it appears.
+    const from = performance.now();
+    figure.visible = false;
+    figure.userData.ready.then(() => {
+      figure.visible = true;
+      if (performance.now() - from < 500 || god.look.gone.value || !node.visible) return;
+      god.look.gone.value = 1;
+      dissolve(god, 0, 0.8);
+    });
     return god;
   }
   function addGod(id, seat, hex) {
@@ -314,7 +325,7 @@ export function createStage(scene3d, { sound = () => {}, say = () => {} } = {}) 
     everywhere: spots.map((spot) => spot.at),
     /** A drawing on a canvas as a picture, and a flat plate that shows one. */
     sheet: (canvas) => Object.assign(new THREE.CanvasTexture(canvas), { colorSpace: THREE.SRGBColorSpace }),
-    plate: (map, wide, tall) => new THREE.Mesh(new THREE.PlaneGeometry(wide, tall), new THREE.MeshBasicMaterial({ map, transparent: true, side: THREE.DoubleSide })),
+    plate: (map, wide, tall) => new THREE.Mesh(new THREE.PlaneGeometry(wide, tall), new THREE.MeshBasicMaterial({ map, transparent: true, side: THREE.DoubleSide, forceSinglePass: true })),
     board, gods, ground, extra, placeOf, propOf,
     /** Every sound comes with whose moment it is: a god or a card, and where that is. */
     sound: (name, more = {}) => sound(name, { by, at: gods.get(more.by ?? by)?.node.position, ...more }),
@@ -331,7 +342,7 @@ export function createStage(scene3d, { sound = () => {}, say = () => {} } = {}) 
     act: (event, how) => acts[event.type]?.(t, event, how),
     hits,
   };
-  drawings(t);
+  for (const map of [...drawings(t), ...sights(t)]) scene3d.warm(t.plate(map, 1, 1));
   let showCard = () => {};
   let by = null; // the god or the card whose moment it is
 

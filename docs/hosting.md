@@ -54,9 +54,12 @@ You need [Node.js](https://nodejs.org/) 22 or newer.
 
 ## Good to know
 
-- **The first load takes a while.** Your friend downloads the whole table from
-  your computer. After that their browser keeps it for as long as the address
-  stays the same.
+- **The first load takes some seconds.** Your friend downloads the table from your
+  computer, first with light copies of the figures (about 5 MB until both armies
+  stand). The full ones follow while you play. After that their browser keeps it
+  for as long as the address stays the same.
+- **A slow computer gets a plainer picture by itself**, step by step, until it runs
+  smoothly. In the menu, Graphics can be set to full or simple instead.
 - **The address is new at every start.** Your games are still there. Send the
   table's link again, and your friend chooses their name to get their seat back.
   You then see a question at the table, and say yes.

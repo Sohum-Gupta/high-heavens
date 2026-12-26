@@ -220,8 +220,13 @@ nav button { width: 44px; height: 42px; display: grid; place-items: center; colo
 @keyframes herald { 0% { opacity: 0; transform: scaleY(0.1); } 13% { opacity: 1; transform: none; } 78% { opacity: 1; transform: none; } 100% { opacity: 0; transform: scaleY(0.5); } }
 @keyframes seal { 0% { transform: translateX(80px) rotate(-40deg) scale(0.6); } 20% { transform: none; } }
 @keyframes words { 0% { opacity: 0; letter-spacing: 0.3em; } 25% { opacity: 1; letter-spacing: 0.02em; } }
-#cast { display: grid; place-items: center; perspective: 1300px; } #cast .card { --card: min(330px, 44vh); animation: cast 1.5s ease-in-out forwards; }
-@keyframes cast { 0% { opacity: 0; transform: translateX(var(--from)) rotateY(80deg) scale(0.6); } 25%, 72% { opacity: 1; transform: none; box-shadow: 0 0 110px #ffcf7a; } 100% { opacity: 0; transform: scale(1.5); filter: brightness(4); } }
+/* The card flies in as one flat picture. Its glow and the flash at the end lie before and behind it: drawn into it, they would have to be painted anew for every step. */
+#cast { --card: min(330px, 44vh); display: grid; place-items: center; perspective: 1300px; } #cast .card { grid-area: 1 / 1; will-change: transform; animation: cast 1.5s ease-in-out forwards; }
+#cast:has(.card)::before, #cast:has(.card)::after { content: ""; grid-area: 1 / 1; width: var(--card); aspect-ratio: 5 / 7; border-radius: calc(var(--card) * 0.045); will-change: transform; }
+#cast:has(.card)::before { box-shadow: 0 0 110px #ffcf7a; animation: cast 1.5s ease-in-out forwards; }
+#cast:has(.card)::after { background: #fff6dd; animation: flash 1.5s ease-in-out forwards; }
+@keyframes cast { 0% { opacity: 0; transform: translateX(var(--from)) rotateY(80deg) scale(0.6); } 25%, 72% { opacity: 1; transform: none; } 100% { opacity: 0; transform: scale(1.5); } }
+@keyframes flash { 0%, 72% { opacity: 0; transform: none; } 81% { opacity: 0.75; } 94% { opacity: 0.12; } 100% { opacity: 0; transform: scale(1.5); } }
 #cast.west { --from: -40vw; } #cast.east { --from: 40vw; }
 
 /* Over everything */
@@ -341,4 +346,4 @@ nav button { width: 44px; height: 42px; display: grid; place-items: center; colo
   .sheet { padding: 34px 40px 30px; gap: 9px; } .sheet::after { border-image-width: 52px; } .sheet::before { inset: 11px; } .sheet h1 { font-size: 22px; } .sheet > .crest, .sheet.end > .crest { width: 60px; margin: 0 auto; }
   .sheet .buttons:has(> :nth-child(3)) { grid-template-columns: 1fr 1fr; } .banners .crest, .banners i { width: 44px; height: 44px; } #front { place-items: start center; } #front > .sheet { margin: auto; }
 }
-@media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation-duration: 0.01s !important; animation-iteration-count: 1 !important; transition: none !important; } #cast .card { animation-duration: 1.5s !important; } .float { animation-duration: 1.25s !important; } }
+@media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation-duration: 0.01s !important; animation-iteration-count: 1 !important; transition: none !important; } #cast .card, #cast::before, #cast::after { animation-duration: 1.5s !important; } .float { animation-duration: 1.25s !important; } }

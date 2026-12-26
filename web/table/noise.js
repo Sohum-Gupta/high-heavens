@@ -42,8 +42,19 @@ function paint(renderer, width, height, body, options = {}) {
   });
   const quad = new FullScreenQuad(material);
   const before = renderer.getRenderTarget();
-  renderer.setRenderTarget(target);
-  quad.render(renderer);
+  // In strips, each sent off by itself: one long job could look like a crash to a
+  // slow graphics card's driver.
+  const mips = target.texture.generateMipmaps;
+  target.scissorTest = true;
+  const strip = height / 8;
+  for (let y = 0; y < height; y += strip) {
+    target.scissor.set(0, y, width, strip);
+    target.texture.generateMipmaps = mips && y + strip >= height;
+    renderer.setRenderTarget(target);
+    quad.render(renderer);
+    renderer.getContext().flush();
+  }
+  target.scissorTest = false;
   renderer.setRenderTarget(before);
   quad.dispose();
   material.dispose();

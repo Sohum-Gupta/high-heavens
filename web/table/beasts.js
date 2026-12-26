@@ -154,7 +154,7 @@ function stag(pen) {
 
 const stuff = new Map();
 const flat = (map, light) =>
-  new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: light ? THREE.AdditiveBlending : THREE.NormalBlending });
+  new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, blending: light ? THREE.AdditiveBlending : THREE.NormalBlending });
 /** A plate in x and z whose top edge looks along +z. */
 const lying = (w, h) => new THREE.PlaneGeometry(w, h).rotateX(-Math.PI / 2).rotateY(Math.PI);
 

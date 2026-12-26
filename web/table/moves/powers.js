@@ -444,6 +444,8 @@ function backOf(t) {
   pen.stroke();
   return (back = t.sheet(sheet));
 }
+/** Draws what the powers show, before the first game needs it. */
+export const sights = (t) => [eyeOf(t), backOf(t)];
 /** Cards held up over a home. */
 function fan(t, spot, n) {
   const cards = Array.from({ length: n }, () => t.plate(backOf(t), 0.62, 0.87));

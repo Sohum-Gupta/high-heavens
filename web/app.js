@@ -27,9 +27,12 @@ const [world, tags, hud, cast, herald, front, notes] = ["#world", "#tags", "#hud
 const canvas = $("canvas");
 
 // --- settings ------------------------------------------------------------------
-const settings = { fine: true };
+/** How the table is drawn. "auto" finds out by itself what runs smoothly. */
+const GRAPHICS = { auto: "automatic", full: "full", simple: "simple" };
+const settings = { graphics: "auto" };
 try {
-  settings.fine = localStorage.getItem("high-heavens-graphics") !== "simple";
+  const kept = localStorage.getItem("high-heavens-graphics");
+  if (GRAPHICS[kept]) settings.graphics = kept;
 } catch {
   // The defaults do.
 }
@@ -340,6 +343,7 @@ function begin(state) {
 function cardShown(id, seat) {
   cast.className = seat === 0 ? "west" : "east";
   cast.innerHTML = cardHtml(id, { tag: "div" });
+  cast.style.opacity = "";
   cast.firstChild.addEventListener("animationend", () => (cast.innerHTML = ""));
 }
 stage.onCard((id, seat) => ui.flat || cardShown(id, seat));
@@ -531,7 +535,7 @@ function draw() {
   // The hand.
   const usable = new Set(mine() ? decision.choices.map(ownerOf) : []);
   const hand = state.me === null || ui.curtain ? [] : (v.seats[state.me].hand ?? []);
-  loadFigures(hand.filter((id) => CARDS[id].kind === "god"));
+  loadFigures(hand.filter((id) => CARDS[id].kind === "god"), { soon: true });
   const cards = decision.kind === "step" && decision.task?.cards ? null : hand;
   const covered = ui.curtain ? Array.from({ length: v.seats[state.me].handCount }, (_, i) => `<div class="cover ${PEOPLE[state.me]}" style="--i:${i - (v.seats[state.me].handCount - 1) / 2}"></div>`).join("") : "";
   set(at(".hand"), covered || (cards ?? []).map((id, i) => {
@@ -785,7 +789,7 @@ function drawFront() {
     html = panel("High Heavens", "", `<button class="main" data-do="close">Back to the game</button>
       <button data-do="guide">How to play</button>
       ${state.link ? '<button data-do="link">Copy the link to this table</button>' : ""}
-      <button data-do="graphics">Graphics: ${settings.fine ? "full" : "simple"}</button>
+      <button data-do="graphics">Graphics: ${GRAPHICS[settings.graphics]}</button>
       ${v.result || state.me === null ? "" : '<button class="grave" data-do="giveUp">Give up this game</button>'}
       <button data-do="leave">Leave the table</button>`);
   else if (sheet === "resign" && !v.result)
@@ -868,7 +872,8 @@ const commands = {
   },
   graphics() {
     try {
-      localStorage.setItem("high-heavens-graphics", settings.fine ? "simple" : "full");
+      const ways = Object.keys(GRAPHICS);
+      localStorage.setItem("high-heavens-graphics", ways[(ways.indexOf(settings.graphics) + 1) % ways.length]);
     } catch {
       // Then the page would forget it; nothing more to do.
     }
@@ -996,7 +1001,21 @@ function door() {
   return Promise.all(Object.keys(armies.gods).map((id) => stage.gods.get(id)?.figure?.userData.ready));
 }
 
-scene.start();
-// The picture comes up when both armies stand; a slow line shows it without them.
-Promise.race([door(), new Promise((done) => setTimeout(done, 7000))]).finally(() => document.body.classList.add("seen"));
-loadFigures(Object.values(CARDS).filter((c) => c.kind === "god").map((c) => c.id));
+// The picture comes up when both armies stand. On a slow line it does not wait
+// long: then the gods appear one by one.
+const patience = (ms) => new Promise((done) => setTimeout(done, ms));
+const armies = door();
+/** Shows two cards on the start page, all but unseen: the first real one then comes without a hitch. */
+async function rehearse() {
+  const both = cardHtml("berserk", { tag: "div" }) + cardHtml("gifts", { tag: "div" });
+  Object.assign(cast, { className: "west", innerHTML: both });
+  cast.style.opacity = 0.004;
+  await patience(1700);
+  if (cast.childElementCount === 2) cast.innerHTML = "";
+  cast.style.opacity = "";
+}
+Promise.race([scene.start().then(() => Promise.race([armies, patience(1500)])), patience(9000)]).finally(() => {
+  document.body.classList.add("seen");
+  rehearse();
+});
+Promise.race([armies, patience(9000)]).finally(() => loadFigures(Object.values(CARDS).filter((c) => c.kind === "god").map((c) => c.id)));
