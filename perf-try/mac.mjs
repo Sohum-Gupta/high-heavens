@@ -2,7 +2,7 @@
 import { spawn } from "node:child_process"; import fs from "node:fs"; import { createRequire } from "node:module";
 const { chromium, webkit } = createRequire(process.cwd() + "/")("playwright");
 const scenes = fs.readFileSync(new URL("scenes.js", import.meta.url), "utf8");
-const names = (process.env.NAMES ?? "i-hermes,i-hades,m-magni,r-hodr,p-gifts,p-odinsEye,i-asclepius,a-hel,p-kopis,i-idunn").split(",");
+const names = (process.env.NAMES ?? "p-gifts,i-hermes,p-valkyrie,m-magni,a-hades,i-kronos").split(",");
 const run = async ({ scenes, names }) => {
   const { stage, scene } = table;
   const E = await import("/game/engine.js"), S = await import("/game/state.js"), { CARDS } = await import("/game/cards.js"), { viewFor } = await import("/game/view.js");
@@ -29,14 +29,14 @@ const run = async ({ scenes, names }) => {
     await Promise.race([stage.show(viewFor(s, 0)), wait(9000)]); out[name] = sum(end());
   }
   const gl = scene.renderer.getContext(); const more = gl.getExtension("WEBGL_debug_renderer_info");
-  out.gpu = gl.getParameter(more ? more.UNMASKED_RENDERER_WEBGL : gl.RENDERER); out.dots = scene.renderer.getPixelRatio(); out.programs = scene.renderer.info.programs.length; out.pace = localStorage["high-heavens-pace"];
+  out.gpu = gl.getParameter(more ? more.UNMASKED_RENDERER_WEBGL : gl.RENDERER); out.dots = scene.renderer.getPixelRatio(); out.programs = scene.renderer.info.programs.length; out.tris = scene.renderer.info.render.triangles; out.pace = localStorage["high-heavens-pace"];
   // how long the graphics chip needs for one picture
   scene.stop(); const px = new Uint8Array(4); const cost = []; scene.moving = () => true; for (let i = 0; i < 25; i++) { const t = performance.now(); scene.draw(t); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); cost.push(performance.now() - t); await wait(1); } out.onePicture = sum(cost.slice(5));
   return out;
 };
 let port = 4801;
 for (const [kind, launch] of Object.entries({ webkit: () => webkit.launch({ headless: false }), chrome: () => chromium.launch({ channel: "chrome", headless: false, args: ["--use-angle=metal", "--ignore-gpu-blocklist"] }) }))
-  for (const dir of (process.env.DIRS ?? "old,.").split(",")) {
+  for (const dir of (process.env.DIRS ?? ".").split(",")) {
     port += 1; const server = spawn(process.execPath, ["server/index.js"], { cwd: dir, env: { ...process.env, PORT: port }, stdio: "ignore" });
     await new Promise((r) => setTimeout(r, 800));
     let browser;
