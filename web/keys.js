@@ -3,6 +3,7 @@
 /** Every key and what it does, for the menu. The third part says at which tables. */
 export const KEYS = [
   ["E", "End your turn, then pass it on"],
+  ["Enter", "Confirm, when the menu at a hex has one answer"],
   ["U", "Undo"],
   ["Y", "Redo"],
   ["Space", "Skip what the other side does"],

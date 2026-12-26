@@ -7,7 +7,7 @@ import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { paintClouds, paintDark, paintSky } from "./noise.js";
-import { LEVELS, createPace, isWeak, remember, remembered } from "./pace.js";
+import { LEVELS, SIMPLE, createPace, isWeak, remember, remembered } from "./pace.js";
 import { createSpace } from "./space.js";
 
 /**
@@ -35,10 +35,12 @@ function nameOf(gl) {
  * fewer pixels, no glow. On its own the table finds out what runs smoothly.
  */
 export function createScene(canvas, { graphics = "auto" } = {}) {
-  const fine = graphics !== "simple";
+  const context = canvas.getContext("webgl2", { alpha: true, antialias: false, stencil: false, powerPreference: "high-performance" });
+  // Where the graphics cannot keep more light than a screen shows, there is no glow.
+  const fine = Boolean(context?.getExtension("EXT_color_buffer_float") ?? context?.getExtension("EXT_color_buffer_half_float"));
   const renderer = new THREE.WebGLRenderer({
     canvas,
-    antialias: !fine,
+    context: context ?? undefined,
     powerPreference: "high-performance",
   });
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -46,10 +48,12 @@ export function createScene(canvas, { graphics = "auto" } = {}) {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   const chip = nameOf(renderer.getContext());
-  const weak = !fine || (graphics === "auto" && isWeak(chip));
+  const weak = graphics === "simple" || (graphics === "auto" && isWeak(chip));
   const dots = innerWidth * innerHeight * devicePixelRatio;
   let level = graphics === "auto" ? (remembered(chip, dots) ?? (weak ? 1 : 0)) : 0;
-  const sharp = () => Math.min(devicePixelRatio, fine ? LEVELS[level].dots : 1);
+  let ways = graphics;
+  const drawn = () => (ways === "simple" ? SIMPLE : LEVELS[level]);
+  const sharp = () => Math.min(devicePixelRatio, fine ? drawn().dots : 1);
   renderer.setPixelRatio(sharp());
 
   const scene = new THREE.Scene();
@@ -99,7 +103,7 @@ export function createScene(canvas, { graphics = "auto" } = {}) {
   const sun = new THREE.DirectionalLight(0xffdcb0, 3.1);
   sun.position.set(9, 13, 5);
   sun.castShadow = true;
-  sun.shadow.mapSize.setScalar(fine ? LEVELS[level].shadow : 2048);
+  sun.shadow.mapSize.setScalar(drawn().shadow);
   sun.shadow.radius = 3;
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.02;
@@ -123,15 +127,16 @@ export function createScene(canvas, { graphics = "auto" } = {}) {
   controls.addEventListener("change", () => {
     controls.target.clamp({ x: -8, y: -0.5, z: -4 }, { x: 8, y: 1.5, z: 4 });
   });
+  const usual = new THREE.Vector3();
   let looking = { name: "door", side: -1 };
   let glide = null;
   /** The place of the camera for the chosen view, whatever the window's shape. */
-  function wanted() {
-    const { from, at, wide } = VIEWS[looking.name](looking.side, camera.aspect < 0.9);
+  function wanted(view = looking.name) {
+    const { from, at, wide } = VIEWS[view](looking.side, camera.aspect < 0.9);
     const target = new THREE.Vector3(...at);
     // Step back when the window is too narrow for the board.
     // In a low one the sides and the cards cover more of it.
-    const low = canvas.clientHeight < 520 && looking.name !== "door" ? 1.2 : 1;
+    const low = canvas.clientHeight < 520 && view !== "door" ? 1.2 : 1;
     const back = Math.max(low, wide / camera.aspect);
     const arm = new THREE.Vector3(...from).sub(target).multiplyScalar(back);
     return { target, arm: new THREE.Spherical().setFromVector3(arm) };
@@ -198,7 +203,7 @@ export function createScene(canvas, { graphics = "auto" } = {}) {
   if (fine) {
     composer = new EffectComposer(
       renderer,
-      new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: LEVELS[level].samples }),
+      new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: drawn().samples }),
     );
     bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.42, 0.55, 0.92);
     // The glow comes from no more than this much light, so that a flash or one
@@ -208,7 +213,7 @@ export function createScene(canvas, { graphics = "auto" } = {}) {
     composer.addPass(new RenderPass(scene, camera));
     composer.addPass(bloom);
     composer.addPass(new OutputPass());
-    bloom.enabled = LEVELS[level].glow;
+    bloom.enabled = drawn().glow;
   }
 
   let atHome = true;
@@ -259,7 +264,7 @@ export function createScene(canvas, { graphics = "auto" } = {}) {
   // A computer that cannot keep up gets a plainer picture, step by step.
   function setLevel(next) {
     level = next;
-    const { samples, shadow, glow } = LEVELS[level];
+    const { samples, shadow, glow } = drawn();
     renderer.setPixelRatio(sharp());
     if (composer) {
       for (const target of [composer.renderTarget1, composer.renderTarget2]) {
@@ -276,9 +281,16 @@ export function createScene(canvas, { graphics = "auto" } = {}) {
       renderer.shadowMap.needsUpdate = true;
     }
     resize();
-    remember(chip, dots, level);
+    if (ways === "auto") remember(chip, dots, level);
   }
-  const pace = graphics === "auto" ? createPace({ level, best: weak ? 1 : 0, change: setLevel }) : null;
+  const watch = () => (ways === "auto" ? createPace({ level, best: weak ? 1 : 0, change: setLevel }) : null);
+  let pace = watch();
+  /** Draws the table another way from now on, without starting anew. */
+  function setGraphics(next) {
+    ways = next;
+    setLevel(ways === "auto" ? (remembered(chip, dots) ?? (weak ? 1 : 0)) : 0);
+    pace = watch();
+  }
 
   // --- getting ready -------------------------------------------------------
   /** Once built, a shader stays, even when the last thing that wore it is gone. */
@@ -409,6 +421,12 @@ export function createScene(canvas, { graphics = "auto" } = {}) {
     /** For weak graphics: smaller pictures of everything. */
     weak,
     prepare,
+    setGraphics,
+    /** How far away the camera is, against its place in the view from behind. */
+    away() {
+      const { target, arm } = wanted("behind");
+      return camera.position.length() / usual.setFromSpherical(arm).add(target).length();
+    },
     /** Whether edges are smoothed, by several samples for each dot. */
     get smooth() {
       return !!composer?.renderTarget1.samples;

@@ -5,7 +5,7 @@ import * as THREE from "three";
 export function flatOnly() {
   const nothing = () => {};
   const gone = async () => {};
-  const scene = { THREE, camera: new THREE.PerspectiveCamera(), onTick: nothing, look: nothing, start: gone, stop: nothing, step: nothing };
+  const scene = { THREE, camera: new THREE.PerspectiveCamera(), onTick: nothing, look: nothing, lean: nothing, start: gone, stop: nothing, step: nothing };
   const stage = {
     board: { light: nothing, hover: nothing, hexAt: () => null, ground: new THREE.Object3D() },
     effects: { setSpeed: nothing },

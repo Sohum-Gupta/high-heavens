@@ -4,7 +4,7 @@
 import { AGAIN, NEXT, stepsFor } from "../../game/lesson.js";
 import { crest, icon, safe } from "../cards.js";
 import { ownerOf, pathOf } from "../choices.js";
-import { SIDES } from "../words.js";
+import { SIDES, label } from "../words.js";
 import { createLesson } from "./solo.js";
 
 const PEOPLE = ["norse", "greek"];
@@ -98,12 +98,17 @@ export function createTeacher({ ui, hud, spotOf, say, run }) {
     const skip = ui.state.me === null ? "" : `<button data-do="lesson" data-go="skip" class="skip" data-tip="${ui.state.online ? "Skip the lesson and start the real game, if the other player agrees" : "Leave the lesson"}" aria-label="Skip the lesson">${ui.state.online ? "Skip" : "✕"}</button>`;
     return `<div class="teacher ${PEOPLE[seat]}"><img src="art/${SPEAKERS[seat]}.webp" alt="" draggable="false"><div class="speech"><h2>${head}</h2><div class="say">${text}</div>${more}${list}</div>${buttons ? `<div class="go">${buttons}</div>` : ""}${skip}<i class="way" style="--part:${part}%"></i></div>`;
   }
+  let answer = {}; // the last click of a step: what the menu calls its choice
   /** The clicks of a step, the done ones ticked off. */
   function todo(step, past) {
     const choice = ui.state.view.decision.choices.find((c) => c.id === step.id);
-    const done = past ? step.todo.length : step.todo.length > 1 && choice && ui.chosen === ownerOf(choice) ? 1 : 0;
+    // The menu at the hex asks once more, which is a click too.
+    if (choice && choice.type !== "discard" && pathOf(choice, ui.state.view).hexes.length) answer = { id: step.id, words: `Click ${label(choice, ui.state.view)[0]}.` };
+    const list = answer.id === step.id ? [...step.todo, answer.words] : step.todo;
+    const chosen = choice && ui.chosen === ownerOf(choice);
+    const done = past ? list.length : chosen && ui.menu ? list.length - 1 : chosen && step.todo.length > 1 ? 1 : 0;
     const words = touch ? (text) => text.replace(/^Click/, "Tap") : (text) => text;
-    return `<ol>${step.todo.map((text, i) => `<li class="${i < done ? "done" : i === done ? "next" : ""}">${words(text)}</li>`).join("")}</ol>`;
+    return `<ol>${list.map((text, i) => `<li class="${i < done ? "done" : i === done ? "next" : ""}">${words(text)}</li>`).join("")}</ol>`;
   }
 
   // --- the arrow ---------------------------------------------------------------

@@ -1,9 +1,9 @@
-// A window through the big homes. A god who stands behind one, or a hex there
+// A window through the big homes and what towers around them. A god who stands behind one, or a hex there
 // that can be chosen, would be hidden from the player. The stone between it and
 // the camera turns to a fine mist, only where it is in the way.
 import * as THREE from "three";
 
-const MOST = 12;
+const MOST = 16;
 /** How wide a home is at most, from its middle. */
 const WIDE = 1.02;
 
@@ -36,7 +36,9 @@ export function createPeek(stage, homes) {
   function covered(x, y, z) {
     const c = camera.position;
     const [dx, dy, dz] = [x - c.x, y - c.y, z - c.z];
-    return homes().some(({ position, userData: { body, high } }) => {
+    return homes().some(({ position, userData: { body, high, before } }) => {
+      // Cliffs or columns may stand between, near their own end of the board.
+      if (before && x * Math.sign(position.x) > 3) return true;
       const t = ((position.x - c.x) * dx + (position.z - c.z) * dz) / (dx * dx + dz * dz);
       if (t <= 0 || t >= 0.995) return false;
       const wide = WIDE * body.scale.x;

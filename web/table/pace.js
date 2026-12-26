@@ -15,6 +15,9 @@ export const LEVELS = [
   { dots: 0.6, samples: 0, shadow: 1024, glow: false },
 ];
 
+/** What "simple" in the menu stands for, however fast the computer is. */
+export const SIMPLE = { dots: 1, samples: 2, shadow: 1024, glow: false };
+
 /** Graphics built into a small processor, phones, and computers without any. */
 const WEAK = /intel|\buhd\b|iris|mali|adreno|powervr|videocore|swiftshader|llvmpipe|softpipe|basic render|radeon(\(tm\))? (vega \d+ )?graphics/i;
 export const isWeak = (graphics) => WEAK.test(graphics) && !/\barc\b/i.test(graphics);

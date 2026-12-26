@@ -35,7 +35,11 @@ const canvas = $("canvas");
 
 // --- settings ------------------------------------------------------------------
 /** How the table is drawn. "auto" finds out by itself what runs smoothly. */
-const GRAPHICS = { auto: "automatic", full: "full", simple: "simple" };
+const GRAPHICS = {
+  auto: { name: "automatic", words: "As fine as this computer can draw without stutter" },
+  full: { name: "full", words: "Always the finest picture, even if it stutters" },
+  simple: { name: "simple", words: "Less sharp and without glow. Cooler, quieter, saves battery" },
+};
 const settings = { graphics: "auto" };
 try {
   const kept = localStorage.getItem("high-heavens-graphics");
@@ -132,6 +136,12 @@ function choicesNow() {
   if (!mine()) return { ready: [], next: new Map() };
   return offers(view(), ui.chosen, ui.picks);
 }
+/** The lit hexes. While a menu asks about one, the others stay lit, to go there instead. */
+function litNow() {
+  const { next } = choicesNow();
+  if (!ui.menu || !ui.picks.length) return next;
+  return new Map([...offers(view(), ui.chosen, ui.picks.slice(0, -1)).next, ...next]);
+}
 
 async function choose(id) {
   // A lesson leaves out what is not its subject yet, such as ending the turn.
@@ -159,7 +169,7 @@ function select(id) {
 /** Another god of yours on a hex, that could act instead of the chosen one. */
 function otherOn(hex) {
   const v = view();
-  if (v.decision.kind !== "act" || ui.picks.length) return null;
+  if (v.decision.kind !== "act") return null;
   const god = Object.values(v.gods).find((g) => g.hex === hex && !g.fallen && g.id !== ui.chosen);
   return god && v.decision.choices.some((c) => ownerOf(c) === god.id) ? god.id : null;
 }
@@ -167,13 +177,16 @@ function otherOn(hex) {
 function clickHex(hex) {
   const v = view();
   if (!v) return;
-  if (mine() && choicesNow().next.has(hex)) {
-    const picks = [...ui.picks, hex];
-    const { ready, next } = offers(v, ui.chosen, picks);
-    // Attacks and moves with only one meaning happen at once.
+  // Nothing happens before the menu was asked, even where it has a single answer.
+  // A second click on the same hex gives that answer.
+  const only = ui.menu === hex && !ui.other && choicesNow();
+  if (only && only.ready.length === 1 && !only.next.size) return choose(only.ready[0].id);
+  if (mine() && litNow().has(hex)) {
+    const before = choicesNow().next.has(hex) ? ui.picks : ui.picks.slice(0, -1);
+    const picks = [...before, hex];
+    const { ready } = offers(v, ui.chosen, picks);
     // On another god of yours it asks, because you may want that god instead.
-    const other = otherOn(hex);
-    if (ready.length === 1 && !next.size && !other) return choose(ready[0].id);
+    const other = before.length ? null : otherOn(hex);
     Object.assign(ui, { picks, menu: ready.length || other ? hex : null, other });
     sound("tap");
     return draw();
@@ -197,7 +210,7 @@ function under(event) {
   caster.setFromCamera(pointer, camera);
   const [ground] = caster.intersectObject(stage.board.ground);
   const hex = ground ? stage.board.hexAt(ground.point) : null;
-  const lit = ui.state ? choicesNow().next : new Map();
+  const lit = ui.state ? litNow() : new Map();
   const god = stage.pick(caster.ray);
   // A lit hex seen behind a figure wins, unless the figure itself is lit.
   if (god && (lit.has(god.hex) || !lit.has(hex))) return { hex: god.hex, god: god.id };
@@ -234,7 +247,7 @@ canvas.addEventListener("pointermove", (event) => {
   if (hex === ui.hover) return;
   stage.board.hover(hex);
   const god = Object.values(view()?.gods ?? {}).find((g) => g.hex === hex);
-  canvas.style.cursor = choicesNow().next.has(hex) || god ? "pointer" : "";
+  canvas.style.cursor = litNow().has(hex) || god ? "pointer" : "";
   point(hex);
 });
 canvas.addEventListener("pointerleave", () => {
@@ -705,7 +718,7 @@ function draw() {
   at('[data-do="repeat"]').hidden = !canRepeat();
 
   // The board.
-  const marks = new Map(now.next);
+  const marks = new Map(litNow());
   for (const hex of ui.picks) marks.set(hex, "picked");
   const chosen = v.gods[ui.chosen];
   if (chosen && !marks.has(chosen.hex)) marks.set(chosen.hex, "here");
@@ -801,7 +814,7 @@ function ask(now) {
     return `<button data-id="${safe(c.id)}">${what}${more ? ` <small>${more}</small>` : ""}</button>`;
   });
   const row = buttons.length > 2 ? `<div class="many">${buttons.join("")}</div>` : buttons.join("");
-  const words = ui.menu ? question(state.view, chosen, now.next.size > 0)
+  const words = ui.menu ? (now.ready.length === 1 && !now.next.size && !ui.other ? `${TAP} again to confirm${litNow().size > 1 ? ", or choose another lit hex" : ""}.` : question(state.view, chosen, now.next.size > 0, litNow().size > 1))
     : now.next.size ? prompt(state.view, chosen, ui.picks) + (state.view.gods[chosen] && !ui.picks.length ? legend(now.next) : "")
     : plain.length ? "" : why(state.view, chosen, turn.seat);
   return `${words ? `<p>${words}</p>` : ""}${row}${done}`;
@@ -862,6 +875,8 @@ function placeMenu() {
   const { x, y } = middleOf(ui.menu);
   const far = Math.abs(y - spotOf(ui.menu).y) + (ui.flat ? 14 : 30);
   const lit = [...choicesNow().next.keys()].map(partsOf);
+  // Hexes to go to instead: better free, but not at the price of a menu far away.
+  const others = [...litNow().keys()].filter((hex) => hex !== ui.menu && !choicesNow().next.has(hex)).map((hex) => middleOf(hex));
   const own = partsOf(ui.menu);
   const floor = Math.min(innerHeight, at("footer").getBoundingClientRect().top) - h - 4;
   const places = [
@@ -877,7 +892,8 @@ function placeMenu() {
       const hidden = parts.filter(over).length;
       return sum + hidden + (hidden === parts.length ? 100 : hidden && over(parts[0]) ? 4 : 0);
     }, 0);
-    return { ...at, cost };
+    const away = Math.hypot(at.left + w / 2 - x, at.top + h / 2 - y) / 50;
+    return { ...at, cost: cost + (others.length ? others.filter(over).length + away : 0) };
   });
   const best = places.reduce((least, p, i) => (p.cost < places[least].cost ? i : least), 0);
   // It does not hop about for little while the table turns.
@@ -894,6 +910,7 @@ function partsOf(hex) {
   return [at, ...[[far, 0], [-far, 0], [0, far], [0, -far]].map(([x, y]) => ({ x: at.x + x, y: at.y + y }))];
 }
 
+const TAP = matchMedia("(hover: none)").matches ? "Tap" : "Click";
 const MARKS = { melee: "melee", range: "range", move: "movement", invoke: "health", acquire: "armor" };
 
 /** What a click on the hex under the pointer would do, and what the numbers there mean. */
@@ -995,7 +1012,7 @@ function drawFront() {
   else if (sheet?.startsWith("discard")) {
     const seat = Number(sheet.slice(-1));
     html = `<div class="sheet wide ${PEOPLE[seat]}"><h1>${SIDES[seat]} discard pile</h1><div class="pile">${v.seats[seat].discard.map((id) => cardHtml(id, { tag: "div" })).join("") || "<p>It is empty.</p>"}</div><button class="main" data-do="close">Close</button></div>`;
-  } else if (sheet === "guide") html = `<div class="sheet wide"><h1>How to play</h1>${GUIDE}<button class="main" data-do="close">Back to the game</button></div>`;
+  } else if (sheet === "guide") html = `<div class="sheet wide"><h1>How to play</h1>${GUIDE}<button class="main" data-do="close">${beneath ? "Back" : "Back to the game"}</button></div>`;
   else if (sheet === "supply")
     html = `<div class="sheet"><h1>Chips left</h1><p>Both players take from the same supply. Whoever needs more than are left has to wait until some come back.</p>
       <ul class="stock">${Object.entries(SUPPLY).map(([kind, { icon: sign, name: what, use, low }]) => {
@@ -1010,11 +1027,11 @@ function drawFront() {
       <button data-do="speed">Speed of moves: ${tempo.words}</button>
       ${isShared(state) ? `<button data-do="cover">Hide hands between turns: ${covers() ? "yes" : "no"}</button>` : ""}
       <button data-do="sound">Music and effects</button>
-      <button data-do="graphics">Graphics: ${GRAPHICS[settings.graphics]}</button>
+      ${solid ? `<button data-do="graphics">Graphics: ${GRAPHICS[settings.graphics].name}<small>${GRAPHICS[settings.graphics].words}</small></button>` : ""}
       ${v.result || v.lesson || state.me === null ? "" : '<button class="grave" data-do="giveUp">Give up this game</button>'}
       <button data-do="leave">Leave the table</button>`, "", "choices");
   else if (sheet === "keys")
-    html = `<div class="sheet"><h1>Keys</h1><ul class="keys">${KEYS.filter(([, , only]) => !only || only(state)).map(([key, words]) => `<li><kbd>${key}</kbd>${words}</li>`).join("")}</ul><button class="main" data-do="close">Back to the game</button></div>`;
+    html = `<div class="sheet"><h1>Keys</h1><ul class="keys">${KEYS.filter(([, , only]) => !only || only(state)).map(([key, words]) => `<li><kbd>${key}</kbd>${words}</li>`).join("")}</ul><button class="main" data-do="close">${beneath ? "Back" : "Back to the game"}</button></div>`;
   else if (sheet === "resign" && !v.result)
     html = panel("Give up this game?", `${SIDES[1 - state.me]} victory. This cannot be undone.`, '<button class="main" data-do="close">Keep playing</button><button class="grave" data-do="resign">Give up</button>');
   else if (v.lesson && v.result) html = ui.still && sheet !== "seen" ? teacher.farewell() : "";
@@ -1031,7 +1048,13 @@ function drawFront() {
     const told = best.length ? `<ul class="deeds">${best.map(({ id, damage }) => `<li class="${CARDS[id].pantheon}">${face(id)}<b>${name(id)}</b><small>${damage} damage</small></li>`).join("")}</ul>` : "";
     html = panel(head, `${why} The war took ${turns} turn${turns === 1 ? "" : "s"}.`, `${again}<button data-do="seen">Look at the board</button><button data-do="leave">Leave</button>`, v.result.winner === null ? "" : PEOPLE[v.result.winner], "end", told);
   } else if (ui.curtain) html = panel(`${player(state.me)}, your turn`, `Pass the screen over. Only the ${SIDES[state.me]} player should look now.`, '<button class="main" data-do="ready">I am ready</button>', PEOPLE[state.me]);
+  if (front.dataset.html === html) return;
+  // It opens once, not again whenever a word on it changes.
+  const title = /<h1>.*?<\/h1>/.exec(html)?.[0];
+  front.classList.toggle("still", Boolean(title) && front.dataset.html?.includes(title));
+  const held = front.contains(document.activeElement) && document.activeElement.dataset.do;
   set(front, html);
+  if (held) front.querySelector(`[data-do="${held}"]`)?.focus({ preventScroll: true });
 }
 const panel = (head, text, buttons, side = "", kind = "", more = "") =>
   `<div class="sheet ${side} ${kind}">${side ? crest(side) : ""}<h1>${head}</h1>${text ? `<p>${text}</p>` : ""}${more}<div class="buttons">${buttons}</div></div>`;
@@ -1078,10 +1101,7 @@ const commands = {
     keep(COVER, !covers());
     draw();
   },
-  sound() {
-    if (sheet) open(null);
-    toggleMixer(at('[data-do="sound"]'));
-  },
+  sound: () => toggleMixer((sheet === "menu" ? front : hud).querySelector('[data-do="sound"]')),
   undo() {
     clear();
     attempt(ui.table.undo()).then(draw);
@@ -1094,7 +1114,7 @@ const commands = {
   guide: () => open("guide"),
   supply: () => open("supply"),
   discard: ({ seat }) => open(`discard:${seat}`),
-  close: () => open(null),
+  close: () => open(beneath),
   seen() {
     scene.lean(null);
     open("seen");
@@ -1112,13 +1132,15 @@ const commands = {
     }
   },
   graphics() {
+    const ways = Object.keys(GRAPHICS);
+    settings.graphics = ways[(ways.indexOf(settings.graphics) + 1) % ways.length];
+    solid.setGraphics(settings.graphics);
     try {
-      const ways = Object.keys(GRAPHICS);
-      localStorage.setItem("high-heavens-graphics", ways[(ways.indexOf(settings.graphics) + 1) % ways.length]);
+      localStorage.setItem("high-heavens-graphics", settings.graphics);
     } catch {
-      // Then the page would forget it; nothing more to do.
+      // Then it holds until the page is closed.
     }
-    location.reload();
+    draw();
   },
   giveUp: () => open("resign"),
   resign() {
@@ -1130,7 +1152,9 @@ const commands = {
   refuse: ({ ask: id }) => attempt(ui.table.admit(id, false)),
   leave,
 };
+let beneath = null; // the menu, while something that it opened lies over it
 function open(what) {
+  beneath = sheet === "menu" && what !== "menu" ? what && "menu" : null;
   sheet = what;
   draw();
 }
@@ -1166,13 +1190,17 @@ onKeys({
   free: () => Boolean(view()) && !front.innerHTML,
   escape() {
     if (!view()) return;
-    if (sheet && sheet !== "seen") return open(null);
+    if (sheet && sheet !== "seen") return open(beneath);
     if (!ui.chosen && !ui.shown && !ui.picks.length && !(view().result && front.innerHTML)) return open("menu");
     clear();
     ui.shown = null;
     draw();
   },
-  enter: () => front.querySelector('button.main:is([data-do="ready"], [data-do="close"])')?.click(),
+  enter() {
+    if (front.innerHTML) return front.querySelector('button.main:is([data-do="ready"], [data-do="close"])')?.click();
+    const answers = hud.querySelectorAll(".menu:not([hidden]) button");
+    if (answers.length === 1) answers[0].click();
+  },
   keys: {
     " ": skip,
     e: (event) => at(".end:not(.more):not([hidden])") && !tooSoon(event) && at(".end").click(),

@@ -9,7 +9,7 @@ export const GUIDE = `
     <p>You have 3 actions. Whoever starts the game has 2 in the first turn. Spend them in any order, also on the same thing twice:</p>
     <ul>
       <li><b>Bring in a god.</b> Click its card, then a free hex behind your home. Your gods stay on those hexes until two of them have come.</li>
-      <li><b>Move.</b> Click the god, then a lit hex. Standing gods, homes, traps, columns and dropped rings are in the way.</li>
+      <li><b>Move.</b> Click the god, then a lit hex, and confirm it. Clicking the hex once more, or Enter, confirms it too. Standing gods, homes, traps, columns and dropped rings are in the way.</li>
       <li><b>Attack.</b> A melee attack hits a hex next to the god. With a range of 2 or more it also shoots, around anything in the way, if the path is short enough.</li>
       <li><b>Play a power,</b> or use the ability that is written on a god's card.</li>
       <li><b>Pick up</b> armor and attack rings that lie next to a god. A god drops them when it falls.</li>

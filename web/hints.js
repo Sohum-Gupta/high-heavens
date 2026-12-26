@@ -54,9 +54,9 @@ export function prompt(view, id, picks) {
   return penned(view, god) ? `${name(id)} has to wait here until you bring in a second god.` : `Choose a hex for ${name(id)}`;
 }
 /** The question over an open menu. */
-export function question(view, id, more) {
+export function question(view, id, more, elsewhere) {
   const hex = CARDS[id].kind === "god" ? `What should ${name(id)} do here?` : `Play ${name(id)} here?`;
-  return `${hex}${more ? (MORE[id] ?? " Or choose another lit hex.") : ""}`;
+  return `${hex}${(more && MORE[id]) || (more || elsewhere ? " Or choose another lit hex." : "")}`;
 }
 
 /** Why a power cannot be played, when it is neither actions nor chips. */

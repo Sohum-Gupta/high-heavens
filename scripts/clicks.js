@@ -285,6 +285,8 @@ async function play({ seed, flip }) {
         continue;
       }
       for (const hex of way.slice(ui.picks.length)) if (!(await pressHex(hex))) break;
+      // Even a single answer is asked for, never carried out by the click on a hex.
+      if (way.length && !ui.menu) report.problems.push(`${label} was not asked for`);
       if (ui.state === before && !ui.state.busy) {
         const button = document.querySelector(`#hud [data-id="${CSS.escape(choice.id)}"]`);
         if (!button || !button.offsetParent) await new Promise((done) => setTimeout(done));

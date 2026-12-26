@@ -61,6 +61,8 @@ document.addEventListener("click", (event) => {
   event.preventDefault();
   event.stopImmediatePropagation();
 }, true);
+// Pictures and words are not for dragging about.
+document.addEventListener("dragstart", (event) => event.preventDefault());
 document.addEventListener("contextmenu", (event) => event.pointerType === "touch" && of(event) && event.preventDefault());
 document.documentElement.addEventListener("pointerleave", (event) => event.pointerType === "touch" || hide());
 addEventListener("keydown", hide);

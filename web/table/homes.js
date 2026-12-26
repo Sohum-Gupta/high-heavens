@@ -145,9 +145,9 @@ const light = (uniforms, fragmentShader) =>
     depthWrite: false,
     side: THREE.DoubleSide,
     blending: THREE.AdditiveBlending,
-    uniforms: { time: { value: 0 }, ...uniforms },
+    uniforms: { time: { value: 0 }, power: { value: 1 }, ...uniforms },
     vertexShader: "varying vec2 at; void main() { at = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }",
-    fragmentShader: `varying vec2 at; uniform float time; void main() { ${fragmentShader} }`,
+    fragmentShader: `varying vec2 at; uniform float time, power; void main() { ${fragmentShader} gl_FragColor.rgb *= power; }`,
   });
 
 /** Bifrost: from the gable of the hall up and away into the dark. */
@@ -205,9 +205,14 @@ function crown(high) {
 export function createHomes(stage, group, stone) {
   const { camera, calm, onTick } = stage;
   const realms = [cliffs(stone), colonnade(stone)].map((parts) => new THREE.Group().add(...parts));
-  for (const realm of realms) realm.traverse((part) => (part.castShadow = part.receiveShadow = part.isMesh));
-  group.add(...realms);
+  for (const realm of realms) realm.userData.down = 0;
   const peek = createPeek(stage, () => homes);
+  for (const realm of realms)
+    realm.traverse((part) => {
+      if (part.isMesh) peek.wear(part.material);
+      part.castShadow = part.receiveShadow = part.isMesh;
+    });
+  group.add(...realms);
   const homes = BASES.map((hex, seat) => {
     const home = new THREE.Group();
     const body = new THREE.Group();
@@ -242,12 +247,30 @@ export function createHomes(stage, group, stone) {
     return home;
   });
   onTick((dt, time) => {
-    // To a player who looks from behind a home, it would hide the middle of the
-    // board. There it makes itself small, and what towers around it is gone.
-    homes.forEach(({ position, userData: { body, sign } }, seat) => {
-      const behind = camera.position.x * (seat ? 1 : -1) > 11;
-      realms[seat].visible = !behind;
-      sign.visible = !behind && position.y > -0.4;
+    // To a player who looks from close behind a home, it would hide the middle of
+    // the board. There it makes itself small, and what towers around it sinks away.
+    // From further off nothing has to go. In between, all stays as it is.
+    const away = stage.away();
+    const side = camera.position.x / camera.position.length();
+    homes.forEach((home, seat) => {
+      const { position, userData } = home;
+      const { body, sign } = userData;
+      const from = side * (seat ? 1 : -1);
+      if (from < 0.4 || away > 1.16) userData.low = false;
+      else if (from > 0.46 && away < 1.1) userData.low = true;
+      const behind = userData.low;
+      const realm = realms[seat];
+      realm.userData.down += ((behind ? 1 : 0) - realm.userData.down) * (calm ? 1 : Math.min(1, dt * 4));
+      const { down } = realm.userData;
+      realm.visible = down < 0.985;
+      // Seen from further off it stays, but stands back and lower, so that it
+      // rises beside the board and not before it.
+      const before = THREE.MathUtils.smoothstep(from, 0.05, 0.6);
+      userData.before = before > 0.1 && realm.visible;
+      const [aside, deep] = seat ? [1.9, 1.9] : [-1.5, 2.3];
+      realm.position.set(before * aside, -before * deep - down * down * 11, 0);
+      sign.visible = realm.visible && position.y > -0.4;
+      sign.material.uniforms.power.value = (1 - down) * (1 - 0.7 * before);
       body.scale.setScalar(body.scale.x + ((behind ? 0.6 : 1) - body.scale.x) * Math.min(1, dt * 5));
     });
     if (calm) return;
