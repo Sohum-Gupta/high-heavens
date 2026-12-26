@@ -21,7 +21,7 @@
   color-scheme: dark;
 }
 * { box-sizing: border-box; margin: 0; }
-html, body { height: 100%; overflow: hidden; background: #070a16; color: var(--text); font: 500 17px/1.35 Alegreya, system-ui, sans-serif; }
+html, body { height: 100%; overflow: hidden; overscroll-behavior: none; background: #070a16; color: var(--text); font: 500 17px/1.35 Alegreya, system-ui, sans-serif; }
 button, input { font: inherit; color: inherit; }
 button { cursor: pointer; touch-action: manipulation; background: none; border: 0; padding: 0; }
 button:disabled { cursor: default; }
@@ -231,7 +231,7 @@ nav button { width: 44px; height: 42px; display: grid; place-items: center; colo
 #cast.west { --from: -40vw; } #cast.east { --from: 40vw; }
 
 /* Over everything */
-#front { display: grid; place-items: center; padding: 18px; overflow: auto; pointer-events: none; }
+#front { display: grid; place-items: safe center center; padding: 18px; overflow: auto; pointer-events: none; }
 #front > * { pointer-events: auto; }
 .playing #front:not(:empty) { background: radial-gradient(#04071270, #040712d0); pointer-events: auto; }
 .sheet { position: relative; z-index: 0; width: min(100%, 500px); padding: 48px 54px 46px; text-align: center; display: grid; gap: 16px; animation: open 0.3s cubic-bezier(0.2, 0.8, 0.3, 1); }
@@ -348,6 +348,12 @@ nav button { width: 44px; height: 42px; display: grid; place-items: center; colo
   .sheet .buttons:has(> :nth-child(3)) { grid-template-columns: 1fr 1fr; } .banners .crest, .banners i { width: 44px; height: 44px; } #front { place-items: start center; } #front > .sheet { margin: auto; }
 }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation-duration: 0.01s !important; animation-iteration-count: 1 !important; transition: none !important; } #cast .card, #cast::before, #cast::after { animation-duration: 1.5s !important; } .float { animation-duration: 1.25s !important; } }
+
+/* Keys, in the menu */
+.keys { display: grid; gap: 7px; text-align: left; } .keys li { display: grid; grid-template-columns: 74px 1fr; gap: 14px; align-items: center; }
+.keys kbd { font: 700 14px/1 Alegreya; text-align: center; padding: 6px 4px; color: var(--gold); background: #10162df0; box-shadow: inset 0 0 0 1px var(--line); }
+/* The menu of the game */
+@media (min-width: 641px) { .sheet.choices { width: min(100%, 620px); } .sheet.choices .buttons { grid-template-columns: 1fr 1fr; } .sheet.choices .main { grid-column: 1 / -1; } }
 
 /* Music and effects (mixer.js) */
 #sound { position: fixed; right: max(14px, env(safe-area-inset-right)); top: max(14px, env(safe-area-inset-top)); z-index: 30; width: 44px; height: 44px; display: grid; place-items: center; color: #dccda9; background: var(--plate); box-shadow: inset 0 0 0 1px var(--line), 0 6px 20px #0008; } #sound:hover { color: #fff; } #sound svg { width: 21px; height: 21px; } .playing #sound { display: none; }

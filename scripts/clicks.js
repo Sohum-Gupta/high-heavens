@@ -138,8 +138,13 @@ async function play({ seed, flip }) {
     map.root.dispatchEvent(new MouseEvent("click", where));
     return true;
   };
-  const pressHex = (hex) => {
+  let pressed = { hex: null, at: 0 };
+  const pressHex = async (hex) => {
     report.clicks++;
+    // The same hex again this soon would be a double click, which counts once.
+    const early = pressed.at + 400 - performance.now();
+    if (hex === pressed.hex && early > 0) await new Promise((done) => setTimeout(done, early));
+    pressed = { hex, at: performance.now() };
     if (ui.flat) return pressOnMap(hex);
     const lit = offers(ui.state.view, ui.chosen, ui.picks).next.has(hex);
     // A person would click the figure's middle or an open part of its hex.
@@ -171,6 +176,10 @@ async function play({ seed, flip }) {
     }
     return null;
   };
+  /** The camera leans back from what it was looking at. */
+  const settle = () => {
+    for (let i = 0; i < 60; i++) scene.step((clock += 50));
+  };
   const check = () => {
     const { view } = ui.state;
     const shown = [...board().gods.values()].map((g) => [g.id, g.hex, g.health, g.armor, g.attack, g.poison, g.fallen].join()).sort();
@@ -201,6 +210,19 @@ async function play({ seed, flip }) {
       break;
     }
     if (flip && random(5) === 0) await turnOver();
+    const again = document.querySelector("[data-do=repeat]:not([hidden])");
+    if (again && random(5) === 0) {
+      press(again);
+      report.used.repeats = (report.used.repeats ?? 0) + 1;
+      // Sometimes it is cut short.
+      await new Promise((done) => setTimeout(done, random(60)));
+      if (random(2)) document.querySelector(".more[data-do=skip]:not([hidden])")?.click();
+      await wait();
+      if (ui.again || !ui.still) await new Promise((done) => setTimeout(done, 200));
+      if (ui.again || !ui.still) report.problems.push("the last turn is still being shown");
+      settle();
+      check();
+    }
     // A lesson has pauses to read, and riddles that chance would hardly solve.
     const read = document.querySelector(".teacher [data-go=next], .teacher [data-go=again]");
     if (read) {
@@ -214,11 +236,17 @@ async function play({ seed, flip }) {
     // The first time it goes wrong on purpose, to see that it can be tried again.
     const choices = riddle && view.decision.choices.length ? view.decision.choices.filter((c) => c.id === (view.lesson.tries ? way : "end")) : view.decision.choices;
     if (!choices.length) {
+      const skip = document.querySelector(".more[data-do=skip]:enabled:not([hidden])");
+      if (skip && random(3) === 0) {
+        press(skip);
+        report.used.skips = (report.used.skips ?? 0) + 1;
+      }
       // The other side is thinking. Two such fast players can also reach the server's
       // limit of requests, and then have to wait for the next minute.
       for (let i = 0; i < 3500 && ui.state.view === view; i++) await new Promise((done) => setTimeout(done, 20));
       if (ui.state.view === view) report.problems.push("the other side does nothing");
       await wait();
+      settle();
       check();
       continue;
     }
@@ -236,7 +264,7 @@ async function play({ seed, flip }) {
       if (view.decision.kind !== "step" && ui.chosen !== owner) {
         const card = document.querySelector(`.hand [data-card="${owner}"]`);
         if (card) press(card);
-        else if (!pressHex(view.gods[owner]?.hex)) continue;
+        else if (!(await pressHex(view.gods[owner]?.hex))) continue;
         const instead = document.querySelector(`.menu:not([hidden]) [data-god="${owner}"]`);
         if (instead) press(instead);
         if (ui.chosen !== owner) {
@@ -249,7 +277,7 @@ async function play({ seed, flip }) {
         report.problems.push(`no way to ${label}`);
         continue;
       }
-      for (const hex of way.slice(ui.picks.length)) if (!pressHex(hex)) break;
+      for (const hex of way.slice(ui.picks.length)) if (!(await pressHex(hex))) break;
       if (ui.state === before && !ui.state.busy) {
         const button = document.querySelector(`#hud [data-id="${CSS.escape(choice.id)}"]`);
         if (!button || !button.offsetParent) await new Promise((done) => setTimeout(done));
