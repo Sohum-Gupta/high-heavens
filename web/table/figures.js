@@ -6,6 +6,7 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { BUILDINGS, FIGURES } from "../figures/list.js";
 import { CARDS } from "../../game/cards.js";
+import { createLimbs } from "./limbs.js";
 import { FOOT, groundOf } from "./rocks.js";
 
 MeshoptDecoder.useWorkers?.(2);
@@ -37,7 +38,9 @@ const lookOf = () => ({
   gone: { value: 0 }, // 1 is all gone
   edge: { value: new THREE.Color(0xffffff) },
 });
-const TALL = 1.7;
+export const TALL = 1.7;
+/** The statue stands this high on its foot. */
+export const STAND = FOOT + 0.02;
 /** Where a figure turns grey; the paint of the statues has a place for it too. */
 const STONE = "// (stone)";
 const POSE = `
@@ -54,13 +57,24 @@ const HERE = `
   #else
     placed = (modelMatrix * vec4(transformed, 1.)).xyz - root;
   #endif`;
+/** A body with bones (limbs.js): every corner goes where those that hold it go. */
+const HELD = "mat4 held = skinWeight.x * bones[int(skinIndex.x)] + skinWeight.y * bones[int(skinIndex.y)] + skinWeight.z * bones[int(skinIndex.z)] + skinWeight.w * bones[int(skinIndex.w)];";
+function boned(shader, limbs) {
+  shader.uniforms.bones = limbs.uniform;
+  const lit = shader.vertexShader.includes("#include <defaultnormal_vertex>");
+  shader.vertexShader = shader.vertexShader
+    .replace("#include <common>", `#include <common>\nuniform mat4 bones[${limbs.uniform.value.length}]; attribute vec4 skinIndex; attribute vec4 skinWeight;`)
+    .replace("#include <beginnormal_vertex>", lit ? `#include <beginnormal_vertex>\n${HELD}\nobjectNormal = mat3(held) * objectNormal;` : "#include <beginnormal_vertex>")
+    .replace("#include <begin_vertex>", `#include <begin_vertex>\n${lit ? "" : HELD}\ntransformed = (held * vec4(transformed, 1.)).xyz;`);
+}
 /** Lets a material follow a look. `poses` is for the statue, not for its foot. */
-function enchant(material, look, poses = false) {
+function enchant(material, look, poses = false, limbs = null) {
   const before = material.onBeforeCompile;
   const key = material.customProgramCacheKey();
   material.onBeforeCompile = (shader, renderer) => {
     before.call(material, shader, renderer);
     Object.assign(shader.uniforms, look);
+    if (limbs) boned(shader, limbs);
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\nuniform vec3 root; uniform vec2 bend; uniform float twist; varying vec3 placed;")
       .replace("#include <project_vertex>", `${poses ? POSE : ""}${HERE}\n#include <project_vertex>`);
@@ -87,7 +101,7 @@ function enchant(material, look, poses = false) {
         #include <opaque_fragment>`,
       );
   };
-  material.customProgramCacheKey = () => `${key} ${poses}`;
+  material.customProgramCacheKey = () => `${key} ${poses} ${limbs?.uniform.value.length ?? 0}`;
   return material;
 }
 
@@ -203,8 +217,9 @@ function shapeOf(id) {
   return shapes.get(id);
 }
 /** Dresses a mesh in the shape of a god, now and whenever a better one comes. */
-function wear(id, mesh, shape, { size = 1, foot = 0 } = {}) {
+function wear(id, mesh, shape, { size = 1, foot = 0, limbs = null } = {}) {
   const dress = ({ geometry, matrix, map }) => {
+    limbs?.fits(matrix);
     mesh.geometry = geometry;
     mesh.material.map = mesh.material.bumpMap = map;
     matrix.decompose(mesh.position, mesh.quaternion, mesh.scale);
@@ -218,6 +233,43 @@ function wear(id, mesh, shape, { size = 1, foot = 0 } = {}) {
   mesh.material.addEventListener("dispose", () => worn.get(id).delete(dress));
   return mesh;
 }
+/**
+ * The weapon of a god out of its hand, as a thing of its own that points along
+ * +z and turns around its middle. It shares the painting of the statue.
+ */
+export function weaponOf(god) {
+  const { statue, limbs } = god.figure.userData;
+  if (!statue || !limbs) return null;
+  const { geometry } = statue;
+  if (!geometry.userData.weapon) {
+    const { skinIndex, skinWeight, position } = geometry.attributes;
+    const bone = limbs.rig.bones.findIndex(({ name }) => name === "weapon");
+    const mine = (i) => skinIndex.getX(i) === bone && skinWeight.getX(i) > 0.5;
+    const { array } = geometry.index;
+    const corners = [];
+    for (let i = 0; i < array.length; i += 3) if (mine(array[i]) && mine(array[i + 1]) && mine(array[i + 2])) corners.push(array[i], array[i + 1], array[i + 2]);
+    // Only the corners it needs, turned to point along +z.
+    const names = new Map();
+    for (const i of corners) if (!names.has(i)) names.set(i, names.size);
+    const { way } = limbs.rig.bones[bone];
+    const matrix = new THREE.Matrix4().makeRotationFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(...way).normalize(), new THREE.Vector3(0, 0, 1)));
+    matrix.multiply(new THREE.Matrix4().makeTranslation(...limbs.rig.middle.map((n) => -n)));
+    const unpack = new THREE.Matrix4().compose(statue.position, statue.quaternion, statue.scale).premultiply(new THREE.Matrix4().makeTranslation(0, -STAND, 0));
+    matrix.multiply(unpack);
+    const cut = new THREE.BufferGeometry();
+    for (const [name, wide] of [["position", 3], ["normal", 3], ["uv", 2], ["color", 4]]) {
+      const from = geometry.attributes[name];
+      const list = new Float32Array(names.size * wide);
+      for (const [i, to] of names) for (let k = 0; k < wide; k++) list[to * wide + k] = from.getComponent(i, k);
+      cut.setAttribute(name, new THREE.BufferAttribute(list, wide));
+    }
+    cut.setIndex(corners.map((i) => names.get(i)));
+    geometry.userData.weapon = cut.applyMatrix4(matrix).scale(SCALE, SCALE, SCALE);
+  }
+  const mesh = new THREE.Mesh(geometry.userData.weapon, paint(statue.material.map));
+  mesh.castShadow = true;
+  return new THREE.Group().add(mesh);
+}
 /** The full shape in place of the light copy. */
 async function better(id) {
   const old = await shapeOf(id);
@@ -229,6 +281,7 @@ async function better(id) {
   shapes.set(id, Promise.resolve(shape));
   for (const dress of worn.get(id) ?? []) dress(shape);
   old.map.dispose();
+  old.geometry.userData.weapon?.dispose();
   old.geometry.dispose();
 }
 
@@ -255,27 +308,38 @@ export async function createBuilding(id, wrap = (material) => material) {
 export function createFigure(id, pantheon) {
   const figure = new THREE.Group();
   figure.scale.setScalar(SCALE);
-  const add = (...parts) => {
+  // Its foot is by itself, as gods whose bodies can move step off it.
+  const foot = (figure.userData.foot = new THREE.Group());
+  figure.add(foot);
+  const add = (to, parts) => {
     for (const part of parts) {
       part.castShadow = part.receiveShadow = true;
-      figure.add(part);
+      to.add(part);
     }
   };
   const look = (figure.userData.look = lookOf());
+  const limbs = (figure.userData.limbs = createLimbs(id));
   const ground = groundOf(id, pantheon);
   for (const part of ground) enchant(part.material, look);
-  add(...ground);
+  add(foot, ground);
   const statue = async () => {
     const shape = await shapeOf(id);
     // Hermes' raised arms count in his height.
-    const mesh = wear(id, new THREE.Mesh(shape.geometry, enchant(paint(shape.map, 0.11, GLOW[id]), look, true)), shape, { size: id === "hermes" ? 1.2 : 1, foot: FOOT + 0.02 });
+    const mesh = new THREE.Mesh(shape.geometry, enchant(paint(shape.map, 0.11, GLOW[id]), look, true, limbs));
+    wear(id, mesh, shape, { size: id === "hermes" ? 1.2 : 1, foot: STAND, limbs });
+    if (limbs) {
+      // Its shadow strikes with it.
+      mesh.customDepthMaterial = enchant(new THREE.MeshDepthMaterial(), look, true, limbs);
+      mesh.material.addEventListener("dispose", () => mesh.customDepthMaterial.dispose());
+    }
+    figure.userData.statue = mesh;
     if (!ready.has(id)) await scene.prepare(mesh);
     ready.add(id);
     return mesh;
   };
   figure.userData.ready = (FIGURES.includes(id) ? statue() : Promise.reject())
     .catch(() => picture(id).then((flat) => (enchant(flat.material, look), flat)))
-    .then(add, () => {});
+    .then((statue) => add(figure, [statue]), () => {});
   return figure;
 }
 

@@ -14,6 +14,9 @@ export const easeOut = (t) => 1 - (1 - t) ** 3;
 export const outBack = (t) => 1 + 2.7 * (t - 1) ** 3 + 1.7 * (t - 1) ** 2;
 export const spread = () => (Math.random() - 0.5) * 2;
 export const vec = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+/** The way from one place to another with a bow of that height in it. */
+export const arcOf = (from, to, high) => (t, out = vec()) =>
+  out.lerpVectors(from, to, t).setY(THREE.MathUtils.lerp(from.y, to.y, t) + Math.sin(t * Math.PI) * high);
 
 const UP = vec(0, 1, 0);
 const PASS = "varying vec2 at; void main() { at = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }";
@@ -822,9 +825,6 @@ export function createEffects(stage) {
     return () => (over = true);
   }
 
-  /** A place on the way of something thrown. */
-  const arcOf = (from, to, high) => (t, out = vec()) =>
-    out.lerpVectors(from, to, t).setY(THREE.MathUtils.lerp(from.y, to.y, t) + Math.sin(t * Math.PI) * high);
   const ahead = vec();
   /**
    * Something thrown from one place to another, leaving a trail. `thing` is

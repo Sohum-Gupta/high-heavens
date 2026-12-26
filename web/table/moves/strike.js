@@ -1,17 +1,18 @@
 // Attacks: a blow from next to the enemy, or something thrown from afar.
 import { easeIn, easeOut, smooth, spread, vec } from "../effects.js";
 import { shade } from "./arrivals.js";
+import { hasBody, hurl, strike } from "./bodies.js";
 
 const UP = vec(0, 1, 0);
 
 /** Where a blow lands: light, sparks away from the attacker, and a held breath. */
-export function impact(t, at, { color = 0xffffff, dir = null, power = 1, stone = false, water = false } = {}) {
-  t.flare(at, color, 1.2 + power * 0.32, 0.24);
+export function impact(t, at, { color = 0xffffff, dir = null, power = 1, stone = false, water = false, held = 0, flare = 1 } = {}) {
+  t.flare(at, color, (1.2 + power * 0.32) * flare, 0.24);
   t.burst(at, { count: 26 + power * 12, color, dir, wide: 1.1, force: 3.4 + power * 0.5, big: 0.07, life: 0.6, from: 0.25, glow: 1.1 });
   t.burst(at, { count: 12, color: 0xffffff, dir, force: 5, big: 0.045, life: 0.4, from: 0.2, glow: 1 });
-  t.shine(at, color, 0.7 + power * 0.12);
+  t.shine(at, color, (0.7 + power * 0.12) * flare);
   t.shake(0.26 + power * 0.07);
-  t.hold(0.035 + power * 0.012);
+  t.hold(held + 0.035 + power * 0.012);
   if (stone) t.rubble(at.clone().setY(0.1), { count: 6 + power * 2, dir, force: 1.8 });
   if (water) t.burst(at, { count: 40, color: 0x8fe0ff, dir, force: 2.6, up: 2.6, fall: 7, big: 0.09 });
 }
@@ -293,13 +294,41 @@ async function shoot(t, god, { dir, aim, event, land }) {
   const special = event.shot;
   const shot = (special && style.shot.special) || style.shot;
   const { color = style.color, big = 1 } = shot;
+  const arrive = (at) => {
+    if (shot.storm || (god.id === "magni" && special)) {
+      t.sound("bolt");
+      t.bolt(at, { color, wide: special ? 0.07 : 0.035, seconds: 0.45 });
+    }
+    if (shot.blast) {
+      const ground = at.clone().setY(0);
+      t.sound("boom");
+      t.veil(ground, { color, rim: style.rim ?? color, wide: [0.4, 1.7], tall: [0.6, 1.1], seconds: 0.6, flow: 2 });
+      t.crack(ground, { color, big: 1.9 });
+      t.wave(ground, color, 2.1);
+      t.jolt(ground, 0.14, 1.6);
+    }
+  };
+  /** The great shots gather light first. */
+  const charge = (at) => {
+    t.sound("draw", { key: "charge" });
+    t.seal(god.node.position.clone(), god.seat ? "greek" : "norse", color, { seconds: 0.8 });
+    t.gather(at, { count: 46, color, seconds: 0.32, big: 0.09 });
+    if (style.shot.storm || god.id === "magni") t.bolt(at, { color, wide: 0.035, seconds: 0.3 });
+  };
+  if (hasBody(god))
+    return hurl(t, god, {
+      hex: event.hex, dir, aim, shot, special, arrive, land,
+      async ready(hand) {
+        if (!special) return void t.sound("draw");
+        await t.wait(0.24);
+        charge(hand());
+        await t.wait(0.34);
+      },
+    });
   // Aim, draw, let go.
   t.pose(god, { bx: -dir.x * 0.26, bz: -dir.z * 0.26, twist: 0.7, squash: 0.04 }, special ? 0.3 : 0.16);
   if (special) {
-    t.sound("draw", { key: "charge" });
-    t.seal(god.node.position.clone(), god.seat ? "greek" : "norse", color, { seconds: 0.8 });
-    t.gather(from, { count: 46, color, seconds: 0.32, big: 0.09 });
-    if (style.shot.storm || god.id === "magni") t.bolt(from, { color, wide: 0.035, seconds: 0.3 });
+    charge(from);
     await t.wait(0.34);
   } else {
     t.sound("draw");
@@ -343,18 +372,7 @@ async function shoot(t, god, { dir, aim, event, land }) {
     each: shot.burn ? (at) => t.spark(at, vec(spread() * 0.3, 0.6, spread() * 0.3), { color, life: 0.7, big: 0.15 }) : null,
   };
   await t.missile(from, aim, flight);
-  if (shot.storm || (god.id === "magni" && special)) {
-    t.sound("bolt");
-    t.bolt(aim, { color, wide: special ? 0.07 : 0.035, seconds: 0.45 });
-  }
-  if (shot.blast) {
-    const ground = aim.clone().setY(0);
-    t.sound("boom");
-    t.veil(ground, { color, rim: style.rim ?? color, wide: [0.4, 1.7], tall: [0.6, 1.1], seconds: 0.6, flow: 2 });
-    t.crack(ground, { color, big: 1.9 });
-    t.wave(ground, color, 2.1);
-    t.jolt(ground, 0.14, 1.6);
-  }
+  arrive(aim);
   if (shot.back) {
     // The hammer always comes home.
     const home = t.propOf(shot.prop);
@@ -375,7 +393,7 @@ export async function attack(t, event, { take }) {
   const far = dir.length();
   dir.normalize();
   const also = event.also ? t.high(event.also) : null;
-  t.face(god, dir);
+  if (!hasBody(god)) t.face(god, dir);
   const melee = event.how === "melee";
   const { style } = god;
   const shot = (event.shot && style.shot.special) || style.shot;
@@ -387,16 +405,17 @@ export async function attack(t, event, { take }) {
   const land = (more = {}, i = 0) => {
     const mine = i ? second : first;
     const power = Math.max(0, ...mine.map((e) => e.n ?? 0));
-    const at = i ? also : aim;
+    const at = more.at ?? (i ? also : aim);
     t.sound(melee ? "hit" : "strike", { at, n: power });
     impact(t, at, { color, dir, power, water: melee && style.water, ...more });
     done = Promise.all([done, t.hits(mine, { from: i ? t.placeOf(event.also) : there, dir, color, struck: true })]);
     return t.wait(0.05);
   };
-  if (melee) await (BLOWS[also ? "blade" : style.strike] ?? BLOWS.slash)(t, god, { dir, far, aim, also, land });
+  if (melee && !also && hasBody(god)) await strike(t, god, { hex: event.hex, dir, aim, land });
+  else if (melee) await (BLOWS[also ? "blade" : style.strike] ?? BLOWS.slash)(t, god, { dir, far, aim, also, land });
   else await shoot(t, god, { dir, aim, event, land });
   await done;
   // The attacker may have fallen to Vidar's vengeance.
-  if (t.gods.get(god.id) === god && !god.fallen) t.wait(0.3).then(() => t.pose(god, { yaw: 0 }, 0.4));
+  if (t.gods.get(god.id) === god && !god.fallen && !hasBody(god)) t.wait(0.3).then(() => t.pose(god, { yaw: 0 }, 0.4));
   await t.wait(0.1);
 }

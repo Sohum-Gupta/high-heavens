@@ -1,0 +1,196 @@
+// Bodies that move: turns stances (rigs.js) into the places of the bones, lets
+// capes swing after, and knows where every point of a figure is.
+import * as THREE from "three";
+import { RIGS } from "./rigs.js";
+
+const V = (list) => new THREE.Vector3(...list);
+const [q, e, a, b] = [new THREE.Quaternion(), new THREE.Euler(), new THREE.Vector3(), new THREE.Vector3()];
+const [one, there, back] = [new THREE.Matrix4(), new THREE.Matrix4(), new THREE.Matrix4()];
+const RAD = Math.PI / 180;
+const ease = (n) => n * n * (3 - 2 * n);
+
+/** The turns of all bones for a stance, each against the bone it hangs on. */
+function turnsOf(bones, stance) {
+  const full = []; // as the chest or the hips see it
+  return bones.map(({ name, way, parent }, i) => {
+    const want = stance[name];
+    // The chest itself does not count: what hangs on it is told as it sees it.
+    const held = parent >= 0 && bones[parent].way ? full[parent] : new THREE.Quaternion();
+    const turn = new THREE.Quaternion();
+    if (want && way) {
+      a.copy(way).applyQuaternion(held);
+      turn.copy(held).invert().multiply(q.setFromUnitVectors(a, b.set(...want).normalize())).multiply(held);
+    } else if (want) turn.setFromEuler(e.set(want[0] * RAD, want[1] * RAD, want[2] * RAD, "YXZ"));
+    full[i] = held.clone().multiply(turn);
+    return turn;
+  });
+}
+
+/** A body for a god, or null when it is one solid piece. */
+export function createLimbs(id) {
+  const rig = RIGS[id];
+  if (!rig) return null;
+  const bones = rig.bones.map(({ name, on, joint, way }) => ({
+    name, joint: V(joint), way: way ? V(way).normalize() : null,
+    parent: rig.bones.findIndex((other) => other.name === on),
+  }));
+  const at = Object.fromEntries(bones.map(({ name }, i) => [name, i]));
+  const still = bones.map(() => new THREE.Quaternion());
+  const stances = { rest: still, ...Object.fromEntries(["wind", "strike", "follow", "draw", "loose", "hurt", "call"].map((name) => [name, turnsOf(bones, rig[name])])) };
+  const now = still.map((turn) => turn.clone());
+  const holds = bones.map(() => new THREE.Matrix4());
+  /** What the shader gets: the same, in the measure of the packed model. */
+  const uniform = { value: bones.map(() => new THREE.Matrix4()) };
+  const fit = new THREE.Matrix4();
+  const unfit = new THREE.Matrix4();
+  let armed = 1; // 0 while the weapon is not in the hand
+  let move = null;
+  const cape = { x: 0, z: 0, vx: 0, vz: 0, seen: null, speed: new THREE.Vector3(), yaw: 0 };
+  const extra = new THREE.Quaternion();
+  const own = Math.random() * 7;
+
+  /** The turns as the whole figure sees them. */
+  const wholly = (turns) => {
+    const list = [];
+    turns.forEach((turn, i) => list.push(bones[i].parent >= 0 ? list[bones[i].parent].clone().multiply(turn) : turn.clone()));
+    return list;
+  };
+  const whole = wholly(now);
+
+  /** Puts the bones where the turns say. `more(i)` may add a turn. */
+  function hang(turns, out, more = null) {
+    bones.forEach(({ joint, parent }, i) => {
+      q.copy(turns[i]);
+      if (more) q.multiply(more(i));
+      one.makeRotationFromQuaternion(q);
+      a.copy(joint).applyQuaternion(q);
+      one.setPosition(joint.x - a.x, joint.y - a.y, joint.z - a.z);
+      if (parent < 0) out[i].copy(one);
+      else out[i].multiplyMatrices(out[parent], one);
+    });
+    return out;
+  }
+
+  const limbs = {
+    rig,
+    uniform,
+    stances,
+    get armed() {
+      return armed > 0;
+    },
+    /** Takes the weapon out of the hand, or puts it back. */
+    arm: (yes) => (armed = yes ? 1 : 0),
+    /** The model is packed in other measures; `matrix` unpacks it. */
+    fits(matrix) {
+      fit.copy(matrix);
+      unfit.copy(matrix).invert();
+    },
+    /**
+     * Goes to a stance, or to a list of turns, over `run` (see effects.js). A bone
+     * that a stance leaves out goes to rest, unless `keep` is set.
+     */
+    to(run, stance, seconds, { keep = false, how = ease } = {}) {
+      const end = typeof stance === "string" ? stances[stance] : stance;
+      const named = typeof stance === "string" ? rig[stance] : null;
+      // On the way a bone turns as the whole figure sees it, not as the bone it
+      // hangs on does: so a spear that points at the enemy keeps pointing there.
+      const from = wholly(now);
+      const goal = wholly(end);
+      const mine = (move = {});
+      return run(seconds, (n) => {
+        if (move !== mine) return;
+        now.forEach((turn, i) => {
+          const { parent, name } = bones[i];
+          if (!(keep && named && !named[name])) {
+            turn.slerpQuaternions(from[i], goal[i], Math.min(1.25, n));
+            if (parent >= 0) turn.premultiply(q.copy(whole[parent]).invert());
+          }
+          if (parent >= 0) whole[i].multiplyQuaternions(whole[parent], turn);
+          else whole[i].copy(turn);
+        });
+      }, how);
+    },
+    /** Where a corner of the packed model is now, still in its own measure. */
+    held(corner, index, weight, i) {
+      b.set(0, 0, 0);
+      for (let k = 0; k < 4; k++) {
+        const much = weight.getComponent(i, k);
+        if (much) b.addScaledVector(a.copy(corner).applyMatrix4(uniform.value[index.getComponent(i, k)]), much);
+      }
+      return corner.copy(b);
+    },
+    /** Back to rest after a move that was cut short. */
+    settle(run) {
+      armed = 1;
+      if (now.some((turn) => Math.abs(turn.w) < 0.9999)) limbs.to(run, "rest", 0.3);
+    },
+    /** Lets everything hang as the painting has it, at once. */
+    still() {
+      move = null;
+      armed = 1;
+      now.forEach((turn) => turn.identity());
+    },
+    /**
+     * A stance with the arm that strikes lifted or lowered by an angle, and the
+     * chest with it.
+     */
+    lifted(stance, angle) {
+      const turns = stances[stance].map((turn) => turn.clone());
+      const arm = bones[bones[at.weapon].parent].parent;
+      turns[arm].premultiply(q.setFromAxisAngle(a.set(1, 0, 0), -angle * 0.75));
+      turns[at.chest].multiply(q.setFromAxisAngle(a.set(1, 0, 0), -angle * 0.25));
+      return turns;
+    },
+    /** Where a point that a bone holds is in the model, in a stance or now. */
+    where(point, name = "weapon", turns = null, out = new THREE.Vector3()) {
+      const all = turns ? hang(turns, limbs.spare ??= bones.map(() => new THREE.Matrix4())) : holds;
+      return out.set(...point).applyMatrix4(all[at[name]]);
+    },
+    /**
+     * Once for every picture. `speed` is how fast the figure moves, `yaw` where it
+     * faces; the cape hangs behind both.
+     */
+    tick(dt, time, place, yaw, { calm = false, stone = 0 } = {}) {
+      const alive = calm ? 0 : 1 - stone;
+      cape.seen ??= { at: place.clone(), yaw };
+      const step = Math.max(dt, 0.001);
+      a.copy(place).sub(cape.seen.at).divideScalar(step);
+      let turned = (yaw - cape.seen.yaw) / step;
+      cape.seen.at.copy(place);
+      cape.seen.yaw = yaw;
+      if (a.length() > 22) a.set(0, 0, 0); // it is suddenly elsewhere
+      if (Math.abs(turned) > 30) turned = 0;
+      cape.speed.lerp(a, 1 - Math.exp(-dt * 14));
+      // As the figure sees it: its own front and side.
+      const front = cape.speed.x * Math.sin(yaw) + cape.speed.z * Math.cos(yaw);
+      const side = cape.speed.x * Math.cos(yaw) - cape.speed.z * Math.sin(yaw);
+      e.setFromQuaternion(now[at.chest], "YXZ");
+      const wantX = Math.max(-0.08, Math.min(1, front * 0.13 - e.x * 0.7 - cape.speed.y * 0.07 + Math.abs(turned) * 0.02)) * alive;
+      const wantZ = Math.max(-0.4, Math.min(0.4, -side * 0.08 - turned * 0.025 - e.y * 0.12)) * alive;
+      cape.vx += ((wantX - cape.x) * 90 - cape.vx * 9) * Math.min(dt, 0.03);
+      cape.vz += ((wantZ - cape.z) * 90 - cape.vz * 9) * Math.min(dt, 0.03);
+      cape.x = Math.max(-0.1, Math.min(1.1, cape.x + cape.vx * Math.min(dt, 0.03)));
+      cape.z += cape.vz * Math.min(dt, 0.03);
+      const breath = Math.sin(time * 1.5 + own) * alive;
+      const wind = (Math.sin(time * 1.9 + own) * 0.6 + Math.sin(time * 3.1 + own * 2) * 0.4) * alive;
+      const slow = Math.sin(time * 0.43 + own * 3) * alive;
+      const lag = Math.max(-0.5, Math.min(0.5, front * 0.05)) * alive;
+      const small = {
+        [at.chest]: () => e.set(breath * 0.012, slow * 0.02, 0),
+        [at.head]: () => e.set(-breath * 0.01, slow * 0.07, 0),
+        [at.upperR]: () => e.set(breath * 0.022 + lag, 0, -breath * 0.012),
+        [at.upperL]: () => e.set(breath * 0.02 + lag, 0, breath * 0.014),
+        [at.cape1]: () => e.set(cape.x * 0.55 + 0.012 * wind, 0, cape.z * 0.5),
+        [at.cape2]: () => e.set(cape.x * 0.7 + 0.035 + 0.035 * wind, 0, cape.z * 0.7 + 0.015 * wind),
+      };
+      hang(now, holds, (i) => (small[i] ? extra.setFromEuler(small[i]()) : extra.identity()));
+      holds.forEach((hold, i) => {
+        if (i === at.weapon && !armed) there.makeScale(0, 0, 0).setPosition(bones[i].joint);
+        else there.identity();
+        uniform.value[i].multiplyMatrices(unfit, back.multiplyMatrices(hold, there)).multiply(fit);
+      });
+    },
+  };
+  hang(now, holds);
+  return limbs;
+}
