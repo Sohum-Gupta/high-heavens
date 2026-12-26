@@ -104,9 +104,10 @@ export function createTeacher({ ui, hud, spotOf, say, run }) {
     const choice = ui.state.view.decision.choices.find((c) => c.id === step.id);
     // The menu at the hex asks once more, which is a click too.
     if (choice && choice.type !== "discard" && pathOf(choice, ui.state.view).hexes.length) answer = { id: step.id, words: `Click ${label(choice, ui.state.view)[0]}.` };
+    if (choice?.type === "discard") answer = { id: step.id, words: "Click Throw away." };
     const list = answer.id === step.id ? [...step.todo, answer.words] : step.todo;
     const chosen = choice && ui.chosen === ownerOf(choice);
-    const done = past ? list.length : chosen && ui.menu ? list.length - 1 : chosen && step.todo.length > 1 ? 1 : 0;
+    const done = past ? list.length : (chosen && ui.menu) || (choice && ui.toss === choice.id) ? list.length - 1 : chosen && step.todo.length > 1 ? 1 : 0;
     const words = touch ? (text) => text.replace(/^Click/, "Tap") : (text) => text;
     return `<ol>${list.map((text, i) => `<li class="${i < done ? "done" : i === done ? "next" : ""}">${words(text)}</li>`).join("")}</ol>`;
   }
@@ -130,6 +131,7 @@ export function createTeacher({ ui, hud, spotOf, say, run }) {
     if (!choice) return null;
     if (choice.type === "end" || choice.type === "draw") return topOf(hud.querySelector(".end"));
     const owner = ownerOf(choice);
+    if (ui.toss === choice.id) return topOf(hud.querySelector(".menu button"));
     if (ui.chosen === owner && choice.type !== "discard") {
       const hex = pathOf(choice, view).hexes[ui.picks.length];
       return hex ? spotOf(hex) : topOf(hud.querySelector(`.menu [data-id="${CSS.escape(choice.id)}"]`));

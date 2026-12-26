@@ -172,6 +172,16 @@ async function play({ seed, flip }) {
     report.problems.push(`hex ${hex} cannot be clicked`);
     return false;
   };
+  /** A card is only thrown away once the menu over it is clicked too. */
+  const toss = async (card, label) => {
+    const before = ui.state;
+    press(card);
+    const button = document.querySelector(".menu:not([hidden]) .toss");
+    if (ui.state !== before || !button) return report.problems.push(`${label} was not asked for`);
+    const box = button.getBoundingClientRect();
+    if (!button.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2))) report.problems.push(`the button for ${label} is covered`);
+    press(button);
+  };
   /** The hexes to click to get to a choice. */
   const wayTo = (id, picks) => {
     const { ready, next } = offers(ui.state.view, ui.chosen, picks);
@@ -264,7 +274,8 @@ async function play({ seed, flip }) {
     const label = `${choice.type} ${choice.id}`;
     const before = ui.state;
     const loose = document.querySelector(`#hud [data-id="${CSS.escape(choice.id)}"]:not([hidden])`);
-    if (view.decision.kind === "discard" && choice.type === "discard") press(document.querySelector(`.hand [data-card="${choice.id.split(":")[1]}"]`));
+    if (view.decision.kind === "discard" && choice.type === "discard") await toss(document.querySelector(`.hand [data-card="${choice.id.split(":")[1]}"]`), label);
+    else if (loose?.closest(".ask .seen")) await toss(loose, label);
     else if (loose && loose.offsetParent) press(loose);
     else {
       const owner = ownerOf(choice);

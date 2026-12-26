@@ -126,7 +126,7 @@ export const STEPS = [
     id: "discard:disable",
     title: "Throw away what does not help",
     say: "No actions are left. Before you pass, you may throw away cards to make room for new ones. Disable is no use yet: there is no enemy god to aim at.",
-    todo: ["Click Disable to throw it away."],
+    todo: ["Click Disable."],
     watch: "At the end of a turn you may throw away cards you do not need, to make room for new ones. They do not come back.",
   },
   {

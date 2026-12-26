@@ -151,13 +151,13 @@ button.grave { border-image-source: url(art/ui/button-red.webp) !important; }
 /* Beside the card that lies at the left. */
 @media (min-width: 1101px) { .ask { max-width: calc(100vw - 2 * var(--card) - 260px); } }
 footer:has(.hand .card:not(.chosen):hover) .ask { opacity: 0; }
-.ask p { padding: 5px 44px; text-align: center; font-weight: 700; text-shadow: 0 1px 4px #000; background: linear-gradient(90deg, #080b1a00, #080b1ae0 18%, #080b1ae0 82%, #080b1a00); border: solid; border-width: 1px 0; border-image: linear-gradient(90deg, #0000, var(--line) 25%, var(--line) 75%, #0000) 1; }
+.ask p:not(.card p) { padding: 5px 44px; text-align: center; font-weight: 700; text-shadow: 0 1px 4px #000; background: linear-gradient(90deg, #080b1a00, #080b1ae0 18%, #080b1ae0 82%, #080b1a00); border: solid; border-width: 1px 0; border-image: linear-gradient(90deg, #0000, var(--line) 25%, var(--line) 75%, #0000) 1; }
 .ask:empty { display: none; }
 .legend i { display: inline-block; width: 13px; height: 15px; margin: 0 5px 0 14px; vertical-align: -2px; background: var(--c); clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); }
 .ask:has(button small) { padding-bottom: 8px; } .ask button { padding: 0.7em 1.7em; } .ask button:has(small) { --wide: 9px; padding: 0.46em 2em 0.6em; } .ask button small { display: block; max-width: 60em; margin-top: 2px; font: 700 14px/1.05 Alegreya; letter-spacing: 0; text-wrap: balance; }
 .ask .many { display: flex; flex-wrap: wrap; gap: 4px 6px; flex-basis: 100%; justify-content: center; } .ask .many button { padding: 0.55em 1.5em; }
 .ask .seen { display: flex; gap: 16px; flex-basis: 100%; justify-content: center; }
-.ask .seen .card { --card: 226px; padding: 0; border-image: none; } .ask .seen .card:hover { filter: brightness(1.12); }
+.ask .seen .card { --card: min(226px, 42vw); padding: 0; border-image: none; } .ask .seen .card:hover { filter: brightness(1.12); } .ask .seen .card.chosen { box-shadow: 0 0 0 2px #fff2cf, 0 0 30px 6px #ffbf4db0; }
 .hand { display: flex; justify-content: center; align-items: start; height: calc(var(--card) * 1.17); padding: 0 220px 0 150px; }
 .hand .card { margin: 0 -5px; transform-origin: 50% 160%; transform: rotate(calc(var(--i) * 2.2deg)) translateY(calc(var(--n) * 5px)); transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.3, 1), filter 0.18s, box-shadow 0.18s; animation: deal 0.35s var(--late, 0s) backwards; }
 .hand .card:hover { z-index: 5; transform: translateY(calc(var(--card) * -0.72)) scale(1.62); box-shadow: 0 14px 40px #000; }
@@ -209,12 +209,12 @@ nav button { width: 44px; height: 42px; display: grid; place-items: center; colo
 /* At the hexes */
 #hud .menu { display: grid; z-index: 6; pointer-events: auto; background: var(--plate); box-shadow: 0 0 0 1px var(--gold), 0 0 0 4px #0a0e1f, 0 0 0 5px #d6a55870, 0 14px 40px #000; }
 .menu button { display: grid; grid-template-columns: 24px 1fr; column-gap: 10px; align-items: center; text-align: left; line-height: 1.15; min-width: 206px; padding: 10px 16px 10px 13px; transition: background 0.12s; } .menu button + button { border-top: 1px solid #d6a55833; }
-.menu button:hover { background: #eebf6d30; } .menu .i, .menu .face { grid-row: span 2; width: 24px; height: 24px; color: var(--gold); } .menu b { font: 700 16px/1.15 Cinzel, serif; } .menu small { grid-column: 2; font-weight: 500; font-size: 15px; color: var(--soft); } .menu b:last-child { grid-row: span 2; }
-.menu :is(.melee, .range) .i { color: #ff7460; } .menu .move .i { color: #7cc4ff; }
+.menu button:hover { background: #eebf6d30; } .menu .i, .menu .sign, .menu .face { grid-row: span 2; width: 24px; height: 24px; color: var(--gold); } .menu b { font: 700 16px/1.15 Cinzel, serif; } .menu small { grid-column: 2; font-weight: 500; font-size: 15px; color: var(--soft); } .menu b:last-child { grid-row: span 2; }
+.menu :is(.melee .i, .range .i, .sign) { color: #ff7460; } .menu .move .i { color: #7cc4ff; }
 /* What a sign or a number means */
 [data-tip] { pointer-events: auto; }
 #hint { position: fixed; left: 0; top: 0; z-index: 9000; pointer-events: none; width: max-content; max-width: min(290px, calc(100vw - 16px)); padding: 6px 12px; font-size: 15px; line-height: 1.25; text-wrap: pretty; background: #0a0e20fa; box-shadow: 0 0 0 1px var(--line), 0 4px 14px #000a; }
-.ask p small { font-size: 16px; font-weight: 500; color: #d9dbe6; }
+.ask p:not(.card p) small { font-size: 16px; font-weight: 500; color: #d9dbe6; }
 .tip { background: #0a0e20f2; box-shadow: 0 0 0 1px var(--line), 0 4px 14px #000a; padding: 5px 13px; width: max-content; max-width: min(350px, calc(100vw - 16px)); font-size: 16px; line-height: 1.25; text-wrap: pretty; z-index: 6; } .tip .about { font-size: 15px; color: #d9dbe6; } .tip .about b { color: #fff; } .tip .threat { color: #ffb3a2; } .tip .key { white-space: nowrap; } .tip .i { color: var(--gold); margin-right: 6px; }
 
 /* A power as it is played */
@@ -305,7 +305,7 @@ nav button { width: 44px; height: 42px; display: grid; place-items: center; colo
   .inspect > :is(.card, .state) { display: none; } .brief { display: block; }
   .inspect { left: auto; right: 152px; bottom: 8px; width: min(330px, calc(100vw - 152px - var(--card) * 5 - 6px)); }
   .hand { padding: 0 146px 0 26px; justify-self: start; } .tools { width: 138px; right: 6px; bottom: 6px; gap: 4px; } .tools button { padding: 0.5em 0.2em; } .tools .end { padding: 0.8em 0.3em; } .tools .end b { font-size: 15px; } .tools .end small { font-size: 13px; }
-  #hud nav, #hud aside { top: 92px; } #hud nav { left: 8px; } #hud aside { right: 8px; } .ask { font-size: 16px; } .ask p { padding: 4px 26px; }
+  #hud nav, #hud aside { top: 92px; } #hud nav { left: 8px; } #hud aside { right: 8px; } .ask { font-size: 16px; } .ask p:not(.card p) { padding: 4px 26px; }
   .hand .card:hover { transform: translateY(-80%) scale(1.7); }
 }
 /* A phone held upright: names, health and gods below each other, the buttons in a row under the cards. */

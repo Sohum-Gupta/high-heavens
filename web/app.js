@@ -78,6 +78,7 @@ const ui = {
   state: null,
   chosen: null, // the god or card whose choices are lit
   picks: [], // hexes clicked so far for a choice that needs several
+  toss: null, // the choice of a card to throw away, until it is confirmed
   menu: null, // the hex whose choices are open in a menu
   other: null, // the god of yours that stands there, offered in that menu
   shown: null, // the card in the corner
@@ -130,7 +131,7 @@ const attempt = async (promise) => {
 const view = () => ui.state?.view ?? null;
 const mine = () => Boolean(view()?.decision.choices.length) && !ui.curtain && !ui.again;
 scene.steady = mine; // no hex may slip away from under the pointer
-const clear = () => Object.assign(ui, { chosen: null, picks: [], menu: null, other: null });
+const clear = () => Object.assign(ui, { chosen: null, picks: [], menu: null, other: null, toss: null });
 
 function choicesNow() {
   if (!mine()) return { ready: [], next: new Map() };
@@ -148,11 +149,20 @@ async function choose(id) {
   if (teacher.on() && !view().decision.choices.some((c) => c.id === id)) return;
   const keep = ui.chosen;
   sound("tap");
-  Object.assign(ui, { picks: [], menu: null });
+  Object.assign(ui, { picks: [], menu: null, toss: null });
   ui.hover = null;
   if (!(await attempt(ui.table.choose(id)))) return draw();
   // A god that still stands stays chosen, for its next action.
   if (keep && !view()?.gods[keep]) ui.chosen = ui.shown = null;
+  draw();
+}
+
+/** A card is thrown away on the second click, or by the menu that the first one opens. */
+function toss(id) {
+  if (ui.toss === id) return choose(id);
+  if (!mine() || !view().decision.choices.some((c) => c.id === id)) return;
+  sound("card");
+  ui.toss = id;
   draw();
 }
 
@@ -331,7 +341,7 @@ function drawTags() {
       plate.remove();
       plates.delete(id);
     }
-  if (ui.menu) placeMenu();
+  if (ui.menu || ui.toss) placeMenu();
   if (ui.state) stage.homes().forEach((n, seat) => showBase(seat, n));
 }
 scene.onTick(drawTags);
@@ -707,7 +717,7 @@ function draw() {
   else
     drawHand((cards ?? []).map((id, i) => {
       const middle = i - (hand.length - 1) / 2;
-      return { id, middle, note: v.short[id] && !v.short[id].some ? lack(v.short[id]) : "", extra: `${usable.has(id) ? "usable" : "idle"}${ui.chosen === id ? " chosen" : ""}` };
+      return { id, middle, note: v.short[id] && !v.short[id].some ? lack(v.short[id]) : "", extra: `${usable.has(id) ? "usable" : "idle"}${ui.chosen === id || ui.toss === `discard:${id}` ? " chosen" : ""}` };
     }));
 
   // What to do.
@@ -799,10 +809,11 @@ function ask(now) {
     return `<p>${other?.computer ? "The computer" : safe(other?.name ?? SIDES[turn.seat])} is thinking.</p>`;
   }
   if (ui.slow) return "<p>Sending your move. The connection is slow.</p>";
+  if (ui.toss && decision.kind === "discard") return `<p>${TAP} the card again to throw it away, or choose another.</p>`;
   if (decision.kind === "discard") return "<p>Click any cards you do not want, to throw them away. Then pass the turn: you draw back up to 5.</p>";
   const done = decision.choices.some((c) => c.type === "done") ? '<button data-id="done">Done</button>' : "";
   if (decision.task?.cards)
-    return `<p>Throw one of these away. The other goes back.</p><div class="seen">${decision.choices.map((c) => cardHtml(c.key, { attributes: `data-id="${c.id}"` })).join("")}</div>`;
+    return `<p>${ui.toss ? `${TAP} it again to throw it away, or choose the other.` : "Throw one of these away. The other goes back."}</p><div class="seen">${decision.choices.map((c) => cardHtml(c.key, { attributes: `data-id="${c.id}"`, extra: ui.toss === c.id ? "chosen" : "" })).join("")}</div>`;
   if (!chosen && turn.points && !Object.values(state.view.gods).some((g) => g.seat === state.me && !g.fallen) && decision.choices.some((c) => c.type === "invoke"))
     return "<p>Bring in a god: choose its card, then a hex behind your home.</p>";
   const reason = !chosen && ui.shown && why(state.view, ui.shown, turn.seat);
@@ -852,6 +863,13 @@ function drawInspect() {
 
 function drawMenu({ ready }) {
   const menu = at(".menu");
+  const thrown = mine() && ui.toss && view().decision.choices.find((c) => c.id === ui.toss);
+  if (thrown) {
+    menu.hidden = false;
+    set(menu, `<button role="menuitem" data-id="${safe(thrown.id)}" class="toss">${sign("close")}<b>Throw away</b><small>${name(thrown.type === "discard" ? ownerOf(thrown) : thrown.key)}</small></button>`);
+    setTimeout(placeMenu, 230); // once the card has risen
+    return placeMenu();
+  }
   menu.hidden = !ui.menu || !(ready.length || ui.other);
   if (menu.hidden) return;
   set(menu, ready.map((c) => {
@@ -867,6 +885,16 @@ function placeMenu() {
   const menu = at(".menu");
   if (!menu || menu.hidden) return;
   const [w, h] = [menu.offsetWidth, menu.offsetHeight];
+  if (ui.toss) {
+    const card = at(`.ask .seen [data-id="${CSS.escape(ui.toss)}"], .hand [data-card="${CSS.escape(ui.toss.split(":")[1])}"]`);
+    if (!card) return;
+    const box = card.getBoundingClientRect();
+    const left = Math.max(8, Math.min(box.x + box.width / 2 - w / 2, innerWidth - w - 8));
+    menu.style.transform = `translate(${left}px, ${Math.max(70, Math.min(box.y, at(".ask p")?.getBoundingClientRect().y ?? box.y) - h - 10)}px)`;
+    lies.found = "";
+    return;
+  }
+  if (!ui.menu) return;
   // The table asks in every picture. While nobody turns it, the menu stays where it is.
   const found = [ui.menu, ui.flat, w, h, innerWidth, innerHeight, menu.dataset.html, ui.flat ? map.middle(ui.menu).x : camera.matrixWorld.elements.map((n) => n.toFixed(3))].join();
   if (found === lies.found) return;
@@ -1177,12 +1205,13 @@ document.addEventListener("click", (event) => {
     return commands[button.dataset.do]?.(button.dataset);
   }
   const choice = event.target.closest("#hud [data-id]");
+  if (choice?.closest(".ask .seen")) return twice || toss(choice.dataset.id);
   if (choice) return choose(choice.dataset.id);
   const card = event.target.closest(".hand [data-card]");
   if (!card) return;
   const { card: id } = card.dataset;
-  if (view().decision.kind === "discard" && mine()) return choose(`discard:${id}`);
   if (twice) return;
+  if (view().decision.kind === "discard" && mine()) return toss(`discard:${id}`);
   select(id);
 });
 onKeys({
@@ -1191,7 +1220,7 @@ onKeys({
   escape() {
     if (!view()) return;
     if (sheet && sheet !== "seen") return open(beneath);
-    if (!ui.chosen && !ui.shown && !ui.picks.length && !(view().result && front.innerHTML)) return open("menu");
+    if (!ui.chosen && !ui.shown && !ui.toss && !ui.picks.length && !(view().result && front.innerHTML)) return open("menu");
     clear();
     ui.shown = null;
     draw();
