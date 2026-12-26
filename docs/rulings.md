@@ -10,6 +10,10 @@ Sources, strongest first: photos of the printed cards, the 2014 rulebook, the pu
 - Magni still hits for 2 more, because only his 2013 card could be read. The printed Thor was lowered from 2 to 1, so Magni may have been too.
 - Sickle of Kronos exists in print. We gave it the place of the second Thunderbolt. That is a guess.
 
+## Our own rule
+
+- An opening hand has at least 2 gods. A hand with fewer is shown, shuffled back into the deck and drawn again, as often as it takes. The rulebook (p. 4) asks for only 1, but then a player can be stuck behind their base for turns, as no god may walk off until 2 have entered.
+
 ## Chips
 
 - An effect that cannot get every chip it needs cannot be used (rulebook p. 1). Chips a god could not hold anyway are not needed: a third bonus, or health above full.
@@ -61,5 +65,6 @@ Sources, strongest first: photos of the printed cards, the 2014 rulebook, the pu
 - Loki may leave a trap through his Morph.
 - Apparate may be played without a god to invoke. It then does nothing.
 - Odin's Eye takes the only card of a hand of 1.
+- Idunn and Asclepius may heal an enemy, and Idunn may raise a fallen one. Their cards say "an adjacent god" (Asclepius: a standing one), while cards that work on one side only say so, such as "enemy gods" for Heracles or "a Greek god" for Zeus. The FAQ says nothing about it.
 - Hermes may also steal from friends and give to enemies.
 - Poseidon may hit fewer than three gods.

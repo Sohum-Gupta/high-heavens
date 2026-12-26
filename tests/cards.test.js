@@ -123,6 +123,13 @@ test("Idunn: heals herself or a neighbour, and raises the fallen", () => {
   assert.equal(s.gods.idunn.health, 8, "never above full health");
 });
 
+test("Idunn and Asclepius may heal an enemy: their cards name no side", () => {
+  const near = table([["idunn", "2,4"], ["zeus", "2,5", { health: 2 }], ["ares", "1,3", FALLEN]]);
+  assert.deepEqual(ids(near, "ability:idunn").sort(), ["ability:idunn:1,3", "ability:idunn:2,5"]);
+  const other = table([["asclepius", "2,4"], ["thor", "2,5", { health: 2 }], ["loki", "1,3", FALLEN]], { seat: 1 });
+  assert.deepEqual(ids(other, "ability:asclepius"), ["ability:asclepius:2,5"]);
+});
+
 test("Magni: borrows the hammer only while Thor stands", () => {
   let s = table([["magni", "2,2"], ["thor", "0,0"], ["ares", "2,4"]]);
   s = go(s, "shot:magni:2,4");

@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { BASES, CENTRAL, HEXES, INVOKING, NEIGHBOURS } from "../game/board.js";
-import { CARDS } from "../game/cards.js";
+import { CARDS, isGod } from "../game/cards.js";
 import { createGame, decision } from "../game/engine.js";
 import { takeChips } from "../game/state.js";
+import { createLocal } from "../web/net.js";
+import { line } from "../web/words.js";
+import { check } from "../game/invariants.js";
 import { viewFor } from "../game/view.js";
 import { go, ids, lay, table } from "./table.js";
 
@@ -178,4 +181,34 @@ test("a player never sees the other hand, a draw pile or the seed", () => {
   const v = viewFor(s, 0);
   assert.equal(v.seats[1].hand, null);
   assert.ok(!("rng" in v) && !("draw" in v.seats[0]));
+});
+
+test("an opening hand has at least 2 gods, on both sides and on every table", () => {
+  let again = 0;
+  for (let seed = 1; seed <= 3000; seed++) {
+    const s = createGame({ seed });
+    for (const { hand, draw } of s.seats) {
+      assert.equal(hand.length, 5);
+      assert.equal(draw.length, 19);
+      assert.ok(hand.filter(isGod).length >= 2, `seed ${seed}`);
+    }
+    assert.deepEqual(check(s), []);
+    // Both players see the hand that did not count.
+    for (const e of viewFor(s, 0).log.filter((x) => x.type === "redraw")) {
+      assert.ok(e.cards.length === 5 && e.cards.filter(isGod).length < 2);
+      assert.ok(e.cards.every((id) => line(e).includes(CARDS[id].name)));
+      again++;
+    }
+  }
+  assert.ok(again > 500, "about one hand in six is drawn again");
+
+  const kept = new Map();
+  const storage = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v) };
+  const saved = () => JSON.parse([...kept.values()][0]).session.game;
+  const local = createLocal({ storage });
+  for (let i = 0; i < 60; i++) {
+    for (const { hand } of saved().seats) assert.ok(hand.filter(isGod).length >= 2);
+    local.rematch();
+  }
+  local.leave();
 });
