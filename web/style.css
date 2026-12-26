@@ -34,6 +34,8 @@ ul, ol { list-style: none; padding: 0; }
 #world canvas { display: block; width: 100%; height: 100%; touch-action: none; outline: none; }
 #tags, #hud, #cast { pointer-events: none; overflow: clip; }
 #hud :is(button, input, .drawer, .hand .card) { pointer-events: auto; }
+/* A picture of the table stands there until the table itself is ready (tools: ui-sources/still.cjs). */
+body:not(.playing) #world { background: url(art/ui/door.webp) center / auto 100% no-repeat; } @media (max-aspect-ratio: 9/10) { body:not(.playing) #world { background-image: url(art/ui/door-tall.webp); } }
 #world canvas { opacity: 0; transition: opacity 1.4s; } .seen #world canvas { opacity: 1; }
 body { background: radial-gradient(ellipse at 22% 60%, #17325c, #0000 55%), radial-gradient(ellipse at 78% 45%, #6b4a45, #0000 60%), #0b0e1e; }
 /* The edges of the picture are darker, so that what lies over it can be read. */
@@ -100,7 +102,7 @@ button.grave { border-image-source: url(art/ui/button-red.webp) !important; }
 .supply span { display: flex; align-items: center; gap: 4px; padding: 6px 7px; border-radius: 12px; text-shadow: 0 1px 2px #000; } .supply .i { width: 15px; height: 15px; } .i.column { color: #f1e8d4; }
 .supply .low { color: #ffd05e; box-shadow: inset 0 0 0 1.500px #ffb938; background: #6b430c70; }
 .supply .none { color: #ff9a86; box-shadow: inset 0 0 0 1.500px #ff6a55; background: #7a161070; } .supply .none .i { opacity: 0.55; }
-.stock { display: grid; gap: 9px; text-align: left; } .stock li { display: grid; grid-template-columns: 26px 108px 1fr 74px; gap: 1px 10px; align-items: center; } .stock .i { width: 24px; height: 24px; grid-row: span 2; } .stock b { font: 700 16px/1.1 Cinzel, serif; text-transform: capitalize; }
+.stock { display: grid; gap: 9px; text-align: left; } .stock li { display: grid; grid-template-columns: 26px 122px 1fr 74px; gap: 1px 10px; align-items: center; } .stock .i { width: 24px; height: 24px; grid-row: span 2; } .stock b { font: 700 16px/1.1 Cinzel, serif; text-transform: capitalize; }
 .stock i { height: 8px; border-radius: 4px; background: linear-gradient(90deg, #c9a15a, #ffe0a0) 0 0 / calc(var(--part) * 100%) 100% no-repeat #060914; box-shadow: 0 0 0 1px #d6a55850; } .stock em { font: 800 19px/1 Alegreya; text-align: right; } .stock small { font-weight: 500; font-size: 14px; color: var(--soft); } .stock p { grid-column: 2 / -1; font-size: 15px !important; color: var(--soft); }
 .stock .low em { color: #ffd05e; } .stock .none em { color: #ff9a86; } .stock .low i { background-image: linear-gradient(#ffb938, #ffb938); }
 .card .lack { position: absolute; inset: 45cqw 4.500cqw auto; padding: 3cqw; text-align: center; font: 800 8.200cqw/1.12 Alegreya; color: #ffe3da; background: #5d100bf2; box-shadow: 0 0 0 0.8cqw #ff8a72, 0 1cqw 4cqw #000; border-radius: 2cqw; text-shadow: 0 0.5cqw 1cqw #000; } .card.god .lack { left: 31cqw; font-size: 7.400cqw; top: 27cqw; } .brief .lack { color: #ffb3a2; font-weight: 700; }
@@ -282,7 +284,9 @@ nav button { width: 44px; height: 42px; display: grid; place-items: center; colo
 #notes { position: fixed; top: 92px; left: 50%; width: max-content; max-width: min(92vw, 620px); transform: translateX(-50%); display: grid; justify-items: center; gap: 6px; z-index: 20; } #notes p { background: #0a0e20f5; box-shadow: 0 0 0 1px var(--gold), 0 8px 26px #000b; padding: 9px 22px; font-weight: 700; text-align: center; animation: open 0.25s; }
 
 /* How to play */
-.guide { text-align: left; max-height: min(62vh, 62dvh); overflow-y: auto; padding-right: 10px; columns: 2 330px; column-gap: 38px; scrollbar-width: thin; scrollbar-color: #d6a55870 #0000; }
+.guide { text-align: left; max-height: min(62vh, 62dvh); overflow-y: auto; padding: 0 10px 16px 0; mask-image: linear-gradient(#000 calc(100% - 22px), #0000); scrollbar-width: thin; scrollbar-color: #d6a55870 #0000; }
+/* The columns are inside the part that scrolls: a box that does both runs on sideways, where nobody finds the rest. */
+.guide > div { columns: 2 330px; column-gap: 38px; }
 .guide h2 { font: 700 19px/1.2 Cinzel, serif; color: var(--gold); margin: 0 0 5px; break-after: avoid; }
 .guide p, .guide li { font-size: 16.500px; line-height: 1.42; } .guide p { margin: 0 0 13px; }
 .guide ul { margin: 0 0 13px; } .guide li { margin-bottom: 5px; break-inside: avoid; } .guide ul:not(.rings) li { padding-left: 17px; position: relative; } .guide ul:not(.rings) li::before { content: ""; position: absolute; left: 2px; top: 0.55em; width: 6px; height: 6px; background: var(--gold); transform: rotate(45deg); }
@@ -316,7 +320,7 @@ nav button { width: 44px; height: 42px; display: grid; place-items: center; colo
   .side h2 { padding: 1px 0 0 46px; } .side.greek h2 { padding: 1px 46px 0 0; text-align: right; }
   .side .who, .side.greek .who { grid-area: home; padding: 0 0 0 46px; font-size: 13px; } .side.greek .who { padding: 0 46px 0 0; }
   .life, .greek .life { margin: 2px 0 4px; } .piles, .greek .piles { margin-top: 5px; font-size: 13px; } .piles { justify-content: start; } .greek .piles { justify-content: end; }
-  .stock li { grid-template-columns: 24px 92px 1fr 66px; } .stock b { font-size: 14px; } .stock p { font-size: 14px !important; }
+  .stock li { grid-template-columns: 24px 106px 1fr 62px; } .stock b { font-size: 14px; } .stock p { font-size: 14px !important; }
   .turn { padding: 8px 15px 6px; min-width: 104px; } .turn p { font-size: 13px; }
   .roster { gap: 3px; } .roster button { font-size: 14.500px; } .time { top: 17px; font-size: 15px; }
   #hud nav, #hud aside { top: 126px; } #hud nav button { width: 38px; height: 36px; } #hud aside { bottom: 260px; } .drawer { width: min(300px, 74vw); }
@@ -330,7 +334,7 @@ nav button { width: 44px; height: 42px; display: grid; place-items: center; colo
   .ways button { --wide: 14px; padding: 0.9em 0.8em; gap: 10px; font-size: 14px; letter-spacing: 0; min-height: 74px; } .ways .sign { width: 24px; height: 24px; } .ways small { font-size: 14px; }
   .sheet { padding: 38px 32px 36px; gap: 13px; } .sheet::after { border-image-width: 56px; } .sheet::before { inset: 12px; } .sheet h1 { font-size: 24px; } .sheet.end h1 { font-size: 30px; }
   .banners span { align-content: start; line-height: 1.1; } .banners .crest, .banners i { width: 60px; height: 60px; }
-  .pile .card { --card: 29vw; } .pile { gap: 8px; } .guide { padding-right: 4px; }
+  .pile .card { --card: 29vw; } .pile { gap: 8px; } .guide { padding-right: 4px; } body:not(:has([data-go="guide"])) #sound { display: none; }
 }
 /* A big screen: the words grow with it. */
 @media (min-width: 1700px) and (min-height: 900px) {

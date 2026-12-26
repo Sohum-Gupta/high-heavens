@@ -82,6 +82,7 @@ export function createMap(parent, { sound = () => {}, ...ears } = {}) {
     god.node.classList.toggle("ready", ready.has(god.id));
     // The standing lie over the fallen, whoever came first.
     if (god.fallen && god.node !== medals.firstChild) medals.prepend(god.node);
+    ears.gods?.();
   }
   function add({ id, seat, hex }) {
     remove(id);
@@ -93,7 +94,7 @@ export function createMap(parent, { sound = () => {}, ...ears } = {}) {
   }
   function remove(id) {
     gods.get(id)?.node.remove();
-    gods.delete(id);
+    if (gods.delete(id)) ears.gods?.();
   }
   const chips = new Map(); // hex -> the node of what lies there
   function drawGround(hex) {

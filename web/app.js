@@ -93,6 +93,7 @@ const ui = {
   arrived: false, // the friend came while nobody looked
   flat: false, // the strategic map is open instead of the table
   danger: false, // the map shows where the enemy can strike
+  calm: null, // the game as it was when the table last stood still
   mark: null, // the table as it was before the other side's last turn
   again: false, // that turn is being shown once more
   missed: false, // something happened while the page was hidden
@@ -104,6 +105,7 @@ const map = createMap(world, {
   tap,
   point,
   home: (seat, n) => ui.flat && showBase(seat, n),
+  gods: () => ui.flat && drawArmies(),
   event: (line) => ui.flat && heard(line),
   card: (id, seat) => cardShown(id, seat),
 });
@@ -287,6 +289,20 @@ const spotOf = (hex) => (ui.flat ? map.above(hex) : onPage(above(hex)));
 
 // --- tags over the gods ---------------------------------------------------------------
 const plates = new Map();
+/** How far down the names of the two sides and the turn reach; no tag hides behind them. */
+let roof = 0;
+const higher = new THREE.Vector3();
+/** Where the tag of a god goes: over the head, or beside the whole figure when seen from straight above. */
+function tagSpot(god) {
+  const head = stage.headOf(god);
+  const steep = THREE.MathUtils.smoothstep(camera.matrixWorld.elements[9], 0.82, 0.97);
+  if (steep) head.add(higher.setFromMatrixColumn(camera.matrixWorld, 1).multiplyScalar(0.62 * steep));
+  const foot = onPage(god.node.position);
+  const at = onPage(head);
+  // Close by, the head may be above the edge of the picture while the god is in it.
+  const near = spot.z < 1 && at.y < roof + 30 && foot.y > roof + 60;
+  return { ...at, near, behind: spot.z > 1 };
+}
 /** Lifts names that would cover another; the ones nearest to the viewer stay put. */
 function spreadTags(spots) {
   const placed = [];
@@ -297,6 +313,11 @@ function spreadTags(spots) {
     let y = spot.y;
     for (const other of placed)
       if (Math.abs(other.x - x) < (other.w + w) / 2 && y > other.y - other.h && y - h < other.y) y = other.y - other.h;
+    if (spot.near) {
+      y = Math.max(y, roof + h);
+      for (const other of placed)
+        if (Math.abs(other.x - x) < (other.w + w) / 2 && y > other.y - other.h && y - h < other.y) y = other.y + h;
+    }
     placed.push({ x, y, w, h });
     // Glides there, so nothing jumps while the camera turns.
     const lift = spot.y - y;
@@ -305,12 +326,16 @@ function spreadTags(spots) {
     plate.style.zIndex = Math.round(spot.y);
   }
 }
-addEventListener("resize", () => plates.forEach((plate) => (plate.size = undefined)));
+addEventListener("resize", () => {
+  plates.forEach((plate) => (plate.size = undefined));
+  roof = 0;
+});
 document.fonts.ready.then(() => plates.forEach((plate) => (plate.size = undefined)));
 
 function drawTags() {
   const seen = new Set();
   const spots = [];
+  if (ui.state) roof ||= Math.max(...[...hud.querySelectorAll(".supply, .roster")].map((one) => one.getBoundingClientRect().bottom));
   if (ui.state)
     for (const god of stage.gods.values()) {
       if (!god.node.visible) continue;
@@ -326,14 +351,16 @@ function drawTags() {
       const held = god.disabled !== null || trap;
       const html = god.fallen
         ? `<b>${name(god.id)}</b><span class="down">fallen</span>`
-        : `<span class="health">${icon("health")}<i>${god.health}</i></span><b>${name(god.id)}</b>${count("armor")}${count("attack")}${count("poison")}${held ? `<span class="disabled">${icon("disabled")}${trap || ""}</span>` : ""}`;
+        : `${god.health ? `<span class="health">${icon("health")}<i>${god.health}</i></span>` : ""}<b>${name(god.id)}</b>${count("armor")}${count("attack")}${count("poison")}${held ? `<span class="disabled">${icon("disabled")}${trap || ""}</span>` : ""}`;
       if (plate.dataset.html !== html) {
         plate.dataset.html = html;
         plate.innerHTML = html;
         plate.size = undefined;
       }
       plate.className = `tag ${CARDS[god.id].pantheon}${god.fallen ? " fallen" : ""}${god.id === ui.chosen ? " chosen" : ""}`;
-      spots.push({ plate, ...onPage(stage.headOf(god)) });
+      const at = tagSpot(god);
+      plate.hidden = at.behind;
+      if (!at.behind) spots.push({ plate, ...at });
     }
   spreadTags(spots);
   for (const [id, plate] of plates)
@@ -343,6 +370,7 @@ function drawTags() {
     }
   if (ui.menu || ui.toss) placeMenu();
   if (ui.state) stage.homes().forEach((n, seat) => showBase(seat, n));
+  drawArmies();
 }
 scene.onTick(drawTags);
 
@@ -458,6 +486,7 @@ function showMap(flat, { at: once = false } = {}) {
 const rested = () => {
   ui.still = !busy() && !ui.missed;
   if (!ui.still || !ui.state?.view) return;
+  ui.calm = view();
   ui.again = false;
   tempo.showAgain(false);
   if (tempo.skipping && !computerPlays()) skipped();
@@ -476,6 +505,7 @@ const computerPlays = () => {
 /** Shows what the last choices did. What nobody would see waits until somebody looks. */
 function present({ first = false } = {}) {
   const v = view();
+  if (first) ui.calm = v;
   ui.still = false;
   ui.missed = document.hidden && !first;
   if (ui.missed) return;
@@ -673,6 +703,17 @@ function showBase(seat, n) {
   life.classList.toggle("low", n < 10);
 }
 
+/** The gods of both sides as the table shows them, so a blow counts up here only when it lands. */
+function drawArmies() {
+  const v = view();
+  if (!v) return;
+  const known = (id) => v.gods[id] || ui.calm?.gods[id];
+  const army = [...(ui.flat ? map : stage).gods.values()].filter(({ id, node }) => known(id) && node.visible !== false);
+  for (const seat of [0, 1])
+    set(hud.querySelector(`.side[data-seat="${seat}"] .roster`), army.filter(({ id }) => known(id).seat === seat).map(({ id, health, fallen }) =>
+      `<button data-do="god" data-god="${id}" class="${fallen ? "fallen" : ""}${id === ui.chosen ? " chosen" : ""}" data-tip="${name(id)}: ${fallen ? "fallen" : `${health} of ${CARDS[id].health} health`}">${face(id)}${fallen || health ? `<b>${fallen ? "✕" : health}</b>` : ""}</button>`).join(""));
+}
+
 function draw() {
   const { state } = ui;
   if (!state?.view) return;
@@ -691,9 +732,6 @@ function draw() {
     set(box.querySelector(".who"), `${safe(player?.name ?? SIDES[seat])}${state.me === seat && hasSide(state) ? " (you)" : ""}${away ? ' <em>away</em>' : ""}`);
     const p = v.seats[seat];
     set(box.querySelector(".piles"), `<span data-tip="Cards in hand. Only their owner sees them."><i class="cover"></i><b>${p.handCount}</b> in hand</span><span data-tip="Cards left to draw. The pile is never filled again."><i class="cover heap"></i><b>${p.drawCount}</b> to draw</span><button data-do="discard" data-seat="${seat}" data-tip="Look through the cards that are out of the game"><b>${p.discard.length}</b> discarded</button>`);
-    const army = Object.values(v.gods).filter((g) => g.seat === seat);
-    set(box.querySelector(".roster"), army.map((g) =>
-      `<button data-do="god" data-god="${g.id}" class="${g.fallen ? "fallen" : ""}${g.id === ui.chosen ? " chosen" : ""}" data-tip="${name(g.id)}: ${g.fallen ? "fallen" : `${g.health} of ${CARDS[g.id].health} health`}">${face(g.id)}<b>${g.fallen ? "✕" : g.health}</b></button>`).join(""));
   }
   const points = decision.kind === "discard" ? 0 : turn.points;
   const total = turn.number === 1 ? 2 : 3;
@@ -702,9 +740,12 @@ function draw() {
   at(".turn").className = `turn ${result ? "" : PEOPLE[turn.seat]}`;
   at(".points").dataset.tip = `${points} action${points === 1 ? "" : "s"} left. Moving, attacking, bringing in a god and playing a power cost one each.`;
 
-  // The chips that are left for everybody.
+  drawArmies();
+
+  // The chips that are left for everybody. While a move is being shown, that is how it was before.
+  const { chips } = ui.still ? v : (ui.calm ?? v);
   set(at(".supply"), Object.entries(SUPPLY).map(([kind, { icon: sign, name: what, low }]) => {
-    const left = v.chips[kind];
+    const left = chips[kind];
     return `<span class="${left ? (left <= low ? "low" : "") : "none"}" data-tip="${left} of ${CHIPS[kind]} ${what} chips left for both players">${icon(sign)}<b>${left}</b></span>`;
   }).join(""));
 

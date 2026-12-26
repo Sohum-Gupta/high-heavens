@@ -1,6 +1,8 @@
 // Old stone around the board: basalt with frost and cold light in its cracks,
 // drifting rocks, and marble with veins, stains and worn edges. It is drawn onto plain shapes
 // by the graphics card, so there is nothing to download.
+import { calmShine } from "./carvings.js";
+
 const LOOKS = {
   basalt: {
     color: /* glsl */ `
@@ -81,7 +83,15 @@ export function weather(material, kind, { grain, time }) {
           stoneAt((vStone + vec3(0., 0., .025)) * .61 + 3., w).r) - g2.r;
         normal = normalize(normal - (viewMatrix * vec4(lean, 0.)).xyz * ${look.bump});`,
       )
-      .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>\ntotalEmissiveRadiance += ${look.light};`);
+      .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>\ntotalEmissiveRadiance += ${look.light};`)
+      // Pale stone right beside a fire keeps its colour instead of turning white.
+      .replace(
+        "#include <lights_fragment_end>",
+        `#include <lights_fragment_end>
+        vec3 bright = reflectedLight.directDiffuse;
+        reflectedLight.directDiffuse /= 1. + 1.3 * max(0., max(bright.r, max(bright.g, bright.b)) - .45);`,
+      );
+    calmShine(shader, 0.5);
   };
   material.customProgramCacheKey = () => `old ${kind}`;
   return material;
