@@ -2,7 +2,8 @@
 // friend's invitation.
 import { crest, safe, sign } from "./cards.js";
 import { GUIDE } from "./guide.js";
-import { connectTo, createLocal, hasLocal, invitationIn } from "./net.js";
+import { keep, openGame, recall } from "./keep.js";
+import { connectTo, createLocal, invitationIn, localGames, savedGames } from "./net.js";
 
 const NAME = "high-heavens-name";
 const remembered = () => {
@@ -20,20 +21,30 @@ function remember(name) {
   }
 }
 
+/** What was chosen on each page the last time. */
+const PICKED = "high-heavens-picked";
+const picked = (page) => recall(PICKED, {})[page] ?? {};
+const keepPicked = (page, choices) => keep(PICKED, { ...recall(PICKED, {}), [page]: choices });
+
 const choice = (field, options, picked) =>
   `<fieldset><legend>${field.words}</legend><div class="pick ${field.look ?? ""}">${options
     .map(([value, words]) => `<label><input type="radio" name="${field.name}" value="${value}"${value === picked ? " checked" : ""}><span>${words}</span></label>`)
     .join("")}</div></fieldset>`;
 const nameField = (words = "Your name") =>
-  `<label class="name">${words}<input name="name" maxlength="24" required autocomplete="off" value="${safe(remembered())}"></label>`;
-const SIDE = choice(
+  `<label class="name">${words}<input name="name" maxlength="20" required autocomplete="off" value="${safe(remembered())}"></label>`;
+const SIDE = ({ side = "random" }) => choice(
   { name: "side", words: "You lead", look: "banners" },
   [["norse", `${crest("norse")}<b>The Norse</b>`], ["random", "<i>?</i><b>Either</b>"], ["greek", `${crest("greek")}<b>The Greeks</b>`]],
-  "random",
+  side,
 );
-const FIRST = (me, other) => choice({ name: "first", words: "First turn" }, [["random", "Random"], [me, "Me"], [other, "Them"]], "random");
+const FIRST = (me, other, { first = "random" }) => choice({ name: "first", words: "First turn" }, [["random", "Random"], [me, "Me"], [other, "Them"]], first);
+/** Says that a new game takes the place of one that is not over. */
+const replaces = (kind) => {
+  const old = localGames().find((game) => game.kind === kind);
+  return old ? `<p class="hint">You have an unfinished game here, in turn ${old.turn}. A new one takes its place.</p>` : "";
+};
 
-export function openDoor({ root, say, sit, settled, learn, at = [] }) {
+export function openDoor({ root, say, sit, settled, beat, learn, at = [] }) {
   const client = connectTo();
   let hosted = false;
   let gone = false;
@@ -76,12 +87,13 @@ export function openDoor({ root, say, sit, settled, learn, at = [] }) {
 
   const ways = {
     start() {
-      const mine = hosted ? client.myTables() : [];
+      const mine = hosted ? client.myTables().filter((t) => !t.over) : [];
       const way = (go, picture, words, more, extra = "") =>
         `<button type="button" data-go="${go}" ${extra}>${sign(picture)}<span><b>${words}</b>${more ? `<small>${more}</small>` : ""}</span></button>`;
       const going = [
-        hasLocal() ? way("resume", "resume", "Go on with your game", "", 'class="main"') : "",
-        ...mine.slice(0, 2).map((t) => way("open", "resume", "Back to your online table", "", `class="main" data-id="${t.id}"`)),
+        ...localGames().map(({ kind, names, turn }) =>
+          way("resume", "resume", kind === "computer" ? `Go on against the computer, turn ${turn}` : `Go on: ${names.map(safe).join(" and ")}, turn ${turn}`, "", `class="main" data-kind="${kind}"`)),
+        ...mine.slice(0, 2).map((t) => way("open", "resume", t.friend ? `Back to your game with ${safe(t.friend)}` : "Back to your online table", "", `class="main" data-id="${t.id}"`)),
       ].join("");
       page(`<p class="call">Asgard and Olympus go to war</p>
         ${going ? `<div class="buttons">${going}</div>` : ""}
@@ -98,28 +110,36 @@ export function openDoor({ root, say, sit, settled, learn, at = [] }) {
       page(`${GUIDE}<div class="buttons"><button type="button" class="main" data-go="${invitationIn(location.hash) ? "invited" : "start"}">Back</button></div>`, null, "How to play");
       root.firstChild.classList.add("wide");
     },
-    resume: () => enter(createLocal({ resume: true, settled })),
+    resume: ({ kind }) => enter(createLocal({ resume: kind, settled, beat })),
     open: ({ id }) => wait(client.open(id)),
     computer() {
-      page(`${nameField()}${SIDE}${choice({ name: "level", words: "The computer plays" }, [["easy", "Easy"], ["medium", "Medium"], ["hard", "Hard"]], "medium")}
+      const last = picked("computer");
+      page(`${nameField()}${SIDE(last)}${choice({ name: "level", words: "The computer plays" }, [["easy", "Easy"], ["medium", "Medium"], ["hard", "Hard"]], last.level ?? "medium")}${replaces("computer")}
         <div class="buttons"><button class="main">Start</button>${back}</div>`, ({ name, side, level }) => {
+        keepPicked("computer", { side, level });
         const me = side === "norse" ? 0 : side === "greek" ? 1 : Math.round(Math.random());
         const names = me ? ["Computer", name] : [name, "Computer"];
-        enter(createLocal({ names, computer: { seat: 1 - me, level }, settled }));
+        enter(createLocal({ names, computer: { seat: 1 - me, level }, settled, beat }));
       }, "Play the computer");
     },
     together() {
-      page(`${nameField("Who leads the Norse?")}<label class="name">Who leads the Greeks?<input name="other" maxlength="24" required autocomplete="off"></label>
-        ${choice({ name: "first", words: "First turn" }, [["random", "Random"], ["norse", "Norse"], ["greek", "Greek"]], "random")}
-        <div class="buttons"><button class="main">Start</button>${back}</div>`, ({ name, other, first }) =>
-        enter(createLocal({ names: [name, other.trim()], first })), "Two players, one screen");
+      const last = picked("together");
+      page(`${nameField("Who leads the Norse?")}<label class="name">Who leads the Greeks?<input name="other" maxlength="20" required autocomplete="off" value="${safe(last.other ?? "")}"></label>
+        ${choice({ name: "first", words: "First turn" }, [["random", "Random"], ["norse", "Norse"], ["greek", "Greek"]], last.first ?? "random")}${replaces("together")}
+        <div class="buttons"><button class="main">Start</button>${back}</div>`, ({ name, other, first }) => {
+        keepPicked("together", { other: other.trim(), first });
+        enter(createLocal({ names: [name, other.trim()], first }));
+      }, "Two players, one screen");
     },
     online() {
-      page(`${nameField()}${SIDE}${FIRST("host", "guest")}
+      const last = picked("online");
+      page(`${nameField()}${SIDE(last)}${FIRST("host", "guest", last)}
         ${choice({ name: "lesson", words: "Begin with" }, [["", "The game"], ["yes", "A lesson for you both"]], "")}
-        ${choice({ name: "minutes", words: "Clock for each player" }, [["0", "None"], ["30", "30 min"], ["60", "60 min"]], "0")}
-        <div class="buttons"><button class="main">Open a table</button>${back}</div>`, async ({ name, side, first, minutes, lesson }) =>
-        wait(await client.create({ name, side, first, minutes: Number(minutes), lesson: lesson === "yes" })), "Play a friend online");
+        ${choice({ name: "minutes", words: "Clock for each player" }, [["0", "None"], ["30", "30 min"], ["60", "60 min"]], last.minutes ?? "0")}
+        <div class="buttons"><button class="main">Open a table</button>${back}</div>`, async ({ name, side, first, minutes, lesson }) => {
+        keepPicked("online", { side, first, minutes });
+        wait(await client.create({ name, side, first, minutes: Number(minutes), lesson: lesson === "yes" }));
+      }, "Play a friend online");
     },
     async invited() {
       const link = location.hash;
@@ -206,7 +226,10 @@ export function openDoor({ root, say, sit, settled, learn, at = [] }) {
     });
   }
 
-  ways[at[0] ?? "start"](...at.slice(1));
+  // A page that was loaded again goes straight back to its game.
+  const kind = openGame();
+  if (!at.length && !invitationIn(location.hash) && savedGames().some((game) => game.kind === kind)) ways.resume({ kind });
+  else ways[at[0] ?? "start"](...at.slice(1));
   client.hosted().then((yes) => {
     hosted = yes;
     if (gone) return;
