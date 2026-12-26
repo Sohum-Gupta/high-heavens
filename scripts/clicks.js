@@ -177,6 +177,7 @@ async function play({ seed, flip }) {
     check();
   };
   await wait();
+  for (let i = 0; i < 60; i++) scene.step((clock += 50)); // the camera glides to the table first
   for (let n = 0; n < 900 && report.problems.length < 5; n++) {
     const ready = document.querySelector("[data-do=ready]");
     if (ready) press(ready);
@@ -189,8 +190,9 @@ async function play({ seed, flip }) {
     if (flip && random(5) === 0) await turnOver();
     const { choices } = view.decision;
     if (!choices.length) {
-      // The other side is thinking.
-      for (let i = 0; i < 1500 && ui.state.view === view; i++) await new Promise((done) => setTimeout(done, 20));
+      // The other side is thinking. Two such fast players can also reach the server's
+      // limit of requests, and then have to wait for the next minute.
+      for (let i = 0; i < 3500 && ui.state.view === view; i++) await new Promise((done) => setTimeout(done, 20));
       if (ui.state.view === view) report.problems.push("the other side does nothing");
       await wait();
       check();
