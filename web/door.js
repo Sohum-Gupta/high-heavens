@@ -133,7 +133,7 @@ export function openDoor({ root, say, sit, settled }) {
       const { open, players } = found;
       const seat = players.findIndex(Boolean); // whoever opened the table
       if (open)
-        return page(`${crest(seat ? "norse" : "greek")}<p>${seat ? "You lead the Norse for Asgard." : "You lead the Greeks for Olympus."}</p>${nameField()}<div class="buttons"><button class="main">Sit down</button><button type="button" data-go="guide">How to play</button></div>`,
+        return page(`${crest(seat ? "norse" : "greek")}<p>${seat ? "You lead the Norse for Asgard." : "You lead the Greeks for Olympus."}</p><p class="hint">High Heavens is a battle of gods for two. New to it? The rules fit on one page, and the table tells you what you can do.</p>${nameField()}<div class="buttons"><button class="main">Sit down</button><button type="button" data-go="guide">How to play</button></div>`,
           async ({ name }) => wait(await client.join(link, { name })), `${safe(players[seat]?.name ?? "A friend")} invites you`);
       page(`<p>Both seats at this table are taken. Did you lose yours?</p><div class="buttons">
         ${players.map((p, seat) => p ? `<button type="button" data-go="claim" data-seat="${seat}">I am ${safe(p.name)}</button>` : "").join("")}
