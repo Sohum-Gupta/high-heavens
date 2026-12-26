@@ -3,6 +3,7 @@
 import { CENTRAL } from "../game/board.js";
 import { CARDS } from "../game/cards.js";
 
+import { stayAwake } from "./awake.js";
 import { brief, cardHtml, crest, face, icon, safe, sign } from "./cards.js";
 import { offers, ownerOf } from "./choices.js";
 import { openDoor } from "./door.js";
@@ -202,6 +203,14 @@ function under(event) {
   if (god && (lit.has(god.hex) || !lit.has(hex))) return { hex: god.hex, god: god.id };
   return { hex, god: null };
 }
+/**
+ * The second half of a double click would attack once more, let go of the god, or
+ * press what has just appeared or been uncovered under the pointer.
+ */
+const presses = { x: 0, y: 0, at: 0, twice: false };
+document.addEventListener("pointerdown", ({ clientX: x, clientY: y, timeStamp: at }) => {
+  Object.assign(presses, { x, y, at, twice: at - presses.at < 400 && Math.hypot(x - presses.x, y - presses.y) < 9 });
+}, true);
 let press = null;
 canvas.addEventListener("pointerdown", (event) => (press = { x: event.clientX, y: event.clientY }));
 canvas.addEventListener("pointerup", (event) => {
@@ -213,14 +222,8 @@ canvas.addEventListener("pointerup", (event) => {
   if (event.pointerType === "touch") point(hex);
   tap(hex);
 });
-let tapped = { hex: null, at: 0 };
 function tap(hex) {
-  if (!ui.state) return;
-  // The second half of a double click would attack once more, or let go of the god.
-  const now = performance.now();
-  const twice = hex && hex === tapped.hex && now - tapped.at < 350;
-  tapped = { hex, at: now };
-  if (twice) return;
+  if (!ui.state || presses.twice) return;
   if (hex) return clickHex(hex);
   clear();
   draw();
@@ -604,6 +607,25 @@ function set(node, html) {
   node.dataset.html = html;
   node.innerHTML = html;
 }
+/** Like `set`, but a card that was there stays: it is not dealt anew, nor slips from under the pointer. */
+function setCards(node, html) {
+  if (node.dataset.html === html) return;
+  node.dataset.html = html;
+  const next = document.createElement("div");
+  next.innerHTML = html;
+  const old = [...node.children];
+  const list = [...next.children].map((card) => {
+    const i = old.findIndex((one) => one.dataset.card && one.dataset.card === card.dataset.card);
+    if (i < 0) return card;
+    const [one] = old.splice(i, 1);
+    one.className = card.className;
+    one.style.cssText = card.style.cssText;
+    if (one.innerHTML !== card.innerHTML) one.innerHTML = card.innerHTML;
+    return one;
+  });
+  for (const one of old) one.remove();
+  list.forEach((one, i) => node.children[i] !== one && node.insertBefore(one, node.children[i] ?? null));
+}
 function drawSound() {
   const button = at('[data-do="sound"]');
   if (button) set(button, sign(audible() ? "loud" : "mute"));
@@ -659,7 +681,7 @@ function draw() {
   loadFigures(hand.filter((id) => CARDS[id].kind === "god"), { soon: true });
   const cards = decision.kind === "step" && decision.task?.cards ? null : hand;
   const covered = ui.curtain ? Array.from({ length: v.seats[state.me].handCount }, (_, i) => `<div class="cover ${PEOPLE[state.me]}" style="--i:${i - (v.seats[state.me].handCount - 1) / 2}"></div>`).join("") : "";
-  set(at(".hand"), covered || (cards ?? []).map((id, i) => {
+  setCards(at(".hand"), covered || (cards ?? []).map((id, i) => {
     const middle = i - (hand.length - 1) / 2;
     return cardHtml(id, { note: v.short[id] && !v.short[id].some ? lack(v.short[id]) : "", extra: `${usable.has(id) ? "usable" : "idle"}${ui.chosen === id ? " chosen" : ""}`, attributes: `style="--i:${middle};--n:${Math.abs(middle)}"` });
   }).join(""));
@@ -720,7 +742,7 @@ function drawEnd() {
   if (how !== endTurned.how) endTurned = { how, at: performance.now() };
 }
 /** Whether the big button has only just come to mean something else: then a click was meant for the old one. */
-const tooSoon = (event) => event.isTrusted && performance.now() - endTurned.at < 450;
+const tooSoon = (event) => event.isTrusted && performance.now() - endTurned.at < 350;
 
 /** The tab (and the Mac app's icon) tells when the table needs somebody who is looking elsewhere. */
 const looking = () => !document.hidden && document.hasFocus();
@@ -1106,6 +1128,8 @@ document.addEventListener("click", (event) => {
   // A button that was clicked must not be pressed again by the next space or enter.
   if (event.detail) document.activeElement?.closest?.("#hud button, #front button")?.blur();
   if (event.target.closest(".tools .end") && tooSoon(event)) return;
+  const twice = event.isTrusted && presses.twice;
+  if (twice && event.target.closest("#hud .menu")) return;
   const button = event.target.closest("[data-do]");
   if (button && !button.closest("#door")) {
     sound("tap");
@@ -1117,6 +1141,7 @@ document.addEventListener("click", (event) => {
   if (!card) return;
   const { card: id } = card.dataset;
   if (view().decision.kind === "discard" && mine()) return choose(`discard:${id}`);
+  if (twice) return;
   select(id);
 });
 onKeys({
@@ -1217,6 +1242,7 @@ function sit(table) {
     if (ui.flat) map.sit(state.me ?? 0);
     if (first && state.view && (!solid || likesMap())) showMap(true, { at: true });
     if ((first || over) && state.view?.turn.number === 1 && !ui.curtain) begin(state);
+    if (first || over !== state.view.result) stayAwake(state.online && !state.view.result);
     if (first) comeBack(state);
     else if (moved && state.view) present();
     first = false;
@@ -1235,6 +1261,7 @@ function leave(to, ...more) {
   // A friend's invitation is still open after a lesson.
   const invited = teacher.on() && !ui.state.online;
   setOpenGame(null);
+  stayAwake(false);
   tempo.skipping = false;
   quit();
   closeMixer();

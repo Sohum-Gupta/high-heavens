@@ -138,13 +138,9 @@ async function play({ seed, flip }) {
     map.root.dispatchEvent(new MouseEvent("click", where));
     return true;
   };
-  let pressed = { hex: null, at: 0 };
+  let pressed = { clientX: 0, clientY: 0, at: 0 };
   const pressHex = async (hex) => {
     report.clicks++;
-    // The same hex again this soon would be a double click, which counts once.
-    const early = pressed.at + 400 - performance.now();
-    if (hex === pressed.hex && early > 0) await new Promise((done) => setTimeout(done, early));
-    pressed = { hex, at: performance.now() };
     if (ui.flat) return pressOnMap(hex);
     const lit = offers(ui.state.view, ui.chosen, ui.picks).next.has(hex);
     // A person would click the figure's middle or an open part of its hex.
@@ -158,6 +154,10 @@ async function play({ seed, flip }) {
       canvas.dispatchEvent(new PointerEvent("pointermove", where));
       if (ui.hover !== hex) continue;
       if (i > (god ? 1 : 0)) report.hidden[lit ? "hex half covered" : "god half covered"] = (report.hidden[lit ? "hex half covered" : "god half covered"] ?? 0) + 1;
+      // The same place again this soon would be a double click, which counts once.
+      const early = pressed.at + 400 - performance.now();
+      if (early > 0 && Math.hypot(where.clientX - pressed.clientX, where.clientY - pressed.clientY) < 12) await new Promise((done) => setTimeout(done, early));
+      pressed = { ...where, at: performance.now() };
       canvas.dispatchEvent(new PointerEvent("pointerdown", where));
       canvas.dispatchEvent(new PointerEvent("pointerup", where));
       return true;
