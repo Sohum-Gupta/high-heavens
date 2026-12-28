@@ -8,7 +8,7 @@ export default async function (t, god, { hex, dir, aim, land }) {
   limb(t, god, "wind", 0.2);
   await t.pose(god, { x: -dir.x * 0.18, z: -dir.z * 0.18, bx: -dir.x * 0.14, bz: -dir.z * 0.14, squash: 0.05 }, 0.2);
   const pose = { bx: dir.x * 0.16, bz: dir.z * 0.16 };
-  const cut = trail(t, god, { wide: 0.12, long: 18, glow: 0.9 });
+  const cut = trail(t, god, { wide: 0.045, long: 10, glow: 0.8 });
   t.sound("dash");
   t.pose(god, { ...pose, squash: 0 }, 0.1);
   for (const [stance, off, high] of [["strike", 0.22, 1.45], ["back", -0.22, 1.05]]) {

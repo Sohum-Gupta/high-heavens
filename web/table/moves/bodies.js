@@ -50,7 +50,7 @@ export function reach(t, god, { hex, dir, aim, pose, stance = "strike", high = 1
   const still = { x: 0, y: 0, z: 0, twist: 0, squash: 0, ...pose };
   const tipAt = (turns) => t.pointOf(god, limbs.where(tip, rig.hits, turns), still);
   // Lifts or lowers the blow until it is at that height.
-  let [low, up] = [-0.75, 0.75];
+  let [low, up] = [-(rig.bends ?? 0.75), rig.bends ?? 0.75];
   let turns;
   let at;
   for (let i = 0; i < 9; i++) {

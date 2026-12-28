@@ -22,6 +22,7 @@ export default {
   tip: [-0.92, 1.87, 0.17],
   hits: "lowerR",
   wide: 0.11,
+  bends: 1.2,
   wind: {
     chest: [-6, -42, 0], head: [4, 34, 0], upperR: [-0.8, -0.05, -0.6], lowerR: [0.05, 0.5, 0.86],
     upperL: [0.4, -0.45, 0.8], lowerL: [-0.35, 0.65, 0.68], thighR: [-0.3, -0.9, -0.15], shinR: [0, -0.85, -0.5], thighL: [0.2, -0.82, 0.55], shinL: [0.1, -0.95, -0.3],

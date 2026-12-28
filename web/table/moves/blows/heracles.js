@@ -13,10 +13,10 @@ export default async function (t, god, { hex, dir, aim, land }) {
   const goal = reach(t, god, { hex, dir, aim, pose, high: 1.25, deep: 0.05 });
   t.sound("swing", { key: "punch" });
   const fist = () => t.pointOf(god, god.limbs.where(god.limbs.rig.tip));
-  const cut = t.ribbon(fist, { color: god.style.edge, wide: 0.24, long: 9, glow: 0.45 });
+  const cut = t.ribbon(fist, { color: god.style.edge, wide: 0.13, long: 8, glow: 0.4 });
   t.pose(god, { ...pose, squash: 0 }, 0.15);
   // First the step, then the fist.
-  t.wait(0.03).then(() => limb(t, god, goal.turns, 0.13, { how: easeIn }));
+  t.wait(0.03).then(() => limb(t, god, goal.turns, 0.11, { how: easeIn }));
   await carry(t, god, goal, 0.16, { high: 0.12, ease: easeIn });
   t.sound("swing", { key: "smash" });
   const landed = land({ stone: true, at: goal.at, held: 0.12, flare: 0.5 });
