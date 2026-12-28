@@ -9,7 +9,7 @@ I = {k: i for i, k in enumerate(B)}
 m, v, ix, f, F0, vn = start(sys.argv[2])
 x, y, z = v.T
 near = lambda a, b, r: segd(v, a, b) < r
-BUTT, TIP = np.array((0.22, 0.0, 0.17)), np.array((0.42, 3.0, 0.87))
+BUTT, TIP = np.array((0.223, 0.0, 0.162)), np.array((0.406, 3.0, 0.832))
 shaft = segd(v, BUTT, TIP)
 S = {}
 S["spear"] = (shaft < 0.075) & ((y < 1.96) | (y > 2.24)) | (shaft < 0.14) & (y > 2.55)
@@ -43,6 +43,9 @@ def fix(lab):
     back |= limbs & (fur < 0.24) & (y > 2.27) & (abs(x + 0.05) > 0.22) & (z < 0.16)
     back |= (lab == I["thighL"]) & ~near((0.12, 1.05, -0.03), (0.22, 0.55, -0.2), 0.14) & (y < 0.98)
     back |= (lab == I["shinL"]) & (y > 0.4) & (z < -0.33)
+    # The lining behind the arm that hangs.
+    arm = np.minimum(segd(v, (-0.55, 1.95, -0.02), (-0.53, 1.5, -0.01)), segd(v, (-0.53, 1.5, -0.01), (-0.42, 1.24, 0.0)))
+    back |= (lab == I["lowerR"]) & ((arm > 0.115) | (y < 1.16)) | (lab == I["upperR"]) & (y < 2.0) & (arm > 0.15) & (z < 0)
     back &= shaft > 0.1
     lab[back] = np.where(y[back] > 1.45, I["cape1"], I["cape2"])
     print("  cloak", back.sum())
@@ -52,6 +55,7 @@ def fix(lab):
 piece_of = np.array([1 if b == "spear" else 0 for b in B])
 body = ["root", "thighR", "shinR", "thighL", "shinL", "upperR", "lowerR", "upperL", "lowerL"]
 apart = [(c, b) for c in ("cape1", "cape2") for b in body] + [("cape2", "chest"), ("lowerR", "root"), ("lowerR", "chest"), ("lowerL", "chest"), ("lowerR", "thighR"), ("shinR", "shinL")]
+apart = [(I[a], I[b]) for a, b in apart]
 soft = dict(root=0.12, chest=0.12, head=0.06, upperR=0.08, lowerR=0.06, upperL=0.07, lowerL=0.05, spear=0.01, thighR=0.12, shinR=0.07, thighL=0.12, shinL=0.07, cape1=0.2, cape2=0.2)
 tint = None
 grip = lambda h: BUTT + (TIP - BUTT) * h / 3

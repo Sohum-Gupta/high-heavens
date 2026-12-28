@@ -62,7 +62,9 @@ There are two sets of figures, and the menu of the game switches between them: t
 ones in `web/figures/`, each one solid piece, and in `web/figures/moving/` those of the gods
 that can move their limbs. `rig/make.py ID` makes the second from the first: `rig/ID.py`
 marks sure places of every part by hand, the rest finds itself. What only touches the body
-(a weapon, a cape) is cut free and the holes are closed. Then `small.py moving/ID`.
+(a weapon, a cape) is cut free and the holes are closed. A god's file with `apart` (pairs of
+bones whose skins only touch, or an empty list) gets smooth cuts, and caps that go on where
+the skin around them ends, in its colour; `make.py` prints which bones still touch. Then `small.py moving/ID`.
 
 For the game `web/table/rigs/ID.js` has the same bones in the same order, with their joints
 and stances (`web/table/rigs.js` explains them), and `web/table/moves/blows/ID.js` how the

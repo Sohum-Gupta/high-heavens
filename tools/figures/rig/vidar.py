@@ -26,8 +26,16 @@ S["cloth1"] = (y > 1.2) & (y < 1.4) & (z < -0.3) & (x > 0.05)
 S["cloth2"] = (y > 0.8) & (y < 1.05) & (z < -0.2) & (x > 0.05)
 seeds = {I[k]: s for k, s in S.items()}
 
+
+def fix(lab):
+    """The spikes under his bracer belong to the arm, not to the belly."""
+    lab[np.isin(lab, [I["root"], I["chest"]]) & (y > 1.6) & (y < 1.9) & (z > 0.4)] = I["lowerL"]
+    return lab
+
+
 piece_of = np.zeros(len(B), int)
 apart = [("lowerL", "head"), ("lowerL", "chest"), ("lowerL", "root"), ("lowerR", "chest"), ("lowerR", "root"), ("cloth2", "thighR"), ("cloth2", "thighL"), ("shinR", "shinL")]
+apart = [(I[a], I[b]) for a, b in apart]
 soft = dict(root=0.13, chest=0.12, head=0.06, upperR=0.08, lowerR=0.05, upperL=0.08, lowerL=0.05, thighR=0.14, shinR=0.07, thighL=0.14, shinL=0.07, cloth1=0.16, cloth2=0.16)
 tint = None
 extra = None

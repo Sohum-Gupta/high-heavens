@@ -27,6 +27,7 @@ seeds = {I[k]: s for k, s in S.items()}
 
 piece_of = np.array([1 if b == "hammer" else 0 for b in B])
 apart = [("lowerL", "root"), ("lowerL", "chest"), ("lowerR", "root"), ("lowerR", "thighR"), ("shinR", "shinL")]
+apart = [(I[a], I[b]) for a, b in apart]
 soft = dict(root=0.13, chest=0.12, head=0.05, upperR=0.09, lowerR=0.06, hammer=0.01, upperL=0.08, lowerL=0.05, thighR=0.15, shinR=0.06, thighL=0.15, shinL=0.06)
 tint = None
 extra = [rod((-0.68, 1.645, -0.225), (-0.37, 1.545, -0.19), 0.03, (0.45, 0.27, 0.12), I["hammer"])]

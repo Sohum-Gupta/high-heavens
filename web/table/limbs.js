@@ -28,6 +28,8 @@ function turnsOf(bones, stance) {
   return Object.assign(all, { slide: stance.slide ?? 0 });
 }
 
+const STANCES = ["wind", "strike", "follow", "draw", "loose", "hurt", "call"];
+
 /** A body for a god, or null when it is one solid piece. */
 export function createLimbs(id) {
   const rig = RIGS[id];
@@ -38,7 +40,8 @@ export function createLimbs(id) {
   }));
   const at = Object.fromEntries(bones.map(({ name }, i) => [name, i]));
   const still = Object.assign(bones.map(() => new THREE.Quaternion()), { slide: 0 });
-  const stances = { rest: still, ...Object.fromEntries(["wind", "strike", "follow", "draw", "loose", "hurt", "call"].map((name) => [name, turnsOf(bones, rig[name] ?? {})])) };
+  const stances = { rest: still, ...Object.fromEntries(STANCES.map((name) => [name, turnsOf(bones, rig[name] ?? {})])) };
+  for (const [name, turns] of Object.entries(rig.more ?? {})) stances[name] = turnsOf(bones, turns);
   const copy = (turns) => Object.assign(turns.map((turn) => turn.clone()), { slide: turns.slide });
   const now = copy(still);
   const holds = bones.map(() => new THREE.Matrix4());
@@ -104,7 +107,7 @@ export function createLimbs(id) {
      */
     to(run, stance, seconds, { keep = false, how = ease } = {}) {
       const end = typeof stance === "string" ? stances[stance] : stance;
-      const named = typeof stance === "string" ? rig[stance] : null;
+      const named = typeof stance === "string" ? (rig[stance] ?? rig.more?.[stance]) : null;
       // On the way a bone turns as the whole figure sees it, not as the bone it
       // hangs on does: so a spear that points at the enemy keeps pointing there.
       const from = wholly(now);

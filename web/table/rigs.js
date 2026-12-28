@@ -20,6 +20,7 @@
 //   throws  the weapon itself is what it shoots; `middle` is needed then
 //   muzzle  [point, bone] where a shot starts that is something else; or else at the tip
 //   sheathed the bone that is seen while the weapon is not drawn (limbs.arm(true) draws it)
+//   more    { name: stance }, stances that only this god has
 //   both    its blow also strikes a second hex (`also`)
 //   painted it has a painting of its own, figures/moving/ID.webp
 // A stance may have `slide`: how far a spear slides through the hand, towards its point.

@@ -39,6 +39,10 @@ def fix(lab):
     """The scabbard hangs at the belt, not at the leg."""
     sheath = near((-0.17, 1.41, 0.41), (-0.62, 0.87, 0.43), 0.085) & (lab != I["hilt"])
     lab[sheath] = I["root"]
+    # So does the heel of the hand at his mouth; the face looks the other way.
+    palm = near((0.14, 2.52, 0.24), (0.16, 2.64, 0.22), 0.11) & (lab == I["head"]) & (vn[:, 0] < 0.1) & (x > 0.06) & (x + z > 0.3)
+    lab[palm] = I["lowerR"]
+    print("  palm", palm.sum(), v[palm].min(0) if palm.any() else 0, v[palm].max(0) if palm.any() else 0)
     print("  scabbard", sheath.sum())
     return lab
 
@@ -82,6 +86,23 @@ piece_of = np.array([1 if b == "hilt" else 0 for b in B])
 body = ["root", "thighR", "shinR", "thighL", "shinL", "upperR", "lowerR", "upperL", "lowerL"]
 apart = [(c, b) for c in ("cape1", "cape2") for b in body] + [("cape2", "chest")]
 apart += [(a, b) for a in ("lowerR", "lowerL") for b in ("head", "chest", "root")] + [("lowerR", "lowerL"), ("upperR", "head"), ("upperL", "head"), ("shinR", "shinL")]
+apart = [(I[a], I[b]) for a, b in apart]
 soft = dict(root=0.12, chest=0.12, head=0.06, upperR=0.08, lowerR=0.06, sword=0.01, upperL=0.07, lowerL=0.05, thighR=0.12, shinR=0.07, thighL=0.12, shinL=0.07, cape1=0.2, cape2=0.2, hilt=0.01)
-tint = None
+
+
+def tint(P, N, C, J, paint):
+    """What his hand and the hilt had covered: the beard goes on, and the belt is leather."""
+    step = lambda a, b, q: np.clip((q - a) / (b - a), 0, 1)
+    grain = 0.72 + 0.56 * np.abs(np.sin(P @ np.array((91.0, 37.0, 53.0)) * 2.3) * np.cos(P @ np.array((17.0, 71.0, 29.0)) * 3.1))[:, None]
+    u, w = (P[:, 0] + P[:, 2]) * 0.707, (P[:, 0] - P[:, 2]) * 0.707
+    grey = step(0.2, 0.12, paint.max(1) - paint.min(1))
+    beard = (J == I["head"]) * grey * step(0.1, 0.07, w) * step(-0.1, -0.06, w) * step(0.04, 0.09, u) * step(2.65, 2.62, P[:, 1]) * step(2.44, 2.47, P[:, 1])
+    belt = (J == I["root"]) * step(0.125, 0.1, segd(P, GUARD, POMMEL)) * step(0.27, 0.32, P[:, 2])
+    for much, color in ((beard, (0.2, 0.115, 0.075)), (belt, (0.16, 0.09, 0.07))):
+        k = np.where(much > 0)[0]
+        h = much[k][:, None]
+        C[k, :3] = paint[k] * (1 - h) + np.array(color) * grain[k] * h
+        C[k, 3] = 0
+
+
 extra = blade((0.14, 2.62, 0.34), (0.86, 0.12, -0.5), (0, 1, 0), I["sword"])
