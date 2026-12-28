@@ -198,9 +198,9 @@ def build(m, f, F0, ix, v, lab, B, ok, soft, tint=None, extra=None, E=None, trim
         b = len(out[0])
         out = [np.concatenate([a, z]) for a, z in zip(out, (p, nr, u, c))]
         FF = np.concatenate([FF, ff + b])
-        one = isinstance(bone, (int, np.integer))
-        J = np.concatenate([J, np.tile([bone, 0, 0, 0], (len(p), 1)) if one else np.stack([bone, 0 * bone, 0 * bone, 0 * bone], 1)])
-        WW = np.concatenate([WW, np.tile([1.0, 0, 0, 0], (len(p), 1))])
+        j, k = bone if isinstance(bone, tuple) else (np.tile([bone, 0, 0, 0], (len(p), 1)), np.tile([1.0, 0, 0, 0], (len(p), 1)))
+        J = np.concatenate([J, j])
+        WW = np.concatenate([WW, k])
     q = np.floor(WW * 255 + 0.5).astype(int)
     q[:, 0] += 255 - q.sum(1)
     J = np.where(q > 0, J, 0)
@@ -310,3 +310,21 @@ def copied(m, F0, face, E, bone, turn, sure=None):
         k = k & sure(m["P"][F0].mean(1))
     u, i = np.unique(F0[k], return_inverse=True)
     return (turn(m["P"][u], True), turn(m["N"][u], False), m["U"][u], m["C"][u], i.reshape(-1, 3), bone)
+
+
+def trunk(rings, low, high, paint, n=40):
+    """A body where there was none, behind something that hid it. `rings` are (y, x, z,
+    half width, half depth, how much of it is the higher bone's), from below."""
+    rings = np.array(rings, float)
+    y = np.linspace(rings[0, 0], rings[-1, 0], 24)
+    r = np.stack([np.interp(y, rings[:, 0], rings[:, k]) for k in range(6)], 1)
+    a = np.arange(n) / n * 2 * np.pi
+    P = np.stack([r[:, 1:2] + r[:, 3:4] * np.sin(a), np.repeat(r[:, :1], n, 1), r[:, 2:3] + r[:, 4:5] * np.cos(a)], 2).reshape(-1, 3)
+    N = np.stack([np.tile(np.sin(a), 24) / np.repeat(r[:, 3], n), 0 * P[:, 0], np.tile(np.cos(a), 24) / np.repeat(r[:, 4], n)], 1)
+    N /= np.linalg.norm(N, axis=1, keepdims=True)
+    i, j = np.meshgrid(np.arange(23), np.arange(n), indexing="ij")
+    p, q = (i * n + j).ravel(), (i * n + (j + 1) % n).ravel()
+    F = np.concatenate([np.stack([p, q, q + n], 1), np.stack([p, q + n, p + n], 1)])
+    w = np.repeat(r[:, 5], n)
+    J = np.tile([high, low, 0, 0], (len(P), 1))
+    return P, N, np.zeros((len(P), 2)), np.concatenate([paint(P), np.zeros((len(P), 1))], 1), F, (J, np.stack([w, 1 - w, 0 * w, 0 * w], 1))
