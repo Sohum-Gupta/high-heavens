@@ -30,6 +30,7 @@ label = rig.tidy(f, label, s.piece_of)
 print({b: int((label == i).sum()) for i, b in enumerate(s.B)})
 colors = np.array([colorsys.hsv_to_rgb((i * 0.382) % 1, 0.75 if i % 2 else 0.45, 1 if i % 3 else 0.75) for i in range(len(s.B))])
 glb.save(parts, *glb.write(None, m["P"], m["N"], m["U"], np.concatenate([colors[label][ix], np.zeros((len(ix), 1))], 1), F0))
-out, F, J, W = rig.build(m, f, F0, ix, v, label, s.B, s.I, s.piece_of, s.soft, s.tint, s.extra, rig.paint_of(m, god), getattr(s, "trim", None))
+more = {k: getattr(s, k, None) for k in ("tint", "extra", "trim")}
+out, F, J, W = rig.build(m, f, F0, ix, v, label, s.B, s.I, s.piece_of, s.soft, E=rig.paint_of(m, god), **more)
 glb.save(boned, *glb.write(None, *out, F, extra=dict(JOINTS_0=(J, 5121), WEIGHTS_0=(W, 5121))))
 pack(boned, f"{rig.WEB}/moving/{god}.glb", "-cc", "-kn", "-kv", "-vp", "13", "-vn", "9", "-vtf")

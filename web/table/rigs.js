@@ -7,10 +7,12 @@
 //
 //   joint   what the bone turns around
 //   way     which way an arm, a leg or a weapon points when it is at rest
+//   face    which way its face looks at rest, for a hammer or a bow
 //
 // A stance names bones. An arm, a leg or a weapon gets the direction it points
 // in, as the chest (or the hips) sees it; the others get angles in degrees:
 // around x (positive nods forward), y (positive turns to the god's left), z.
+// Six numbers say where it points and where its face looks.
 //
 // Beyond `bones` and the stances (wind, strike, follow, draw, loose, hurt, call; those
 // left out are the rest) a rig says:
@@ -21,6 +23,11 @@
 //   muzzle  [point, bone] where a shot starts that is something else; or else at the tip
 //   both    its blow also strikes a second hex (`also`)
 //   painted it has a painting of its own, figures/moving/ID.webp
+//   more    names of further stances
+//   swing   how much a piece of cloth swings, if not as usual (below 0 for one that flies up)
+//   feet    [point, bone] of the sole of each foot, for those who stand on the ground
+//   slip    how far the weapon slips through the hand along its way when it is swung
+//   string  of a bow, see createString in limbs.js
 // Bones named cape1, cape2, cloth1, hair1 and so on (more may follow the number, as in
 // cape1L) swing after the figure by themselves: those with 1 a little, the others more.
 import thor from "./rigs/thor.js";
