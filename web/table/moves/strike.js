@@ -420,7 +420,7 @@ export async function attack(t, event, { take }) {
     done = Promise.all([done, t.hits(mine, { from: i ? t.placeOf(event.also) : there, dir, color, struck: true })]);
     return t.wait(0.05);
   };
-  if (melee && hasBody(god) && (!also || god.limbs.rig.both)) await strike(t, god, { hex: event.hex, dir, aim, also, land });
+  if (melee && hasBody(god) && (!also || god.limbs.rig.both)) await strike(t, god, { hex: event.hex, dir, aim, also, second: event.also, land });
   else if (melee) await (BLOWS[also ? "blade" : style.strike] ?? BLOWS.slash)(t, god, { dir, far, aim, also, land });
   else await shoot(t, god, { dir, aim, event, land });
   await done;
