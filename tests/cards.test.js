@@ -50,14 +50,16 @@ test("Loki: Trickster works while he is disabled, but he still cannot act", () =
   assert.deepEqual(ids(s, "melee:loki"), []);
 });
 
-test("Baldr: nothing but a ranged attack damages him", () => {
+test("Baldr: melee attacks do not damage him, all else does", () => {
   let s = table([["baldr", "2,4"], ["athena", "2,5"], ["ares", "2,6"]], {
-    seat: 1, hand: ["thunderbolt"], points: 4,
+    seat: 1, hand: ["greekEarthquake"], points: 4,
   });
-  s = go(s, "melee:athena:2,4", "power:thunderbolt:2,4");
+  s = go(s, "melee:athena:2,4");
   assert.equal(s.gods.baldr.health, 8);
   s = go(s, "range:athena:2,4", "range:ares:2,5");
   assert.equal(s.gods.baldr.health, 5, "2 from Athena and 1 from Ares' splash");
+  s = go(s, "power:greekEarthquake:2,4");
+  assert.equal(s.gods.baldr.health, 2, "a power is no melee attack");
 });
 
 test("Freyr: Dancing Sword splits one attack between two hexes", () => {
@@ -133,7 +135,7 @@ test("Idunn and Asclepius may heal an enemy: their cards name no side", () => {
 test("Magni: borrows the hammer only while Thor stands", () => {
   let s = table([["magni", "2,2"], ["thor", "0,0"], ["ares", "2,4"]]);
   s = go(s, "shot:magni:2,4");
-  assert.equal(s.gods.ares.health, 4);
+  assert.equal(s.gods.ares.health, 5);
   const down = table([["magni", "2,2"], ["thor", "0,0", FALLEN], ["ares", "2,4"]]);
   assert.deepEqual(ids(down, "shot:magni"), []);
   const alone = table([["magni", "2,2"], ["ares", "2,4"]]);

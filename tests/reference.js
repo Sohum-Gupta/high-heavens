@@ -8,8 +8,8 @@
 // name: health, movement, melee, range, range power
 const PRINTED = {
   odin: [14, 2, 2, 2, 2], loki: [8, 4, 2, 2, 0], thor: [8, 4, 3, 3, 3],
-  baldr: [8, 6, 2, 1, 0], freyr: [8, 3, 2, 1, 0], tyr: [8, 3, 2, 3, 3],
-  hel: [10, 2, 1, 2, 1], heimdallr: [10, 2, 4, 1, 0], hodr: [6, 2, 1, 5, 0],
+  baldr: [8, 6, 2, 0, 0], freyr: [8, 3, 2, 1, 0], tyr: [8, 3, 2, 3, 3],
+  hel: [10, 2, 1, 2, 1], heimdallr: [10, 2, 4, 0, 0], hodr: [6, 2, 1, 5, 0],
   idunn: [8, 4, 1, 2, 1], vidar: [8, 5, 3, 0, 0], magni: [8, 4, 3, 3, 2],
   ares: [8, 3, 2, 3, 4], asclepius: [8, 3, 1, 1, 1], athena: [8, 3, 3, 3, 2],
   kronos: [14, 4, 3, 1, 0], hades: [9, 3, 3, 2, 1], apollo: [10, 2, 2, 3, 2],
@@ -337,7 +337,7 @@ function enter(t, g, hex) {
   if (t.lying[hex]?.snare) envenom(t, g, 1);
 }
 /** One hit on one thing. `from` is the attacking god, if there is one. */
-function hit(t, name, n, { from = null, far = false, pierce = false } = {}) {
+function hit(t, name, n, { from = null, melee = false, pierce = false } = {}) {
   const [what, at] = name.includes("@") ? name.split("@") : [null, name];
   if (what) return void (pile(t, at)[what] -= Math.min(n, pile(t, at)[what]));
   if (spots[at].mark === "B") {
@@ -345,7 +345,7 @@ function hit(t, name, n, { from = null, far = false, pierce = false } = {}) {
     return void (p.base = Math.max(0, p.base - n));
   }
   const g = up(t, at);
-  if (!g || (g.id === "baldr" && !far)) return;
+  if (!g || (g.id === "baldr" && melee)) return;
   const through = pierce ? n : n - g.armor;
   if (through <= 0) return;
   hurt(t, g, through);
@@ -489,16 +489,16 @@ export function play(t, id, after) {
       break;
     }
     case "move": stroll(t, g, key); break;
-    case "melee": hit(t, key, number(t, g, 2) + g.attack + t.fury, { from: g }); break;
-    case "split": for (const part of key.split("+")) { const [name, n] = part.split("="); hit(t, name, Number(n), { from: g }); } break;
+    case "melee": hit(t, key, number(t, g, 2) + g.attack + t.fury, { from: g, melee: true }); break;
+    case "split": for (const part of key.split("+")) { const [name, n] = part.split("="); hit(t, name, Number(n), { from: g, melee: true }); } break;
     case "range": case "shot": {
       let n = number(t, g, 4) + g.attack + t.fury;
       if (type === "shot") {
         t.used.add(who);
-        n += { odin: 0, thor: 1, magni: 2, hodr: 4 }[who];
+        n += { odin: 0, thor: 1, magni: 1, hodr: 4 }[who];
       }
-      hit(t, key, n, { from: g, far: true });
-      if (who === "ares" || who === "tyr") blast(t, beside[key.slice(-3)], 1, { from: g, far: true });
+      hit(t, key, n, { from: g });
+      if (who === "ares" || who === "tyr") blast(t, beside[key.slice(-3)], 1, { from: g });
       break;
     }
     case "acquire": {
