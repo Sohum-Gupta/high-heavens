@@ -110,6 +110,54 @@ def tidy(f, lab, piece_of, least=250):
     return lab
 
 
+def islands(f, lab, least=60):
+    """Small spots of one part in the middle of another belong to that other one."""
+    from scipy.sparse.csgraph import connected_components
+
+    e = edges(f)
+    for _ in range(5):
+        same = lab[e[:, 0]] == lab[e[:, 1]]
+        c = connected_components(coo_matrix((np.ones(same.sum()), e[same].T), (len(lab),) * 2), directed=False)[1]
+        small = np.bincount(c)[c] < least
+        x = e[~same & small[e[:, 0]]]
+        x = x[~small[x[:, 1]]]
+        if not len(x):
+            break
+        lab[x[:, 0]] = lab[x[:, 1]]
+    return lab
+
+
+def limb_of(name):
+    """Which limb a bone belongs to; the trunk is ""."""
+    for kind, limb in (("upper", "arm"), ("lower", "arm"), ("thigh", "leg"), ("shin", "leg")):
+        if name.startswith(kind):
+            return limb + name[len(kind):]
+    return "cape" + name[5:] if name[:4] == "cape" else ""
+
+
+def by_limb(loop, limb):
+    """Cuts the rim of a hole into one rim for each limb and one for the trunk, so that no
+    skin is spanned from an arm to a leg. Neighbours share the corners where they meet."""
+    loop = list(loop)
+    rims = []
+    while True:
+        n = len(loop)
+        ends = [k for k in range(n) if limb[loop[k]] != limb[loop[k - 1]]]
+        runs = [(a, (b - a) % n) for a, b in zip(ends, ends[1:] + ends[:1]) if limb[loop[a]]]
+        if len(ends) < 2 or not runs:
+            break
+        a, size = min(runs, key=lambda r: r[1])
+        run = [loop[(a + k) % n] for k in range(-1, size + 1)]
+        if len(set(run)) > 2:
+            rims.append(list(dict.fromkeys(run)))
+        loop = [loop[(a + size + k) % n] for k in range(n - size)]
+        if len(loop) < 3:
+            break
+    if len(set(loop)) > 2:
+        rims.append(list(dict.fromkeys(loop)))
+    return rims
+
+
 def loops(f):
     """Borders of a mesh with consistent faces, as closed rings of corners."""
     e = edges(f)
@@ -290,10 +338,15 @@ def swell(l, wv, wf, inside, most=0.035):
         stay = np.setdiff1d(np.arange(len(p)), free)
         L = umbrella(len(p), T, None).tocsr()
         p[free] = splu(L[free][:, free].tocsc()).solve(-(L[free][:, stay] @ p[stay]))
+        flat, far = p[free].copy(), 0.8 * np.linalg.norm(p[:n0] - p[:n0].mean(0), axis=1).mean()
         for _ in range(3):
             L = umbrella(len(p), all_, p).tocsr()
             M = (L.T @ L).tocsr()
             p[free] = splu((M[free][:, free] + identity(len(free)) * 1e-9).tocsc()).solve(-(M[free][:, stay] @ p[stay]))
+            # A ragged rim must not throw up a spike.
+            off = p[free] - flat
+            size = np.linalg.norm(off, axis=1, keepdims=True)
+            p[free] = flat + off * np.minimum(1, far / np.maximum(size, 1e-9))
             # Never out of the skin that the figure had.
             p[free] = inside(p[free], 0.004)
     return p[: len(q)], T, fnv(p, all_)[: len(q)]
@@ -390,6 +443,9 @@ def build(m, f, F0, ix, v, lab, B, I, piece_of, soft, tint=None, extra=None, E=N
                 if len(l) > 7:
                     wv[l] = wv[l] / 2 + (wv[np.roll(l, 1)] + wv[np.roll(l, -1)]) / 4
         P2 = wv[c2w]
+        # A hole that runs along an arm, the coat and a leg is closed for each by itself.
+        limb = np.array([limb_of(b) for b in B])[wl]
+        rims = [np.array(rim) for l in rims for rim in by_limb(l, limb)]
         for l in rims:
             caps += 1
             base = n + sum(len(a) for a in aP)

@@ -42,6 +42,7 @@ for k in S:
 seeds = {I[k]: s for k, s in S.items()}
 
 piece_of = np.array([1 if b == "spear" else 0 for b in B])
+apart = []
 soft = dict(
     root=0.13,
     chest=0.12,

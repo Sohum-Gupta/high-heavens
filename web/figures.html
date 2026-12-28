@@ -33,6 +33,7 @@
     for (const { userData: { limbs } } of scene.children) {
       if (!limbs) continue;
       await limbs.to(async (_, step) => step(1), stance, 0);
+      if (limbs.rig.sheathed) limbs.arm(limbs.rig[stance]?.weapon);
       limbs.tick(0.016, 0, new THREE.Vector3(), 0, { calm: true });
     }
     renderer.render(scene, camera); document.title = "ready"; });
