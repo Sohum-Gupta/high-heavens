@@ -7,7 +7,7 @@ Sources, strongest first: photos of the printed cards, the 2014 rulebook, the pu
 ## Which cards
 
 - Thor hits for 1 more, Vidar has range 0, and Ensorcel disables, moves 1 and gives 2 poison to any god (printed cards; the 2013 cards differ).
-- Magni still hits for 2 more, because only his 2013 card could be read. The printed Thor was lowered from 2 to 1, so Magni may have been too.
+- Magni hits for 1 more, and Baldr and Heimdallr have range 0 (printed cards, seen in a [filmed game](https://www.youtube.com/watch?v=Lcs9eO2bNSc&t=6664s); the 2013 cards differ).
 - Sickle of Kronos exists in print. We gave it the place of the second Thunderbolt. That is a guess.
 
 ## Our own rule
@@ -28,7 +28,7 @@ Sources, strongest first: photos of the printed cards, the 2014 rulebook, the pu
 - Attack bonuses and Berserk also count for a power of 0 (rulebook p. 1: a bonus raises both melee and range damage). So Artemis can then hit in melee, and Loki and Hodr at range. A god with a printed range of 0 or 1 still has no ranged attack (rulebook p. 3).
 - Loki may raise movement, melee power, range or range power. Health would do nothing, and so would any of them once his player has no action left, so it is not offered then.
 - A god next to its target may still use its ranged attack.
-- Baldr is damaged only by ranged attacks and their splashes. Powers do nothing to him. Poison still works.
+- Only melee attacks do not damage Baldr (printed card, same film). Powers, Vidar's Vengeance and poison do. The 2013 card said that only ranged attacks hurt him.
 - Everything in one attack lands, even if Vidar fells the attacker halfway.
 - Vidar strikes back once in each player's turn, also as he falls, also while disabled, and also at a friend. He does not strike back when armor stopped all the damage, or at a power, which has no attacker.
 - Freyr may split his damage unevenly, but each of the two hexes gets at least 1.

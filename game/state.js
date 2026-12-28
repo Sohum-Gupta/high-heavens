@@ -286,7 +286,7 @@ export function addPoison(s, god, wanted) {
 
 /**
  * Deal damage to one target. `how.by` is the attacking god's id, if a god did
- * it; `ranged` marks a ranged attack; `pierce` ignores armor. Returns what got
+ * it; `melee` marks a melee attack; `pierce` ignores armor. Returns what got
  * through.
  */
 export function damage(s, target, amount, how = {}) {
