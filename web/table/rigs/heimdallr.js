@@ -22,9 +22,11 @@ export default {
   sheathed: "hilt",
   tip: [1.1, 2.755, -0.22],
   middle: [0.7, 2.7, 0.02],
-  muzzle: [[0.42, 2.9, 0.22], "lowerL"],
   wide: 0.05,
   more: {
+    // He takes a deep breath, and blows the horn.
+    breath: { chest: [-14, -8, 0], head: [-10, 0, 0] },
+    blow: { chest: [8, 6, 0], head: [-6, 0, 0] },
     // His hand goes to the belt.
     grasp: {
       chest: [6, 8, 0], head: [10, 0, 0], upperR: [-0.45, -0.6, 0.55], lowerR: [0.55, -0.35, 0.6], weapon: [-0.5, -0.8, 0.1],
@@ -41,9 +43,6 @@ export default {
     thighL: [0.12, -0.78, 0.6], shinL: [0, -0.98, -0.15], thighR: [-0.12, -0.9, -0.4], shinR: [0, -0.9, -0.42],
   },
   follow: { chest: [20, 44, 0], upperR: [0.1, -0.3, 0.92], lowerR: [0.45, -0.25, 0.85], weapon: [0.85, -0.15, 0.5] },
-  // He takes a deep breath, and blows.
-  draw: { chest: [-10, -8, 0], head: [-8, 0, 0] },
-  loose: { chest: [10, 6, 0], head: [2, 0, 0] },
   hurt: { chest: [-16, -10, 4], head: [-10, -8, -6], thighL: [0.1, -0.9, 0.2] },
   call: { chest: [-8, 0, 0], head: [-6, 0, 0] },
 };
