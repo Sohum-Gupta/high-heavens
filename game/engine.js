@@ -295,12 +295,12 @@ const perform = {
   melee(s, { god, hex, hits }) {
     const also = hits[1] && { also: hits[1].target.hex };
     log(s, "attack", { god, hex, how: "melee", ...also });
-    for (const { target, power } of hits) damage(s, target, power, { by: god });
+    for (const { target, power } of hits) damage(s, target, power, { by: god, melee: true });
   },
   range(s, { god, hex, hits: [{ target, power }], shot }) {
     if (shot) s.turn.used.push(god);
     log(s, "attack", { god, hex, how: "range", ...(shot && { shot }) });
-    damage(s, target, power, { by: god, ranged: true });
+    damage(s, target, power, { by: god });
     CARDS[god].onRange?.(s, s.gods[god], target);
   },
   acquire(s, { god: id, hex, ...take }) {
