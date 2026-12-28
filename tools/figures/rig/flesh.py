@@ -328,3 +328,33 @@ def trunk(rings, low, high, paint, n=40):
     w = np.repeat(r[:, 5], n)
     J = np.tile([high, low, 0, 0], (len(P), 1))
     return P, N, np.zeros((len(P), 2)), np.concatenate([paint(P), np.zeros((len(P), 1))], 1), F, (J, np.stack([w, 1 - w, 0 * w, 0 * w], 1))
+
+
+def sleeve(line, color, bone, n=18):
+    """A round piece of limb along a line of (x, y, z, radius) places, closed at both ends:
+    for an elbow or a wrist that was hidden in what the limb lay on."""
+    line = np.array(line, float)
+    along = np.r_[0, np.cumsum(np.linalg.norm(np.diff(line[:, :3], axis=0), axis=1))]
+    s = np.linspace(0, along[-1], 14)
+    q = np.stack([np.interp(s, along, line[:, k]) for k in range(4)], 1)
+    way = np.gradient(q[:, :3], axis=0)
+    way /= np.linalg.norm(way, axis=1, keepdims=True)
+    a = np.sin(np.radians([90, 72, 54, 36, 18]))
+    b = np.cos(np.radians([90, 72, 54, 36, 18]))
+    rings = [(q[0, :3] - way[0] * q[0, 3] * u, q[0, 3] * w + 1e-4, way[0]) for u, w in zip(a, b)]
+    rings += [(p[:3], p[3], d) for p, d in zip(q, way)]
+    rings += [(q[-1, :3] + way[-1] * q[-1, 3] * u, q[-1, 3] * w + 1e-4, way[-1]) for u, w in zip(a[::-1], b[::-1])]
+    up = np.array([0.0, 0, 1]) if abs(way[0][2]) < 0.8 else np.array([1.0, 0, 0])
+    g = np.arange(n) / n * 2 * np.pi
+    P = []
+    for c, r, d in rings:
+        i = np.cross(d, up)
+        i /= np.linalg.norm(i)
+        j = np.cross(d, i)
+        P.append(c + r * (np.cos(g)[:, None] * i + np.sin(g)[:, None] * j))
+    k = len(rings)
+    i, j = np.meshgrid(np.arange(k - 1), np.arange(n), indexing="ij")
+    p, o = (i * n + j).ravel(), (i * n + (j + 1) % n).ravel()
+    F = np.concatenate([np.stack([p, o, o + n], 1), np.stack([p, o + n, p + n], 1)])
+    P = np.concatenate(P)
+    return P, fnv(P, F), np.zeros((len(P), 2)), np.tile([*color, 0.0], (len(P), 1)), F, bone
