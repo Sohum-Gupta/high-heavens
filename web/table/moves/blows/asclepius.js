@@ -1,5 +1,5 @@
 import { easeIn, easeOut, vec } from "../../effects.js";
-import { carry, home, lift, limb, reach, touchOf, trail } from "../bodies.js";
+import { carry, home, limb, reach, trail } from "../bodies.js";
 
 /** He only holds out the staff. The serpent on it does the rest. */
 export default async function (t, god, { hex, dir, aim, land }) {
@@ -22,43 +22,4 @@ export default async function (t, god, { hex, dir, aim, land }) {
   await t.wait(0.18);
   cut();
   home(t, god, 0.5, 0.05);
-}
-
-/** The flame leaps from his palm. */
-export async function shoot(t, god, { hex, dir, aim, shot, special, arrive, land, ready }) {
-  const { limbs, style } = god;
-  const color = shot.color ?? style.color;
-  const palm = () => t.pointOf(god, limbs.where(limbs.rig.middle, "weapon"));
-  const mine = (god.planted = {});
-  t.face(god, dir, 0.2, 0.94);
-  t.pose(god, { bx: -dir.x * 0.08, bz: -dir.z * 0.08, squash: 0.03 }, 0.3);
-  await Promise.all([limb(t, god, "draw", 0.32), ready(palm)]);
-  t.pose(god, { bx: dir.x * 0.1, bz: dir.z * 0.1, squash: 0 }, 0.13);
-  await limb(t, god, "loose", 0.14, { how: easeIn });
-  const from = palm();
-  const thing = t.weaponOf(god);
-  limbs.arm(false);
-  t.sound("shoot", { key: "spear", at: from });
-  t.flare(from, color, 0.7, 0.2);
-  const { touch } = touchOf(t, { hex, aim, from });
-  // It burns down on the way, until only light is left.
-  await t.missile(from, touch, { color, thing, arc: 0.5, wide: special ? 0.2 : 0.14, big: 0.15, trail: 5, spin: (one, n) => one.scale.setScalar(1 - n * 0.55) });
-  thing.traverse((part) => part.isMesh && part.material.dispose());
-  arrive(touch);
-  const landed = land({ at: touch });
-  (async () => {
-    t.pose(god, { bx: 0, bz: 0 }, 0.4);
-    limb(t, god, "call", 0.3);
-    await t.wait(0.3);
-    // A new one is kindled.
-    if (!god.fallen) t.gather(palm(), { count: 30, color, seconds: 0.26, big: 0.08 });
-    await t.wait(0.26);
-    limbs.arm(true);
-    if (!god.fallen) {
-      t.flare(palm(), color, 0.6, 0.25);
-      limb(t, god, "rest", 0.5);
-    }
-    lift(t, god, mine);
-  })();
-  return landed;
 }

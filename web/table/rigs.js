@@ -26,6 +26,8 @@
 //   more    names of further stances
 //   swing   how much a piece of cloth swings, if not as usual (below 0 for one that flies up)
 //   feet    [point, bone] of the sole of each foot, for those who stand on the ground
+//   raise   the line around which the chest lifts the blow, for one who strikes sideways
+//   bends   how far a blow may be lifted or lowered (0.75 as a rule)
 //   slip    how far the weapon slips through the hand along its way when it is swung
 //   string  of a bow, see createString in limbs.js
 // Bones named cape1, cape2, cloth1, hair1 and so on (more may follow the number, as in
