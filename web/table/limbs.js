@@ -18,7 +18,7 @@ const ease = (n) => n * n * (3 - 2 * n);
 /** The turns of all bones for a stance, each against the bone it hangs on. */
 function turnsOf(bones, stance) {
   const full = []; // as the chest or the hips see it
-  return bones.map(({ name, way, face, parent }, i) => {
+  const all = bones.map(({ name, way, face, parent }, i) => {
     const want = stance[name];
     // The chest itself does not count: what hangs on it is told as it sees it.
     const held = parent >= 0 && bones[parent].way ? full[parent] : new THREE.Quaternion();
@@ -33,6 +33,8 @@ function turnsOf(bones, stance) {
     full[i] = held.clone().multiply(turn);
     return turn;
   });
+  // A spear may slide through the hand, towards its point.
+  return Object.assign(all, { slide: stance.slide ?? 0 });
 }
 
 /**
@@ -71,6 +73,8 @@ function createString({ string: { ends, nock, flex = 0, slack = false } }, at) {
   });
 }
 
+const STANCES = ["wind", "strike", "follow", "draw", "loose", "hurt", "call"];
+
 /** A body for a god, or null when it is one solid piece. */
 export function createLimbs(id) {
   const rig = RIGS[id];
@@ -80,15 +84,17 @@ export function createLimbs(id) {
     parent: rig.bones.findIndex((other) => other.name === on),
   }));
   const at = Object.fromEntries(bones.map(({ name }, i) => [name, i]));
-  const still = bones.map(() => new THREE.Quaternion());
-  const stances = { rest: still, ...Object.fromEntries([...new Set(["wind", "strike", "follow", "draw", "loose", "hurt", "call", ...(rig.more ?? [])])].map((name) => [name, turnsOf(bones, rig[name] ?? {})])) };
-  const now = still.map((turn) => turn.clone());
+  const still = Object.assign(bones.map(() => new THREE.Quaternion()), { slide: 0 });
+  const stances = { rest: still, ...Object.fromEntries(STANCES.map((name) => [name, turnsOf(bones, rig[name] ?? {})])) };
+  for (const [name, turns] of Object.entries(rig.more ?? {})) stances[name] = turnsOf(bones, turns);
+  const copy = (turns) => Object.assign(turns.map((turn) => turn.clone()), { slide: turns.slide });
+  const now = copy(still);
   const holds = bones.map(() => new THREE.Matrix4());
   /** What the shader gets: the same, in the measure of the packed model. */
   const uniform = { value: bones.map(() => new THREE.Matrix4()) };
   const fit = new THREE.Matrix4();
   const unfit = new THREE.Matrix4();
-  let armed = 1; // 0 while the weapon is not in the hand
+  let armed = rig.sheathed ? 0 : 1; // 0 while the weapon is not in the hand
   let move = null;
   const cord = rig.string && createString(rig, at);
   const cape = { x: 0, z: 0, vx: 0, vz: 0, seen: null, speed: new THREE.Vector3(), yaw: 0 };
@@ -124,6 +130,7 @@ export function createLimbs(id) {
         const far = ease(Math.min(1, 1.6 * Math.acos(Math.min(1, Math.abs(turns[i].w)))));
         one.multiply(back.makeTranslation(...a.copy(bones[i].way).multiplyScalar(rig.slip * far)));
       }
+      if (i === at.weapon && turns.slide) one.multiply(there.makeTranslation(a.copy(bones[i].way).multiplyScalar(turns.slide)));
       if (parent < 0) out[i].copy(one);
       else out[i].multiplyMatrices(out[parent], one);
     });
@@ -142,7 +149,10 @@ export function createLimbs(id) {
     get armed() {
       return armed > 0;
     },
-    /** Takes the weapon out of the hand, or puts it back. */
+    /**
+     * Takes the weapon out of the hand, or puts it back. One that is `sheathed` is
+     * drawn and put away: while it is in the hand, that other bone is not seen.
+     */
     arm: (yes) => (armed = yes ? 1 : 0),
     /** The string of a bow, for those who have one (see createString). */
     cord,
@@ -157,14 +167,16 @@ export function createLimbs(id) {
      */
     to(run, stance, seconds, { keep = false, how = ease } = {}) {
       const end = typeof stance === "string" ? stances[stance] : stance;
-      const named = typeof stance === "string" ? rig[stance] : null;
+      const named = typeof stance === "string" ? (rig[stance] ?? rig.more?.[stance]) : null;
       // On the way a bone turns as the whole figure sees it, not as the bone it
       // hangs on does: so a spear that points at the enemy keeps pointing there.
       const from = wholly(now);
       const goal = wholly(end);
       const mine = (move = {});
+      const slid = now.slide;
       return run(seconds, (n) => {
         if (move !== mine) return;
+        now.slide = slid + ((end.slide ?? 0) - slid) * n;
         now.forEach((turn, i) => {
           const { parent, name } = bones[i];
           if (!(keep && named && !named[name])) {
@@ -187,15 +199,16 @@ export function createLimbs(id) {
     },
     /** Back to rest after a move that was cut short. */
     settle(run) {
-      armed = 1;
+      armed = rig.sheathed ? 0 : 1;
       cord?.reset();
-      if (now.some((turn) => Math.abs(turn.w) < 0.9999)) limbs.to(run, "rest", 0.3);
+      if (now.slide || now.some((turn) => Math.abs(turn.w) < 0.9999)) limbs.to(run, "rest", 0.3);
     },
     /** Lets everything hang as the painting has it, at once. */
     still() {
       move = null;
-      armed = 1;
+      armed = rig.sheathed ? 0 : 1;
       cord?.reset();
+      now.slide = 0;
       now.forEach((turn) => turn.identity());
     },
     /**
@@ -203,7 +216,7 @@ export function createLimbs(id) {
      * chest with it.
      */
     lifted(stance, angle) {
-      const turns = stances[stance].map((turn) => turn.clone());
+      const turns = copy(stances[stance]);
       if (rig.raise) {
         turns[at.chest].premultiply(q.setFromAxisAngle(a.set(...rig.raise).normalize(), -angle));
         return turns;
@@ -263,7 +276,7 @@ export function createLimbs(id) {
       hang(now, holds, (i) => (small[i] ? extra.setFromEuler(small[i]()) : extra.identity()));
       cord?.place(holds);
       holds.forEach((hold, i) => {
-        if (i === at.weapon && !armed) there.makeScale(0, 0, 0).setPosition(bones[i].joint);
+        if (armed ? i === at[rig.sheathed] : i === at.weapon) there.makeScale(0, 0, 0).setPosition(bones[i].joint);
         else there.identity();
         uniform.value[i].multiplyMatrices(unfit, back.multiplyMatrices(hold, there)).multiply(fit);
       });

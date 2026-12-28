@@ -21,15 +21,17 @@
 //   middle  what the weapon turns around in the air
 //   throws  the weapon itself is what it shoots; `middle` is needed then
 //   muzzle  [point, bone] where a shot starts that is something else; or else at the tip
+//   sheathed the bone that is seen while the weapon is not drawn (limbs.arm(true) draws it)
+//   more    { name: stance }, stances that only this god has
 //   both    its blow also strikes a second hex (`also`)
 //   painted it has a painting of its own, figures/moving/ID.webp
-//   more    names of further stances
 //   swing   how much a piece of cloth swings, if not as usual (below 0 for one that flies up)
 //   feet    [point, bone] of the sole of each foot, for those who stand on the ground
 //   raise   the line around which the chest lifts the blow, for one who strikes sideways
 //   bends   how far a blow may be lifted or lowered (0.75 as a rule)
 //   slip    how far the weapon slips through the hand along its way when it is swung
 //   string  of a bow, see createString in limbs.js
+// A stance may have `slide`: how far a spear slides through the hand, towards its point.
 // Bones named cape1, cape2, cloth1, hair1 and so on (more may follow the number, as in
 // cape1L) swing after the figure by themselves: those with 1 a little, the others more.
 import thor from "./rigs/thor.js";

@@ -21,7 +21,6 @@ export default {
   /** The knob of his staff, between the wings. */
   tip: [-0.7, 2.41, 0.14],
   wide: 0.12,
-  more: ["back"],
   wind: {
     cape1: [-6, 0, 0], cape2: [-8, 0, 0],
     chest: [-10, -30, 0], head: [6, 26, 0], upperR: [-0.7, 0.65, -0.35], lowerR: [-0.1, 0.8, -0.55], weapon: [-0.1, 0.35, -0.93],
@@ -32,11 +31,13 @@ export default {
     chest: [18, 32, 0], head: [-10, -24, 0], upperR: [-0.45, 0.1, 0.88], lowerR: [-0.35, 0.05, 0.93], weapon: [-0.4, 0.1, 0.9],
     upperL: [0.3, 0.36, 0.06], lowerL: [0.4, 0.2, 0.05], thighR: [-0.05, -0.8, -0.6], shinR: [-0.05, -0.55, -0.83], thighL: [0.05, -0.65, 0.75], shinL: [0, -0.98, -0.15],
   },
-  /** The same from the other side, with the back of the hand. */
-  back: {
-    cape1: [-6, 0, 0], cape2: [-8, 0, 0],
-    chest: [12, 50, 0], head: [-6, -40, 0], upperR: [0.2, 0.05, 0.95], lowerR: [0.65, 0.2, 0.7], weapon: [0.9, 0.35, 0.2],
-    upperL: [0.3, 0.36, 0.06], lowerL: [0.4, 0.2, 0.05], thighR: [-0.05, -0.85, -0.5], shinR: [-0.05, -0.65, -0.75], thighL: [0.05, -0.55, 0.82], shinL: [0, -0.95, -0.3],
+  more: {
+    /** The same from the other side, with the back of the hand. */
+    back: {
+      cape1: [-6, 0, 0], cape2: [-8, 0, 0],
+      chest: [12, 50, 0], head: [-6, -40, 0], upperR: [0.2, 0.05, 0.95], lowerR: [0.65, 0.2, 0.7], weapon: [0.9, 0.35, 0.2],
+      upperL: [0.3, 0.36, 0.06], lowerL: [0.4, 0.2, 0.05], thighR: [-0.05, -0.85, -0.5], shinR: [-0.05, -0.65, -0.75], thighL: [0.05, -0.55, 0.82], shinL: [0, -0.95, -0.3],
+    },
   },
   follow: { cape1: [-6, 0, 0], cape2: [-8, 0, 0], chest: [22, 44, 0], upperR: [-0.3, -0.1, 0.93], lowerR: [-0.05, -0.2, 0.96], weapon: [0.1, -0.2, 0.95] },
   draw: {

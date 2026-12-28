@@ -2,6 +2,7 @@
 // are taken with `take` where they belong to the picture; the rest follow.
 import { easeIn, easeOut, smooth, spread, vec } from "../effects.js";
 import { shade } from "./arrivals.js";
+import { hasBody, limb } from "./bodies.js";
 
 const chest = (god, up = 0.85) => god.node.position.clone().setY(god.node.position.y + god.lift + up);
 const ground = (god) => god.node.position.clone().setY(god.node.position.y);
@@ -285,6 +286,7 @@ export const abilities = {
     const home = t.homeOf(god.seat).at;
     t.sound("gjallerhorn");
     t.face(god, home.clone().sub(at).normalize());
+    if (hasBody(god)) limb(t, god, "breath", 0.16).then(() => limb(t, god, "blow", 0.3));
     t.pose(god, { squash: -0.1, y: 0.1 }, 0.2);
     for (let i = 0; i < 4; i++) {
       t.wave(at.clone().setY(god.lift + 1.1), 0xffd98a, 4.5, 1);
@@ -293,6 +295,7 @@ export const abilities = {
       await t.run(0.2);
     }
     t.rest(god, 0.3);
+    if (hasBody(god)) limb(t, god, "rest", 0.5);
     t.bifrost(home, 1.1);
     for (const e of mends) await t.act(e);
   },
