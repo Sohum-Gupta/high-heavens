@@ -38,10 +38,15 @@ def fix(lab):
     handle = d((-0.17, 1.46, -0.74), (0.17, 2.0, -0.85))
     fist = d((0.1, 1.84, -0.88), (0.08, 1.86, -0.85)) < 0.135
     lab[(handle < 0.066) & ~fist & np.isin(lab, [I["lowerL"], I["cloth1"]])] = I["weapon"]
+    up = np.array((0.34, 0.54, -0.11)) / 0.647
+    p = v - (0.1, 1.86, -0.82)
+    head = (p @ up > 0.085) & (np.linalg.norm(p - np.outer(p @ up, up), axis=1) < 0.15) & (y > 1.93)
+    lab[head & (lab == I["lowerL"])] = I["weapon"]
     lab = only(v, lab, I["tongs"], z > 0.3)
-    return only(v, lab, I["weapon"], (handle < 0.075) | (y > 1.97))
+    return only(v, lab, I["weapon"], (handle < 0.075) | head)
 
 
+apart = []
 piece_of = np.array([{"weapon": 1, "tongs": 2}.get(b, 0) for b in B])
 soft = dict(root=0.14, chest=0.12, head=0.05, upperR=0.06, lowerR=0.05, weapon=0.01, tongs=0.01, upperL=0.07, lowerL=0.05, thighR=0.13, shinR=0.05, thighL=0.14, shinL=0.06, cloth1=0.18)
 extra = [rod((-0.12, 1.54, -0.757), (0.16, 1.985, -0.846), 0.04, (0.36, 0.2, 0.08), I["weapon"])]

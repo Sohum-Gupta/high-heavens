@@ -204,6 +204,10 @@ export function createLimbs(id) {
      */
     lifted(stance, angle) {
       const turns = stances[stance].map((turn) => turn.clone());
+      if (rig.raise) {
+        turns[at.chest].premultiply(q.setFromAxisAngle(a.set(...rig.raise).normalize(), -angle));
+        return turns;
+      }
       let arm = at[hits];
       while (bones[arm].parent >= 0 && !bones[arm].name.startsWith("upper")) arm = bones[arm].parent;
       if (!bones[arm].name.startsWith("upper")) arm = at[hits]; // it is in no hand

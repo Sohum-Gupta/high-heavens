@@ -29,5 +29,6 @@ S["shinL"] = (y < 0.45) & (z < -0.12) & ~low
 S["shinR"] = (y < 0.45) & (z > 0.18)
 seeds = {I[k]: s for k, s in S.items()}
 
+apart = [(I[a], I[b]) for a, b in (("head", "upperR"), ("head", "upperL"))]
 piece_of = np.array([{"staff": 1, "neck": 1, "fang": 1, "weapon": 2}.get(b, 0) for b in B])
 soft = dict(root=0.16, chest=0.12, head=0.05, upperR=0.06, lowerR=0.05, staff=0.02, neck=0.05, fang=0.04, upperL=0.07, lowerL=0.05, weapon=0.01, thighR=0.2, shinR=0.18, thighL=0.2, shinL=0.18)

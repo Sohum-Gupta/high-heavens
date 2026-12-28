@@ -3,6 +3,7 @@ The lion's skin is a piece of its own, so that it can swing."""
 
 import sys
 from rig import *
+from scipy.spatial import cKDTree
 
 B = ["root", "chest", "head", "upperR", "lowerR", "upperL", "lowerL", "thighR", "shinR", "thighL", "shinL", "cloth1", "cape1", "cape2"]
 I = {k: i for i, k in enumerate(B)}
@@ -28,13 +29,24 @@ S["cape1"] |= (x > 0.28) & (z < -0.12) & (y > 1.35) & (y < 2.1)
 S["cape2"] = (z < -0.2) & (y > 0.36) & (y < 1.0) & (x > -0.08) & (x < 0.4)
 seeds = {I[k]: s for k, s in S.items()}
 
+apart = [(I["thighR"], I["thighL"])]
 piece_of = np.array([1 if b.startswith("cape") or b == "head" else 0 for b in B])
 soft = dict(root=0.14, chest=0.12, head=0.12, upperR=0.07, lowerR=0.05, upperL=0.07, lowerL=0.05, thighR=0.12, shinR=0.06, thighL=0.12, shinL=0.06, cloth1=0.12, cape1=0.22, cape2=0.22)
 
 
 def tint(P, N, C, J, E):
-    # Behind the lion's skin he has skin of his own.
-    for names in (["upperR", "chest"], ["upperL", "chest"], ["thighR"], ["thighL"]):
-        here = np.isin(J, [I[k] for k in names]) & (P[:, 2] < 0.16)
-        skin = (E[:, 0] > E[:, 2] * 1.7) & (E[:, 0] > 0.42) & (E[:, 1] < E[:, 0] * 0.72)
-        recolor(P, C, E, here & ~skin, here & skin)
+    # Behind the lion's skin he has skin of his own, and his cloth goes round.
+    new = cKDTree(v).query(P)[0] > 0.004
+    hid = cKDTree(P[new]).query(P)[0] < 0.035
+    red = E[:, 0] > E[:, 1] * 2.6
+    skin = (E[:, 0] > E[:, 2] * 1.7) & (E[:, 0] > 0.42) & (E[:, 1] < E[:, 0] * 0.72) & ~red
+    low = P[:, 1] < 1.5
+    for names in (["upperR"], ["upperL"], ["chest", "root"]):
+        here = np.isin(J, [I[k] for k in names]) & ~low
+        recolor(P, C, E, here & hid & ~skin, here & ~hid & skin & (P[:, 2] < 0.25), 0.95)
+    here = (J == I["root"]) & low
+    recolor(P, C, E, here & hid & ~red, here & ~hid & red & (E[:, 0] > 0.2), 0.9)
+
+
+# A round shoulder under the lion's skin, for when the arm comes forward.
+extra = [ball((-0.36, 2.17, -0.2), 0.14, (0.72, 0.47, 0.3), I["upperR"])]

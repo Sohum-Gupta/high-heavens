@@ -50,5 +50,6 @@ def fix(lab):
     return lab
 
 
+apart = [(I[a], I[b]) for a, b in (("head", "upperR"), ("chest", "thighL"), ("thighR", "shinL"), ("upperR", "cape1"))]
 piece_of = np.array([{"weapon": 1}.get(b, 0) for b in B])
 soft = dict(root=0.12, chest=0.1, head=0.05, upperR=0.07, lowerR=0.05, weapon=0.01, upperL=0.07, lowerL=0.05, thighR=0.1, shinR=0.05, thighL=0.1, shinL=0.05, cape1=0.18, cape2=0.18)

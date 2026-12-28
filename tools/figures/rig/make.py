@@ -28,7 +28,7 @@ m, v, ix, f, F0, vn = s.m, s.v, s.ix, s.f, s.F0, s.vn
 label = rig.smooth_labels(f, rig.segment(v, f, vn, s.seeds), len(s.B))
 if hasattr(s, "fix"):
     label = s.fix(label)
-label = rig.tidy(f, label, s.piece_of)
+label = rig.tidy(f, label, s.piece_of, getattr(s, "least", 250))
 print({b: int((label == i).sum()) for i, b in enumerate(s.B)})
 colors = np.array([colorsys.hsv_to_rgb((i * 0.382) % 1, 0.75 if i % 2 else 0.45, 1 if i % 3 else 0.75) for i in range(len(s.B))])
 on = dict(PARENT, **getattr(s, "on", {}))

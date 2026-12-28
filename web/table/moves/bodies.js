@@ -142,7 +142,7 @@ export async function cast(t, god, { hex, dir, aim, ready }) {
 }
 
 /** Which way something points at the end of its flight (see `missile`). */
-function landing(from, to, arc) {
+export function landing(from, to, arc) {
   const way = arcOf(from, to, arc * Math.min(1, from.distanceTo(to) / 4));
   return to.clone().sub(way(0.96, vec())).normalize();
 }

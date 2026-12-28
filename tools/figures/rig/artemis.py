@@ -3,6 +3,7 @@ Bow, arrow, string and quiver are pieces of their own."""
 
 import sys
 from rig import *
+from scipy.spatial import cKDTree
 
 B = ["root", "chest", "head", "upperL", "lowerL", "bow", "bowU", "bowD", "string1", "string", "string2", "upperR", "lowerR", "weapon", "thighR", "shinR", "thighL", "shinL", "cloth1", "quiver", "hair1", "hair2"]
 I = {k: i for i, k in enumerate(B)}
@@ -50,27 +51,47 @@ def fix(lab):
     return lab
 
 
+apart = [(I[a], I[b]) for a, b in (("chest", "lowerR"), ("upperL", "upperR"))]
 piece_of = np.array([{"bow": 1, "bowU": 1, "bowD": 1, "weapon": 2, "quiver": 4, "hair1": 5, "hair2": 5, "head": 5}.get(b, 0) for b in B])
 soft = dict(root=0.1, chest=0.08, head=0.05, upperR=0.05, lowerR=0.04, bow=0.12, bowU=0.12, bowD=0.12, weapon=0.01, quiver=0.02, upperL=0.05, lowerL=0.04, thighR=0.08, shinR=0.05, thighL=0.08, shinL=0.05, cloth1=0.12, hair1=0.12, hair2=0.15)
 UP, NOCK, DOWN = (-0.205, 3.15, -0.03), (-0.315, 2.15, -0.06), (-0.195, 1.24, -0.03)
 
 
-def trim(P, J):
+def tint(P, N, C, J, E):
     # The painted string stiffens with bow and hand. A new one, which can snap, takes its place.
-    p = P[:, 1]
-    old = (segd(P, UP, (-0.305, 2.27, -0.06)) < 0.03) & (p > 2.27) & (p < 3.12) & np.isin(J, [I[k] for k in ("bow", "bowU", "lowerR")])
-    print("  old string", old.sum())
-    P[old & (p > 2.7)] = UP
-    P[old & (p <= 2.7)] = NOCK
+    was = P.copy()
+    p, pale = P[:, 1], E.min(1) > 0.38
+    old = (segd(P, UP, (-0.305, 2.27, -0.06)) < 0.03) & (p > 2.25) & (p < 3.12) & (pale | (p > 2.6))
     low = (segd(P, NOCK, (-0.27, 1.97, -0.05)) < 0.03) & (p < 2.09) & (J == I["lowerR"])
-    print("  below", low.sum())
-    P[low] = NOCK
+    crown = old & (J == I["head"])
+    P[old & (p > 2.7)] = UP
+    P[old & (p <= 2.7) | low] = NOCK
+    rest = (J == I["head"]) & ~crown
+    P[crown] = P[rest][cKDTree(P[rest]).query(was[crown])[1]]
+    # Where the skirt and a leg leaned on the quiver it is round and blue, too.
+    a, w = np.array((-0.42, 1.42, -0.47)), np.array((0.59, -0.78, -0.02)) / 0.978
+    far = (was - a) @ w
+    out = was - a - np.outer(far, w)
+    r = np.linalg.norm(out, axis=1)
+    here = (J == I["quiver"]) & (far > 0.3) & (far < 0.95)
+    wide = 0.112 - 0.047 * far
+    big = here & (r > wide)
+    P[big] -= (out * (1 - wide / (r + 1e-9))[:, None])[big]
+    blue = E[:, 2] > E[:, 0] * 1.3
+    recolor(P, C, E, here & (far < 0.55) & ~blue, here & blue, 1)
+    # And what leaned on it has no paint of the quiver.
+    near = (r < 0.24) & (far > 0.1)
+    leg = np.isin(J, [I["thighR"], I["shinR"]])
+    gold = (E[:, 2] < E[:, 0] * 0.5) & (E[:, 1] > E[:, 0] * 0.55)
+    odd = gold | (E[:, 2] > E[:, 0])
+    recolor(P, C, E, leg & near & odd, leg & ~odd & (E[:, 0] > 0.55), 0.92)
+    print("  old string", old.sum(), low.sum())
 
 
-GOLD = (0.72, 0.5, 0.1)
+GOLD = (0.85, 0.61, 0.15)
 extra = [
     rod((-0.29, 2.152, -0.047), (0.74, 2.257, 0.257), 0.0135, (0.8, 0.78, 0.72), I["weapon"]),
     # The end of the bow that the skirt hides.
-    tube([(0.1, 1.53, 0.095), (0.04, 1.45, 0.075), (-0.04, 1.375, 0.04), (-0.13, 1.29, 0.0), (-0.195, 1.235, -0.03), (-0.21, 1.17, -0.035), (-0.19, 1.1, -0.03)], [0.034, 0.034, 0.032, 0.028, 0.024, 0.016, 0.004], GOLD, I["bowD"]),
+    tube([(0.152, 1.564, 0.106), (0.103, 1.494, 0.089), (0.045, 1.42, 0.066), (-0.04, 1.345, 0.035), (-0.13, 1.28, 0.0), (-0.195, 1.23, -0.03), (-0.215, 1.17, -0.035), (-0.19, 1.1, -0.03)], [0.024, 0.032, 0.032, 0.03, 0.027, 0.022, 0.015, 0.004], GOLD, I["bowD"]),
     tube([UP, NOCK, DOWN], 0.0085, (0.86, 0.82, 0.74), [I["string1"], I["string"], I["string2"]], n=7),
 ]

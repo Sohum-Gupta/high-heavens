@@ -555,6 +555,16 @@ def tube(points, radii, colors, bones, n=12, uv=(0, 0)):
     return P, N, np.tile(uv, (len(P), 1)).astype(float), C, np.concatenate(F), np.repeat(np.broadcast_to(bones, k), n)
 
 
+def ball(at, r, color, bone, n=16):
+    """A round lump of flesh, for a joint that was never modelled."""
+    a, h = np.meshgrid(np.arange(n) / n * 2 * np.pi, np.linspace(0, np.pi, n // 2 + 1))
+    N = np.stack([np.sin(h) * np.cos(a), np.cos(h), np.sin(h) * np.sin(a)], -1).reshape(-1, 3)
+    i, j = (q.ravel() for q in np.meshgrid(np.arange(n), np.arange(n // 2)))
+    k = (i + 1) % n
+    F = np.concatenate([np.stack([j * n + i, j * n + k, j * n + n + i], 1), np.stack([j * n + k, j * n + n + k, j * n + n + i], 1)])
+    return np.array(at) + N * r, N, np.zeros((len(N), 2)), np.tile([*color, 0.0], (len(N), 1)), F, bone
+
+
 def only(v, lab, bone, near, among=None):
     """What a bone took outside of `near` goes to the nearest of the others."""
     from scipy.spatial import cKDTree
