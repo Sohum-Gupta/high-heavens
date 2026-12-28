@@ -550,8 +550,13 @@ def build(m, f, F0, ix, v, lab, B, I, piece_of, soft, tint=None, extra=None, E=N
     WW = np.concatenate(cw)
     if trim:
         trim(out[0], J[:, 0])
+    # Where the painting shows, the corner's own colour is white, and that white would shine
+    # through as a pale line at the edge of the painting. It gets the painting's colour.
+    shown = np.concatenate([E[src], *[c[:, :3] for c in aC]])
+    front = out[3][:, 3] > 0.5
+    out[3][front, :3] = shown[front]
     if tint is not None:
-        tint(out[0], out[1], out[3], J[:, 0], np.concatenate([E[src], *[c[:, :3] for c in aC]]))
+        tint(out[0], out[1], out[3], J[:, 0], shown)
     for p, nr, u, c, ff, bone in extra or []:
         b = len(out[0])
         out = [np.concatenate([a, z]) for a, z in zip(out, (p, nr, u, c))]
@@ -609,10 +614,22 @@ def touches(v, f, lab, B, on, piece_of, apart):
         print(f"  {B[i]} touches {B[j]}: {k.sum()} at {p.mean(0).round(2)} from {p.min(0).round(2)} to {p.max(0).round(2)}")
 
 
-def mend(P, C, E, bad, good, k=12):
-    """Paints the corners `bad` like the nearest `good` ones; the painting itself does not show there."""
+def mend(P, C, E, bad, good, wide=0.03, k=60):
+    """Paints the corners `bad` like the `good` ones around them, softly up to `wide` past
+    their edge. The painting itself does not show there any more."""
     from scipy.spatial import cKDTree
 
-    if bad.any() and good.any():
-        C[bad, :3] = np.median(E[good][cKDTree(P[good]).query(P[bad], k=k)[1]], 1)
-        C[bad, 3] = 0
+    if not bad.any() or good.sum() < k:
+        return
+    far = cKDTree(P[bad]).query(P)[0]
+    clean = good & (far > wide)
+    if clean.sum() < k:
+        clean = good
+    todo = bad | (good & (far < wide))
+    r, j = cKDTree(P[clean]).query(P[todo], k=k)
+    w = 1 / (r + 0.02) ** 2
+    tone = (E[clean][j] * w[..., None]).sum(1) / w.sum(1, keepdims=True)
+    h = np.clip((wide - far[todo]) / (wide * 0.6), 0, 1)[:, None]
+    h = h * h * (3 - 2 * h)
+    C[todo, :3] = E[todo] * (1 - h) + tone * h
+    C[todo, 3] *= 1 - h[:, 0]

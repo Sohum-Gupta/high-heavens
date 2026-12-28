@@ -92,7 +92,7 @@ function reachOf(s, god, now) {
     }
     return most;
   };
-  return { harm, furthest: Math.max(range, reach) };
+  return { harm, furthest: Math.max(1, range, reach) };
 }
 
 /** Whether `god` can do nothing, now or in the next turn of its side. */
