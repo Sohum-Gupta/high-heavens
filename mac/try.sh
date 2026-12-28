@@ -101,7 +101,7 @@ answer() { osascript -e "tell application \"System Events\" to tell process \"Hi
 open "$GIVEN"
 wait_for 20 serves || wrong "it does not open for this"
 sleep 5; menu Game "Host on Cloudflare..." & sleep 2; shot 9-cloud-question
-osascript -e 'tell application "System Events" to keystroke return'; wait
+osascript -e 'tell application "System Events" to keystroke return'
 signing_in() { pgrep -f "wrangler.js login" >/dev/null; }
 wait_for 90 signing_in || wrong "it never asked to sign in"
 sleep 4; open "$GIVEN"; sleep 1; shot 10-cloud-sign-in
@@ -118,7 +118,7 @@ open --env CLOUDFLARE_API_TOKEN=test-key --env CLOUDFLARE_API_BASE_URL=http://12
   --env "NODE_OPTIONS=--import data:text/javascript,const%20real=fetch;globalThis.fetch=(u,o)=>String(u).includes('.workers.dev/')?Promise.resolve(new%20Response('{}')):real(u,o)" "$GIVEN"
 wait_for 20 serves || wrong "it does not open with the stand-in"
 sleep 5; menu Game "Host on Cloudflare..." & sleep 2
-osascript -e 'tell application "System Events" to keystroke return'; wait $!
+osascript -e 'tell application "System Events" to keystroke return'
 wait_for 90 stands up || wrong "the game was not sent"
 sleep 10; shot 12-cloud-up # the made-up address cannot open, and the app says so
 osascript -e 'tell application "System Events" to keystroke return'; sleep 2

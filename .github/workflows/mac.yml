@@ -46,6 +46,7 @@ jobs:
         env:
           SHOTS: ${{ runner.temp }}
       - run: mac/try.sh "$RUNNER_TEMP"
+        timeout-minutes: 7
       # In the log, as smaller copies, because Claude can read only that.
       - if: always()
         working-directory: ${{ runner.temp }}
