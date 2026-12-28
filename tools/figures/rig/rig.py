@@ -50,6 +50,12 @@ def segment(v, f, vn, seeds):
         o = D < best
         best[o] = D[o]
         lab[o] = k
+    # Crumbs that hang on nothing go with what is nearest.
+    lost = lab < 0
+    if lost.any():
+        from scipy.spatial import cKDTree
+
+        lab[lost] = lab[~lost][cKDTree(v[~lost]).query(v[lost])[1]]
     return lab
 
 
@@ -217,18 +223,123 @@ def paint_of(m, name):
     return m["C"][:, :3] * (1 - a) + t * a
 
 
-def build(m, f, F0, ix, v, lab, B, I, piece_of, soft, tint=None, extra=None, E=None, trim=None):
-    """Cuts the pieces apart, closes the holes, and spreads the hold of the bones."""
+def color_of(m, ix, name):
+    """The same for the corners of the welded skin."""
+    col = np.zeros((ix.max() + 1, 3))
+    np.add.at(col, ix, paint_of(m, name))
+    return col / np.bincount(ix)[:, None]
+
+
+def split(q, T, most):
+    """Splits a skin until no inner edge is longer than `most`; its rim stays."""
+    q, T = list(q), [tuple(t) for t in T]
+    n0 = len(q)
+    ring = {frozenset((i, (i + 1) % n0)) for i in range(n0)}
+    for _ in range(24):
+        E = {}
+        for k, t in enumerate(T):
+            for a, b in ((t[0], t[1]), (t[1], t[2]), (t[2], t[0])):
+                E.setdefault(frozenset((a, b)), []).append(k)
+        c = [(np.linalg.norm(q[min(e)] - q[max(e)]), e) for e, k in E.items() if e not in ring and len(k) == 2]
+        c = sorted((x for x in c if x[0] > most), key=lambda x: -x[0])
+        if not c:
+            break
+        gone, new = set(), []
+        for _, e in c:
+            if any(k in gone for k in E[e]):
+                continue
+            a, b = tuple(e)
+            m = len(q)
+            q.append((q[a] + q[b]) / 2)
+            for k in E[e]:
+                gone.add(k)
+                t = T[k]
+                new += [tuple(m if x == a else x for x in t), tuple(m if x == b else x for x in t)]
+        T = [t for k, t in enumerate(T) if k not in gone] + new
+    return np.array(q), np.array(T)
+
+
+def umbrella(n, T, p=None):
+    """How far every corner is from the middle of its neighbours, as a matrix."""
+    e = np.unique(np.sort(edges(T), 1), axis=0)
+    w = np.ones(len(e)) if p is None else 1 / (np.linalg.norm(p[e[:, 0]] - p[e[:, 1]], axis=1) + 0.003)
+    A = coo_matrix((np.r_[w, w], (np.r_[e[:, 0], e[:, 1]], np.r_[e[:, 1], e[:, 0]])), (n, n)).tocsr()
+    s = np.asarray(A.sum(1)).ravel()
+    return identity(n, format="csr") - diags(1 / np.maximum(s, 1e-9)) @ A
+
+
+def swell(l, wv, wf, inside, most=0.035):
+    """Closes a hole so that the skin around it goes on without a bend. Answers the corners
+    of the cap (first those of the ring `l`), its triangles and the normals of all of them."""
+    q, T = split(wv[l], span(wv[l]), most)
+    n0 = len(l)
+    # The skin around it, three rings wide.
+    ring = np.zeros(len(wv), bool)
+    ring[l] = True
+    for _ in range(3):
+        near = wf[ring[wf].any(1)]
+        ring[near.ravel()] = True
+    rest = np.setdiff1d(np.unique(near), l)
+    place = np.full(len(wv), -1)
+    place[l] = np.arange(n0)
+    place[rest] = len(q) + np.arange(len(rest))
+    p = np.concatenate([q, wv[rest]])
+    all_ = np.concatenate([T, place[near]])
+    free = np.arange(n0, len(q))
+    if len(free):
+        stay = np.setdiff1d(np.arange(len(p)), free)
+        L = umbrella(len(p), T, None).tocsr()
+        p[free] = splu(L[free][:, free].tocsc()).solve(-(L[free][:, stay] @ p[stay]))
+        for _ in range(3):
+            L = umbrella(len(p), all_, p).tocsr()
+            M = (L.T @ L).tocsr()
+            p[free] = splu((M[free][:, free] + identity(len(free)) * 1e-9).tocsc()).solve(-(M[free][:, stay] @ p[stay]))
+            # Never out of the skin that the figure had.
+            p[free] = inside(p[free], 0.004)
+    return p[: len(q)], T, fnv(p, all_)[: len(q)]
+
+
+def groups(f, lab, n, piece_of, apart):
+    """For every corner of every face the part of the skin it stays with: at a corner where
+    faces of bones meet that are kept apart, each side gets a corner of its own."""
+    near = piece_of[:, None] == piece_of[None]
+    for a, b in apart:
+        near[a, b] = near[b, a] = False
+    cnt = np.stack([(lab[f] == k).sum(1) for k in range(n)], 1)
+    fl = cnt.argmax(1)
+    of = {}
+    for c, k in zip(f.ravel().tolist(), np.repeat(fl, 3).tolist()):
+        d = of.setdefault(c, {})
+        d[k] = d.get(k, 0) + 1
+    name = {}
+    for c, d in of.items():
+        todo = sorted(d, key=lambda k: -d[k])
+        while todo:
+            group = [todo.pop(0)]
+            for a in group:
+                for b in [b for b in todo if near[a, b]]:
+                    group.append(b)
+                    todo.remove(b)
+            keep = lab[c] if lab[c] in group else group[0]
+            for k in group:
+                name[c, k] = keep
+    return np.array([name[c, k] for c, k in zip(f.ravel().tolist(), np.repeat(fl, 3).tolist())]).reshape(-1, 3)
+
+
+def build(m, f, F0, ix, v, lab, B, I, piece_of, soft, tint=None, extra=None, E=None, trim=None, apart=None):
+    """Cuts the pieces apart, closes the holes, and spreads the hold of the bones. `apart`
+    are pairs of bones of one piece whose skins only touch, such as two shins."""
     vp = piece_of[lab]
     cnt = np.stack([(vp[f] == p).sum(1) for p in range(piece_of.max() + 1)], 1)
     fp = cnt.argmax(1)
     P, N, U, C = m["P"], m["N"], m["U"], m["C"]
-    key = ix[F0] * 8 + fp[:, None]
-    ck = F0 * 8 + fp[:, None]  # welded, and painted corners
+    side = fp[:, None] if apart is None else groups(f, lab, len(B), piece_of, apart)
+    key = ix[F0] * 64 + side
+    ck = F0 * 64 + side  # welded, and painted corners
     wk, wi = np.unique(key, return_inverse=True)
     wf = wi.reshape(-1, 3)
-    wv = v[wk // 8]
-    wp = wk % 8
+    wv = v[wk // 64]
+    wp = wk % 64
     cc_ = comps(len(wk), wf)
     big = np.bincount(cc_)[cc_] >= 60
     keep = big[wf].all(1)
@@ -237,19 +348,21 @@ def build(m, f, F0, ix, v, lab, B, I, piece_of, soft, tint=None, extra=None, E=N
     F0 = F0[keep]
     fp = fp[keep]
     ck = ck[keep]
-    wl = lab[wk // 8].copy()
+    wl = lab[wk // 64].copy()
     # A corner that lies in a foreign piece takes the label of its nearest in its own.
     from scipy.spatial import cKDTree
 
-    for p in range(piece_of.max() + 1):
+    if apart is not None:
+        wl = wp.copy()
+    for p in range(piece_of.max() + 1 if apart is None else 0):
         bad = (wp == p) & (piece_of[wl] != p)
         good = (wp == p) & (piece_of[wl] == p)
         if bad.any():
             wl[bad] = wl[good][cKDTree(wv[good]).query(wv[bad])[1]]
     uk, ui = np.unique(ck, return_inverse=True)
     cf = ui.reshape(-1, 3)
-    src = uk // 8
-    P2, N2, U2, C2 = P[src], N[src], U[src], C[src].copy()
+    src = uk // 64
+    P2, N2, U2, C2 = P[src], N[src].copy(), U[src], C[src].copy()
     c2w = np.zeros(len(uk), int)
     c2w[cf.ravel()] = wf.ravel()
     # caps
@@ -269,7 +382,51 @@ def build(m, f, F0, ix, v, lab, B, I, piece_of, soft, tint=None, extra=None, E=N
     cfw = []
     first = np.zeros(len(wv), int)
     first[c2w] = np.arange(len(uk))
-    for p in range(piece_of.max() + 1):
+    if apart is not None:
+        # The cut is a smooth line, not the teeth of the triangles.
+        rims = [np.array(l) for l in loops(wf)]
+        for _ in range(12):
+            for l in rims:
+                if len(l) > 7:
+                    wv[l] = wv[l] / 2 + (wv[np.roll(l, 1)] + wv[np.roll(l, -1)]) / 4
+        P2 = wv[c2w]
+        for l in rims:
+            caps += 1
+            base = n + sum(len(a) for a in aP)
+            q, T, nr = swell(l, wv, wf, inside)
+            L0 = len(l)
+            near = cKDTree(q[:L0]).query(q)[1]
+            # Its colour is that of the lit skin around; the paint of the seam is all shadow.
+            here = np.isin(c2w, np.where(cKDTree(wv[l]).query(wv)[0] < 0.13)[0])
+            mine = np.isin(wl[c2w], np.unique(wl[l]))
+            far = cKDTree(wv[l]).query(P2)[0]
+            ok = np.where(here & mine & (far > 0.03))[0]
+            light = E[src].max(1)
+            if len(ok) > 8 and L0 > 12:
+                ok = ok[light[ok] >= np.percentile(light[ok], 50)]
+                tone = lambda at: E[src][ok][cKDTree(P2[ok]).query(at, k=min(40, len(ok)))[1]].mean(1)
+                cc = tone(q)
+                k = np.where(mine & (far < 0.035))[0]
+                h = np.clip(1.25 - far[k] / 0.035, 0, 1)[:, None]
+                C2[k, :3] = E[src][k] * (1 - h) + tone(P2[k]) * h
+                C2[k, 3] *= 1 - h[:, 0]
+            else:
+                cc = E[src[first[l]]][near] * 0.9
+            # Skin and cap meet without a crease.
+            rim = np.full(len(wv), -1)
+            rim[l] = np.arange(L0)
+            k = np.where(rim[c2w] >= 0)[0]
+            if not (piece_of[wl[l]] > 0).any():
+                N2[k] = nr[rim[c2w[k]]]
+            aP.append(q)
+            aN.append(nr)
+            aC.append(np.concatenate([cc, np.zeros((len(cc), 1))], 1))
+            aU.append(np.tile(U2[first[l[0]]], (len(q), 1)))  # one place, or the painting gives it wrinkles
+            aF.append(T + base)
+            w_of.append((l[near], 1))
+            if np.linalg.norm(wv[l] - wv[l].mean(0), axis=1).mean() > 0.12:
+                print("  big cap:", B[np.bincount(wl[l]).argmax()], len(l), "corners at", wv[l].mean(0).round(2))
+    for p in range(piece_of.max() + 1 if apart is None else 0):
         for l in loops(wf[fp == p]):
             l = np.array(l)
             q = wv[l]
@@ -382,3 +539,24 @@ def start(path):
     np.add.at(vn, ix, m["N"])
     vn /= np.linalg.norm(vn, axis=1, keepdims=True) + 1e-9
     return m, v, ix, f[ok], m["F"][ok], vn
+
+
+def touches(v, f, lab, B, on, piece_of, apart):
+    """Prints where parts are grown together that do not hang on each other."""
+    e = np.unique(np.sort(edges(f), 1), axis=0)
+    a, b = np.sort(lab[e], 1).T
+    for i, j in np.unique(np.stack([a, b], 1), axis=0):
+        if i == j or on.get(B[i]) == B[j] or on.get(B[j]) == B[i] or piece_of[i] != piece_of[j] or (i, j) in apart or (j, i) in apart:
+            continue
+        k = (a == i) & (b == j)
+        p = v[e[k]].mean(1)
+        print(f"  {B[i]} touches {B[j]}: {k.sum()} at {p.mean(0).round(2)} from {p.min(0).round(2)} to {p.max(0).round(2)}")
+
+
+def mend(P, C, E, bad, good, k=12):
+    """Paints the corners `bad` like the nearest `good` ones; the painting itself does not show there."""
+    from scipy.spatial import cKDTree
+
+    if bad.any() and good.any():
+        C[bad, :3] = np.median(E[good][cKDTree(P[good]).query(P[bad], k=k)[1]], 1)
+        C[bad, 3] = 0
