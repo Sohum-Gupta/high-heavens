@@ -1,9 +1,12 @@
-// The always-on version, on Cloudflare's free plan: see docs/hosting.md.
+// The game on Cloudflare's free plan: see docs/hosting.md.
 {
   "name": "high-heavens",
   "main": "cloud/worker.js",
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat"],
+  // Its own address, and no others.
+  "workers_dev": true,
+  "preview_urls": false,
   "build": { "command": "node cloud/build.js" },
   "assets": {
     "directory": "cloud/public",

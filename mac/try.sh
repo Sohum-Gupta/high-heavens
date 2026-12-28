@@ -95,5 +95,38 @@ ls "$HOME/Library/Application Support/High Heavens"
 pgrep -fl "Resources/bin/cloudflared" || wrong "it has no tunnel of its own"
 osascript -e 'tell application "System Events" to keystroke "q" using command down'
 wait_for 8 nothing_left || { wrong "still running after quitting:"; left; }
+
+say "Hosting on Cloudflare, until it asks to sign in"
+answer() { osascript -e "tell application \"System Events\" to tell process \"High Heavens\" to click button \"$1\" of (first window whose subrole is \"AXDialog\" or subrole is \"AXSystemDialog\")" 2>&1; }
+open "$GIVEN"
+wait_for 20 serves || wrong "it does not open for this"
+sleep 5; menu Game "Host on Cloudflare..." & sleep 2; shot 9-cloud-question
+osascript -e 'tell application "System Events" to keystroke return'; wait
+signing_in() { pgrep -f "wrangler.js login" >/dev/null; }
+wait_for 90 signing_in || wrong "it never asked to sign in"
+sleep 4; open "$GIVEN"; sleep 1; shot 10-cloud-sign-in
+answer Cancel; osascript -e 'tell application "System Events" to tell process "High Heavens" to click button "Cancel" of window 1'
+sleep 2; signing_in && wrong "Cancel does not stop it"
+shot 11-cloud-canceled
+quit; wait_for 8 nothing_left || { wrong "still running after quitting:"; left; }
+
+say "Up and down again, with a stand-in for Cloudflare"
+node scripts/hosting-test.js serve 8799 >"$SHOTS/stand-in.log" &
+standin=$!
+stands() { [ "$(tail -1 "$SHOTS/stand-in.log")" = "$1" ]; }
+open --env CLOUDFLARE_API_TOKEN=test-key --env CLOUDFLARE_API_BASE_URL=http://127.0.0.1:8799/client/v4 \
+  --env "NODE_OPTIONS=--import data:text/javascript,const%20real=fetch;globalThis.fetch=(u,o)=>String(u).includes('.workers.dev/')?Promise.resolve(new%20Response('{}')):real(u,o)" "$GIVEN"
+wait_for 20 serves || wrong "it does not open with the stand-in"
+sleep 5; menu Game "Host on Cloudflare..." & sleep 2
+osascript -e 'tell application "System Events" to keystroke return'; wait $!
+wait_for 90 stands up || wrong "the game was not sent"
+sleep 10; shot 12-cloud-up # the made-up address cannot open, and the app says so
+osascript -e 'tell application "System Events" to keystroke return'; sleep 2
+quit & sleep 3; shot 13-cloud-quit
+osascript -e 'tell application "System Events" to tell process "High Heavens" to click button "Take It Down and Quit" of window 1' || answer "Take It Down and Quit"
+wait_for 30 stands down || wrong "it was not taken down"
+wait_for 15 nothing_left || { wrong "still running after taking it down:"; left; shot 14-cloud-left; }
+kill $standin
+cat "$HOME/Library/Application Support/High Heavens/app.log"
 [ $bad = 0 ] && say "ALL WELL"
 exit $bad
