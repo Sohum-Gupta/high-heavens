@@ -125,6 +125,8 @@ def loops(f):
         while True:
             c = nxt.get(path[-1])
             if not c:
+                if len(path) > 2:
+                    print("  lost border of", len(path))
                 break
             b = c.pop()
             if not c:
@@ -139,6 +141,26 @@ def loops(f):
                 break
 
     return [l for l in out if len(l) > 2]
+
+
+def lips(l, of):
+    """A cut that ends within a skin is one ring, down one lip and up the other. Each lip
+    gets a cap of its own, or the limb behind it would stand open."""
+    n, o = len(l), of[l]
+    where = {}
+    for i, k in enumerate(o.tolist()):
+        where.setdefault(k, []).append(i)
+    pairs = [w for w in where.values() if len(w) == 2]
+    if n < 24 or len(pairs) * 2 < n * 0.7:
+        return [l]
+    turn, much = np.unique([sum(w) % n for w in pairs], return_counts=True)
+    if much.max() < len(pairs) * 0.6:
+        return [l]
+    a = int(turn[much.argmax()]) // 2
+    b = a + n // 2
+    ring = np.r_[l, l]
+    print("  two lips of", n // 2)
+    return [ring[a : b + 1], ring[b : a + n + 1]]
 
 
 def span(q):
@@ -221,6 +243,9 @@ def paint_of(m, name):
     a = np.clip((m["C"][:, 3:] - 0.1) / 0.7, 0, 1)
     a = a * a * (3 - 2 * a)
     return m["C"][:, :3] * (1 - a) + t * a
+
+
+SPLINTERS = False  # whether tiny loose pieces of a weapon stay
 
 
 def color_of(m, ix, name):
@@ -342,7 +367,7 @@ def build(m, f, F0, ix, v, lab, B, I, piece_of, soft, tint=None, extra=None, E=N
     wp = wk % 64
     cc_ = comps(len(wk), wf)
     big = np.bincount(cc_)[cc_] >= 60
-    keep = big[wf].all(1)
+    keep = big[wf].all(1) | (SPLINTERS & (fp > 0))
     print("  crumbs", (~keep).sum())
     wf = wf[keep]
     F0 = F0[keep]
@@ -390,7 +415,7 @@ def build(m, f, F0, ix, v, lab, B, I, piece_of, soft, tint=None, extra=None, E=N
                 if len(l) > 7:
                     wv[l] = wv[l] / 2 + (wv[np.roll(l, 1)] + wv[np.roll(l, -1)]) / 4
         P2 = wv[c2w]
-        for l in rims:
+        for l in [half for l in rims for half in lips(l, wk // 64)]:
             caps += 1
             base = n + sum(len(a) for a in aP)
             q, T, nr = swell(l, wv, wf, inside)

@@ -44,6 +44,8 @@ export function createLimbs(id) {
   const fit = new THREE.Matrix4();
   const unfit = new THREE.Matrix4();
   let armed = 1; // 0 while the weapon is not in the hand
+  let long = 1; // a bone called "tail" shrinks into the hand while the god is not at rest
+  let rested = true;
   let move = null;
   const cape = { x: 0, z: 0, vx: 0, vz: 0, seen: null, speed: new THREE.Vector3(), yaw: 0 };
   const hits = rig.hits ?? "weapon"; // the bone that touches the enemy
@@ -97,6 +99,7 @@ export function createLimbs(id) {
      */
     to(run, stance, seconds, { keep = false, how = ease } = {}) {
       const end = typeof stance === "string" ? stances[stance] : stance;
+      rested = end === still;
       const named = typeof stance === "string" ? rig[stance] : null;
       // On the way a bone turns as the whole figure sees it, not as the bone it
       // hangs on does: so a spear that points at the enemy keeps pointing there.
@@ -133,7 +136,8 @@ export function createLimbs(id) {
     /** Lets everything hang as the painting has it, at once. */
     still() {
       move = null;
-      armed = 1;
+      armed = long = 1;
+      rested = true;
       now.forEach((turn) => turn.identity());
     },
     /**
@@ -193,9 +197,12 @@ export function createLimbs(id) {
         small[i] = end
           ? () => e.set((cape.x * 0.7 + 0.035 + 0.035 * wind) * much, 0, (cape.z * 0.7 + 0.015 * wind) * much)
           : () => e.set((cape.x * 0.55 + 0.012 * wind) * much, 0, cape.z * 0.5 * much);
+      const want = rested && armed ? 1 : 0;
+      long += Math.max(-dt * 9, Math.min(dt * 5, want - long));
       hang(now, holds, (i) => (small[i] ? extra.setFromEuler(small[i]()) : extra.identity()));
       holds.forEach((hold, i) => {
         if (i === at.weapon && !armed) there.makeScale(0, 0, 0).setPosition(bones[i].joint);
+        else if (i === at.tail && long < 1) there.makeScale(long, long, long).setPosition(a.copy(bones[i].joint).multiplyScalar(1 - long));
         else there.identity();
         uniform.value[i].multiplyMatrices(unfit, back.multiplyMatrices(hold, there)).multiply(fit);
       });
