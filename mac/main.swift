@@ -129,6 +129,11 @@ final class App: NSObject, NSApplicationDelegate {
   private(set) var home: URL?
   private var visiting: URL?
   private var guests = false
+  /// The start page of the game on Cloudflare, while it is up there.
+  private(set) var cloud: URL?
+  /// What was asked of Cloudflare and has not ended yet: up, down or delete.
+  private var asked: String?
+  private var quitAfter = false
   private var lastWords = ""
   private var note = ""
   private var mayLeave = false
@@ -136,6 +141,7 @@ final class App: NSObject, NSApplicationDelegate {
   private var staysAwake: NSObjectProtocol?
 
   private let status = NSTextField(wrappingLabelWithString: "")
+  private let cancel = NSButton(title: "Cancel", target: nil, action: #selector(stopCloud))
   private let retry = NSButton(title: "Try Again", target: nil, action: #selector(startHost))
   private var waiting: NSView!
 
@@ -156,6 +162,7 @@ final class App: NSObject, NSApplicationDelegate {
     web.isHidden = true
     waiting.isHidden = false
     retry.isHidden = true
+    cancel.isHidden = true
     status.stringValue = "Waking the gods..."
     guard FileManager.default.fileExists(atPath: gameFolder.path) else {
       return failed("The game's own folder is missing. It was at \(gameFolder.path). If you moved it, run mac/build.sh there again.")
@@ -169,6 +176,8 @@ final class App: NSObject, NSApplicationDelegate {
       self.host = nil
       self.home = nil
       self.guests = false
+      self.cloud = nil
+      self.asked = nil
       self.note = ""
       self.window.subtitle = ""
     }
@@ -187,6 +196,7 @@ final class App: NSObject, NSApplicationDelegate {
     status.stringValue =
       why.isEmpty ? "\(title)\nThe reason is in \(Host.logFile.path)." : "\(title)\n\(why)"
     retry.isHidden = false
+    cancel.isHidden = true
   }
 
   private func heard(_ line: String) {
@@ -203,6 +213,9 @@ final class App: NSObject, NSApplicationDelegate {
     case "@note":
       note = rest
       if visiting == nil { window.subtitle = note }
+    case "@cloud":
+      let news = rest.split(separator: " ", maxSplits: 1).map(String.init)
+      heardOfCloud(news.first ?? "", news.count > 1 ? news[1] : "")
     default:
       lastWords = line
       status.stringValue = line
@@ -234,7 +247,9 @@ final class App: NSObject, NSApplicationDelegate {
 
   private func mayQuit() -> Bool {
     // Closing the window asks, and then the app quits, which asks too.
-    guard guests, !mayLeave else { return true }
+    if mayLeave { return true }
+    if cloud != nil { return mayLeaveCloud() }
+    guard guests else { return true }
     let alert = NSAlert()
     alert.messageText = "Your friend is at the table"
     alert.informativeText =
@@ -246,6 +261,110 @@ final class App: NSObject, NSApplicationDelegate {
   }
 
   func applicationWillTerminate(_: Notification) { host?.stop() }
+
+  // MARK: Hosting on Cloudflare
+
+  /// The work is done by scripts/cloud.js, which scripts/play.js runs for us.
+  private func heardOfCloud(_ news: String, _ words: String) {
+    switch news {
+    case "say":
+      if asked != nil { status.stringValue = words }
+    case "failed":
+      let wasUp = asked == "up"
+      endOfWork()
+      quitAfter = false
+      if !words.isEmpty {
+        tell(wasUp ? "The game is not on Cloudflare yet" : "It could not be taken down", words)
+      }
+    case "up":
+      cloud = URL(string: words)
+      if asked == "up" {
+        endOfWork()
+        openCloud()
+      }
+    default:
+      cloud = nil
+      guard asked == "down" || asked == "delete" else { return }
+      endOfWork()
+      if quitAfter {
+        mayLeave = true
+        return NSApp.terminate(nil)
+      }
+      goHome()
+    }
+  }
+  private func work(_ what: String, _ words: String) {
+    guard asked == nil, let host else { return }
+    asked = what
+    status.stringValue = words
+    web.isHidden = true
+    waiting.isHidden = false
+    retry.isHidden = true
+    cancel.isHidden = what != "up"
+    host.send("cloud \(what)")
+  }
+  private func endOfWork() {
+    asked = nil
+    cancel.isHidden = true
+    waiting.isHidden = true
+    web.isHidden = false
+  }
+  @objc func stopCloud() { host?.send("cloud stop") }
+
+  @objc func hostOnCloudflare() {
+    if cloud != nil { return openCloud() }
+    guard asked == nil else { return }
+    let alert = NSAlert()
+    alert.messageText = "Host on Cloudflare?"
+    alert.informativeText =
+      "The game then runs in your own Cloudflare account, so your friends can play while this Mac is off. The free plan is enough and needs no card.\n\nThe first time, your browser asks you to sign in, and it takes a few minutes. Only people with a link from you can get in. You can take it down at any time."
+    alert.addButton(withTitle: "Host on Cloudflare")
+    alert.addButton(withTitle: "Cancel")
+    if alert.runModal() == .alertFirstButtonReturn { work("up", "Asking Cloudflare...") }
+  }
+
+  /// Its page for opening a table. The link holds the password.
+  private func openCloud() {
+    guard let cloud, let link = URL(string: cloud.absoluteString + "#online") else { return }
+    visit(link)
+    window.subtitle = "On Cloudflare"
+  }
+
+  @objc func takeDown() {
+    guard cloud != nil, asked == nil else { return }
+    let alert = NSAlert()
+    alert.messageText = "Take the game down from Cloudflare?"
+    alert.informativeText =
+      "Nobody can play there then. Its saved games stay, and your links work again when you next put it up."
+    alert.addButton(withTitle: "Take It Down")
+    alert.addButton(withTitle: "Cancel")
+    alert.addButton(withTitle: "Delete It with Its Games")
+    switch alert.runModal() {
+    case .alertFirstButtonReturn: work("down", "Taking the game down...")
+    case .alertThirdButtonReturn: work("delete", "Deleting the game from Cloudflare...")
+    default: break
+    }
+  }
+
+  private func mayLeaveCloud() -> Bool {
+    guard asked == nil else { return false }
+    let alert = NSAlert()
+    alert.messageText = "The game is still up on Cloudflare"
+    alert.informativeText =
+      "Your friends can go on playing there without this Mac, until you take it down."
+      + (guests ? " A friend is also at a table on this Mac, and quitting stops that game." : "")
+    alert.addButton(withTitle: "Leave It Up and Quit")
+    alert.addButton(withTitle: "Take It Down and Quit")
+    alert.addButton(withTitle: "Cancel")
+    switch alert.runModal() {
+    case .alertFirstButtonReturn: mayLeave = true
+    case .alertSecondButtonReturn:
+      quitAfter = true
+      work("down", "Taking the game down...")
+    default: break
+    }
+    return mayLeave
+  }
 
   // MARK: Where the window is
 
@@ -321,6 +440,7 @@ final class App: NSObject, NSApplicationDelegate {
       settings.userContentController.addUserScript(
         WKUserScript(source: calmly, injectionTime: .atDocumentStart, forMainFrameOnly: true))
     #endif
+    settings.userContentController.add(Asked(self), name: "cloudflare")
     web = WKWebView(frame: .zero, configuration: settings)
     web.navigationDelegate = self
     web.uiDelegate = self
@@ -336,7 +456,9 @@ final class App: NSObject, NSApplicationDelegate {
     status.font = .systemFont(ofSize: 15)
     status.widthAnchor.constraint(lessThanOrEqualToConstant: 460).isActive = true
     retry.target = self
-    let stack = NSStackView(views: [icon, status, retry])
+    cancel.target = self
+    cancel.isHidden = true
+    let stack = NSStackView(views: [icon, status, retry, cancel])
     stack.orientation = .vertical
     stack.spacing = 18
     waiting = stack
@@ -428,6 +550,9 @@ final class App: NSObject, NSApplicationDelegate {
         item("Your Own Games", #selector(goHome), "h", [.command, .shift]),
         item("Join a Friend with a Link...", #selector(join), "j"),
         .separator(),
+        item("Host on Cloudflare...", #selector(hostOnCloudflare)),
+        item("Take Down from Cloudflare...", #selector(takeDown)),
+        .separator(),
         item("Close Window", #selector(NSWindow.performClose(_:)), "w"),
       ])
     _ = add(
@@ -466,7 +591,12 @@ final class App: NSObject, NSApplicationDelegate {
 extension App: NSWindowDelegate, NSMenuItemValidation {
   func validateMenuItem(_ item: NSMenuItem) -> Bool {
     switch item.action {
-    case #selector(goHome): return home != nil
+    case #selector(goHome): return home != nil && asked == nil
+    case #selector(join): return asked == nil
+    case #selector(hostOnCloudflare):
+      item.title = cloud == nil ? "Host on Cloudflare..." : "Your Game on Cloudflare"
+      return home != nil && asked == nil
+    case #selector(takeDown): return cloud != nil && asked == nil
     case #selector(reload), #selector(zoomIn), #selector(zoomOut), #selector(actualSize):
       return !web.isHidden
     default: return true
@@ -475,6 +605,20 @@ extension App: NSWindowDelegate, NSMenuItemValidation {
 }
 
 // MARK: What the page may do
+
+/// The game's own page asks to host on Cloudflare. Pages of other hosts may not.
+final class Asked: NSObject, WKScriptMessageHandler {
+  private weak var app: App?
+  init(_ app: App) { self.app = app }
+  func userContentController(_: WKUserContentController, didReceive message: WKScriptMessage) {
+    guard let app, message.frameInfo.isMainFrame, let home = app.home,
+      message.frameInfo.securityOrigin.host == home.host,
+      message.frameInfo.securityOrigin.port == home.port
+    else { return }
+    // This lets the page's own work end before the question holds it up.
+    DispatchQueue.main.async { app.hostOnCloudflare() }
+  }
+}
 
 extension App: WKNavigationDelegate, WKUIDelegate {
   func webView(
@@ -503,6 +647,7 @@ extension App: WKNavigationDelegate, WKUIDelegate {
 
   func webView(_ web: WKWebView, didFinish _: WKNavigation!) {
     guard web.url?.scheme != "about" else { return }
+    if asked != nil { return }
     web.isHidden = false
     waiting.isHidden = true
     window.makeFirstResponder(web)
@@ -535,10 +680,16 @@ extension App: WKNavigationDelegate, WKUIDelegate {
   }
 
   private func unreachable() {
-    guard visiting != nil else { return }
+    guard let place = visiting else { return }
+    let mine = place.host == cloud?.host
     goHome()
     // This lets the page's own work end before the question holds it up.
     DispatchQueue.main.async { [self] in
+      if mine {
+        return tell(
+          "Your game on Cloudflare could not be reached",
+          "Is this Mac online? A new address can also take some minutes. Try again soon, with Your Game on Cloudflare in the Game menu.")
+      }
       tell(
         "Your friend's game could not be reached",
         "It may be closed, or its address has changed. Ask them for a new link.")

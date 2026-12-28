@@ -1,7 +1,13 @@
 # Playing with a friend
 
-One person hosts on their computer. The other only opens a link in a browser,
-from anywhere. It costs nothing and needs no account.
+One person hosts. The other only opens a link, in a browser or in the Mac app, from
+anywhere. It costs nothing. Whoever hosts chooses where the game runs:
+
+| | On your computer | On Cloudflare |
+| --- | --- | --- |
+| Works while | your app or launcher is open | it is up, also with your computer off |
+| Needs | nothing | your own free Cloudflare account |
+| The link | is new at every start | stays the same |
 
 ## On a Mac
 
@@ -40,48 +46,50 @@ works from anywhere, and your friend needs only a browser.
   only one of them can run at a time.
 - The window remembers your seats and unfinished games separately from your browser.
 
-This app belongs to the Mac that made it. For a friend, make the one below.
+This app belongs to the Mac that made it. For any other, there is the download below.
 
-## An app for a friend's Mac
+## The app to download
 
-```sh
-mac/build.sh --share ~/Desktop
-```
-
-This makes two files, `High Heavens.zip` for Macs with an Apple chip (all since
-late 2020) and `High Heavens (Intel).zip`. Each has the whole game in it. Your friend
-can host, join your game with your link, or play the computer without internet. They
-are also kept in this repository's releases, under **High Heavens for the Mac**; the
-**Mac app** action, started by hand, makes them again.
-
-Somebody in the app and somebody in a browser can play each other, whoever hosts.
-Whoever joins always gets the host's version of the game, so an older app still fits.
+The downloads in the README are apps for any Mac, with the whole game in them. Whoever has
+one can host, join with a link, or play the computer without internet. They do not
+update themselves, but whoever joins always gets the host's version of the game, so an
+older app still fits. Download it again for the newest one.
 
 macOS warns about apps from makers who do not pay Apple. The first time only:
 
 1. Open the zip, move High Heavens to Applications and open it. Close the warning.
 2. Open System Settings, Privacy & Security, scroll down and choose **Open Anyway**.
 
-The art in it belongs to the publisher, so give it to people you play with, and do not
-put it on a public page.
+`mac/build.sh --share <folder>` makes both files. The **Mac app** action, started by
+hand, makes them and puts them in the release the README links to.
 
-## Always on, on Cloudflare
+## On Cloudflare
 
-The game can also live on Cloudflare's free plan, so that a link works while your
-computer is off. It needs an account but no card. It is behind a password, which every
-invitation carries, so friends only open the link you send.
+The game can run in your own [Cloudflare](https://www.cloudflare.com/) account, on the
+free plan, which needs no card. You put it up when you want to play and take it down after.
 
-1. In the Cloudflare dashboard, open Workers & Pages, choose **Create**, then import
-   this repository from GitHub. Keep the suggested settings and deploy.
-2. Open the new worker's Settings, Variables and Secrets, and add a **Secret** with the
-   name `PASS`. Use a long password with letters and digits only. Until then the page
-   says that it is not set up.
-3. Open `https://<its address>/web/?pass=<the password>` and keep it as a bookmark.
+- **In the Mac app:** choose Play a friend online, then Cloudflare. Or use Host on
+  Cloudflare in the Game menu. Take Down from Cloudflare is in the same menu, and the app
+  asks when you quit while the game is still up.
+- **Anywhere else:** `npm run cloud up` and `npm run cloud down`, with Node.js.
 
-Every push to `main` then publishes itself. Changing the secret locks everybody out
-until they get a new link. At a daily limit of the free plan the game pauses until
-midnight UTC, and it never costs anything. Tables nobody touched for 90 days go.
-`npm run test:cloud` tries all of it on your own computer.
+The first time, it downloads Cloudflare's own tool (about 60 MB), and your browser asks
+you to sign in or make an account, and to let the tool manage your Workers. Sending the
+game takes a few minutes, and a new address can take a few more until it works.
+
+- **It is behind a password,** made for you, which every link you send carries. Friends
+  only open the link. Anybody they pass it to can get in too.
+- **Down means down:** nobody can reach it and it uses nothing. Saved games stay in your
+  account for the next time, and old links work again then. `npm run cloud delete`, or
+  Delete It with Its Games in the app, removes everything and signs you out.
+- At a daily limit of the free plan the game pauses until midnight UTC. It never costs
+  anything. Tables nobody touched for 90 days go.
+- What it knows about your account is in `var/cloudflare`, or for the downloaded app in
+  `~/Library/Application Support/High Heavens/cloudflare`. It holds your sign-in and the
+  password, so do not share that folder.
+
+`npm run test:cloud` tries the game there, and `npm run test:hosting` the way up and
+down, both on your own computer.
 
 ## With a terminal
 

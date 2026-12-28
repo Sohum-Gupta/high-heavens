@@ -122,7 +122,7 @@ test("attack bonuses and Berserk also raise a power of 0", () => {
   assert.deepEqual(ids(s, "range:loki"), []);
   s = go(s, "range:hodr:2,5", "power:berserk:", "ability:loki:range", "range:loki:2,5");
   assert.equal(s.gods.zeus.health, 7);
-  assert.deepEqual(ids(s, "range:baldr"), [], "a range of 1 is not a ranged attack");
+  assert.deepEqual(ids(s, "range:baldr"), [], "a range of 0 is no ranged attack, whatever the bonus");
   s = table([["artemis", "2,4", { attack: 1 }], ["thor", "2,5"]], { seat: 1 });
   assert.equal(go(s, "melee:artemis:2,5").gods.thor.health, 7);
 });

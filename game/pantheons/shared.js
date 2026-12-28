@@ -51,7 +51,7 @@ export const bestow = (kind, n) => ({
 
 /** A god's ranged attack that also does 1 to every hex next to the target. */
 export const splash = (s, god, target) =>
-  hitHexes(s, around(target.hex), 1, { by: god.id, ranged: true });
+  hitHexes(s, around(target.hex), 1, { by: god.id });
 
 /** An action that heals a god next to this one, or this one, by 3. */
 export const healing = ({ fallen }) => ({

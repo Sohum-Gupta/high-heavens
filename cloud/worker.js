@@ -1,8 +1,8 @@
-// The game on Cloudflare, always on. Files come from its network, and one
+// The game on Cloudflare, put there by scripts/cloud.js. Files come from its network, and one
 // Durable Object, a small server with its own database, holds every table. It is
 // stopped when nobody needs it, so a table is saved with every change.
 //
-// The art belongs to the publisher, so this is not a public page. Everything is
+// It runs in somebody's own free account, so it is not for everybody. Everything is
 // behind one password, the secret PASS. It is part of every link the game makes
 // (/web/?pass=...#table), and a browser that had it once keeps it in a cookie.
 import { DurableObject } from "cloudflare:workers";

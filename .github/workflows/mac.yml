@@ -1,13 +1,14 @@
 name: Mac app
-# Makes the Mac app and starts a game in it, on one of GitHub's Macs. The
-# repository is private, so its minutes come out of a small free allowance, and
-# Mac minutes count ten times. That is why only a change to the app runs this.
+# Makes the Mac app and starts a game in it, on one of GitHub's Macs. While the
+# repository is private, Mac minutes count ten times against a small free allowance.
+# That is why only a change to the app runs this.
 on:
   pull_request:
     paths:
       - mac/**
       - Play High Heavens.command
       - scripts/play.js
+      - scripts/cloud.js
       - .github/workflows/mac.yml
   workflow_dispatch:
 permissions:
@@ -30,7 +31,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release view mac-app >/dev/null 2>&1 ||
-            gh release create mac-app --latest=false --title "High Heavens for the Mac" --notes "The whole game in one file. See docs/hosting.md."
+            gh release create mac-app --latest=false --title "High Heavens for the Mac" --notes "A free, fan-made table for the board game by Ryan Lesser and Wild Power Games, who own the game and its art. The first time, macOS asks you to allow it: System Settings, Privacy & Security, Open Anyway. How to host and join: docs/hosting.md."
           cd given
           mv "High Heavens.zip" High-Heavens.zip
           mv "High Heavens (Intel).zip" High-Heavens-Intel.zip
@@ -38,13 +39,14 @@ jobs:
   mac:
     if: github.event_name == 'pull_request' && !github.event.pull_request.draft
     runs-on: macos-26 # the Intel ones have no graphics that can draw the table
-    timeout-minutes: 12
+    timeout-minutes: 16
     steps:
       - uses: actions/checkout@v4
       - run: mac/build.sh --check
         env:
           SHOTS: ${{ runner.temp }}
       - run: mac/try.sh "$RUNNER_TEMP"
+        timeout-minutes: 7
       # In the log, as smaller copies, because Claude can read only that.
       - if: always()
         working-directory: ${{ runner.temp }}
