@@ -1,7 +1,6 @@
 name: Mac app
-# Makes the Mac app and starts a game in it, on one of GitHub's Macs. While the
-# repository is private, Mac minutes count ten times against a small free allowance.
-# That is why only a change to the app runs this.
+# Makes the Mac app and starts a game in it, on one of GitHub's Macs, when
+# something about the app changed.
 on:
   pull_request:
     paths:
@@ -36,6 +35,18 @@ jobs:
           mv "High Heavens.zip" High-Heavens.zip
           mv "High Heavens (Intel).zip" High-Heavens-Intel.zip
           gh release upload mac-app *.zip --clobber --repo "$GITHUB_REPOSITORY"
+  # Then opens what anybody can download now, on both kinds of Mac.
+  given:
+    needs: share
+    strategy:
+      fail-fast: false
+      matrix:
+        on: [macos-26, macos-26-intel]
+    runs-on: ${{ matrix.on }}
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - run: mac/given.sh "$RUNNER_TEMP"
   mac:
     if: github.event_name == 'pull_request' && !github.event.pull_request.draft
     runs-on: macos-26 # the Intel ones have no graphics that can draw the table
