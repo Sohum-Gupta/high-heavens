@@ -1,0 +1,7 @@
+{
+  "private": true,
+  "description": "Cloudflare's own tool, which scripts/cloud.js gets when it is needed",
+  "dependencies": {
+    "wrangler": "4.177.0"
+  }
+}

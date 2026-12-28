@@ -77,7 +77,7 @@ cat >"$NEW/Contents/Info.plist" <<PLIST
   <key>LSApplicationCategoryType</key><string>public.app-category.board-games</string>
   <key>LSMinimumSystemVersion</key><string>13.5</string>
   <key>NSHighResolutionCapable</key><true/>
-  <key>NSHumanReadableCopyright</key><string>A fan-made table for High Heavens by Ryan Lesser and Wild Power Games, for private play. The game, its art and its figures belong to the publisher, all rights reserved.</string>
+  <key>NSHumanReadableCopyright</key><string>A free table made by fans for High Heavens, a board game by Ryan Lesser and Wild Power Games. Not made or approved by them. The game, its art and its figures belong to the publisher, all rights reserved.</string>
   <key>NSAppTransportSecurity</key>
   <dict><key>NSAllowsArbitraryLoadsInWebContent</key><true/></dict>
   <key>NSLocalNetworkUsageDescription</key><string>To join a friend's game on the same Wi-Fi.</string>
@@ -100,7 +100,7 @@ if [ "${1:-}" = --share ]; then
   IN="$NEW/Contents/Resources"
   mkdir -p "$IN/game/scripts" "$IN/bin"
   # Only what the repository holds, and nothing that lies about here.
-  git archive HEAD web game server package.json scripts/play.js | tar -x -C "$IN/game"
+  git archive HEAD web game server cloud wrangler.jsonc package.json docs/credits.md scripts/play.js scripts/cloud.js | tar -x -C "$IN/game"
   # The launcher and scripts/play.js name the versions and their checksums.
   node_version="$(sed -n 's/^VERSION=//p' "Play High Heavens.command")"
   tunnel_version="$(sed -n 's/^const VERSION = "\(.*\)";/\1/p' scripts/play.js)"

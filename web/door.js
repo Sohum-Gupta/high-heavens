@@ -133,13 +133,22 @@ export function openDoor({ root, say, sit, settled, beat, learn, at = [] }) {
     },
     online() {
       const last = picked("online");
-      page(`${nameField()}${SIDE(last)}${FIRST("host", "guest", last)}
+      // The Mac app can also host on Cloudflare: it listens for that, on its own pages only.
+      const cloud = ["localhost", "127.0.0.1"].includes(location.hostname) && globalThis.webkit?.messageHandlers?.cloudflare;
+      const place = cloud
+        ? `${choice({ name: "place", words: "The game runs on" }, [["mac", "This Mac"], ["cloud", "Cloudflare"]], "mac")}<p class="hint">On this Mac, the app has to stay open while you play. On Cloudflare, in your own free account, this Mac can be off.</p>`
+        : "";
+      page(`${place}${nameField()}${SIDE(last)}${FIRST("host", "guest", last)}
         ${choice({ name: "lesson", words: "Begin with" }, [["", "The game"], ["yes", "A lesson for you both"]], "")}
         ${choice({ name: "minutes", words: "Clock for each player" }, [["0", "None"], ["30", "30 min"], ["60", "60 min"]], last.minutes ?? "0")}
         <div class="buttons"><button class="main">Open a table</button>${back}</div>`, async ({ name, side, first, minutes, lesson }) => {
         keepPicked("online", { side, first, minutes });
         wait(await client.create({ name, side, first, minutes: Number(minutes), lesson: lesson === "yes" }));
       }, "Play a friend online");
+      root.querySelector("[value=cloud]")?.addEventListener("change", () => {
+        root.querySelector("[value=mac]").checked = true;
+        cloud.postMessage("up");
+      });
     },
     async invited() {
       const link = location.hash;
@@ -234,6 +243,11 @@ export function openDoor({ root, say, sit, settled, beat, learn, at = [] }) {
     hosted = yes;
     if (gone) return;
     if (yes && invitationIn(location.hash)) return ways.invited().catch((error) => say(error.message));
+    // The Mac app comes here from its own page, to open a table on Cloudflare.
+    if (yes && location.hash === "#online") {
+      history.replaceState(null, "", location.pathname);
+      return ways.online();
+    }
     if (yes && root.querySelector('[data-go="computer"]')) ways.start();
   });
 }
