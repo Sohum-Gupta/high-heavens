@@ -2,10 +2,12 @@
 // strike, and the weapon stops at the skin of whoever stands there: the place to
 // stand is worked out from the stance of the blow and the shape of the enemy.
 import { arcOf, easeIn, easeOut, smooth, spread, vec } from "../effects.js";
+import { BLOWS } from "./blows.js";
 
 const UP = vec(0, 1, 0);
-export const hasBody = (god) => Boolean(god.limbs && god.figure.userData.statue);
-const limb = (t, god, stance, seconds, how) => god.limbs.to(t.run, stance, seconds, how);
+export const hasBody = (god) => Boolean(god.limbs && god.figure.userData.statue && BLOWS[god.id].default);
+/** Brings the body into a stance. */
+export const limb = (t, god, stance, seconds, how) => god.limbs.to(t.run, stance, seconds, how);
 
 /** What stands on a hex and can be touched: a god, a home, or nothing. */
 function solidOn(t, hex) {
@@ -40,12 +42,13 @@ function skinAlong(corners, at, dir, wide) {
  */
 export function reach(t, god, { hex, dir, aim, pose, stance = "strike", high = 1.15, deep = 0.03 }) {
   const { limbs } = god;
-  const { tip, wide } = limbs.rig;
+  const { rig } = limbs;
+  const { tip, wide } = rig;
   const there = t.placeOf(hex);
   const enemy = solidOn(t, hex);
   const want = enemy?.limbs !== undefined ? enemy.node.position.y + enemy.lift + high : Math.max(aim.y, 0.3);
   const still = { x: 0, y: 0, z: 0, twist: 0, squash: 0, ...pose };
-  const tipAt = (turns) => t.pointOf(god, limbs.where(tip, "weapon", turns), still);
+  const tipAt = (turns) => t.pointOf(god, limbs.where(tip, rig.hits, turns), still);
   // Lifts or lowers the blow until it is at that height.
   let [low, up] = [-0.75, 0.75];
   let turns;
@@ -66,10 +69,10 @@ export function reach(t, god, { hex, dir, aim, pose, stance = "strike", high = 1
 }
 
 /** The light that the tip of the weapon draws through the air. */
-const trail = (t, god, more) => t.ribbon(() => t.pointOf(god, god.limbs.where(god.limbs.rig.tip)), { color: god.style.edge, ...more });
+export const trail = (t, god, more) => t.ribbon(() => t.pointOf(god, god.limbs.where(god.limbs.rig.tip)), { color: god.style.edge, ...more });
 
 /** Runs the body to a place, with a jump on the way. */
-function carry(t, god, to, seconds, { high = 0, ease = smooth } = {}) {
+export function carry(t, god, to, seconds, { high = 0, ease = smooth } = {}) {
   const from = { x: god.pose.x, y: god.pose.y, z: god.pose.z };
   const mark = {};
   for (const key of ["x", "y", "z"]) god.last[key] = mark;
@@ -82,14 +85,14 @@ function carry(t, god, to, seconds, { high = 0, ease = smooth } = {}) {
 }
 
 /** It moves with its foot again, unless the next blow has begun. */
-function lift(t, god, mine) {
+export function lift(t, god, mine) {
   if (god.planted !== mine) return;
   god.planted = null;
   if (!god.fallen) t.pose(god, { yaw: 0 }, 0.4);
 }
 
 /** Back to its own place, the weapon at rest again. */
-async function home(t, god, seconds, high) {
+export async function home(t, god, seconds, high) {
   const mine = god.planted;
   t.pose(god, { bx: 0, bz: 0, twist: 0, squash: 0 }, seconds);
   limb(t, god, "rest", seconds * 1.35);
@@ -97,63 +100,45 @@ async function home(t, god, seconds, high) {
   lift(t, god, mine);
 }
 
-const BLOWS = {
-  /** Thor swings the hammer over his shoulder, leaps, and brings it down. */
-  async thor(t, god, { hex, dir, aim, land }) {
-    t.face(god, dir, 0.2, 0.94);
-    limb(t, god, "wind", 0.3);
-    await t.pose(god, { x: -dir.x * 0.2, z: -dir.z * 0.2, bx: -dir.x * 0.12, bz: -dir.z * 0.12, squash: 0.07 }, 0.3);
-    await t.wait(0.05);
-    const pose = { bx: dir.x * 0.16, bz: dir.z * 0.16 };
-    const goal = reach(t, god, { hex, dir, aim, pose, high: 1.2 });
-    t.sound("swing", { key: "smash" });
-    const cut = trail(t, god, { wide: 0.2, long: 16, glow: 0.7 });
-    t.pose(god, { ...pose, squash: 0 }, 0.23);
-    limb(t, god, goal.turns, 0.23, { how: easeIn });
-    await carry(t, god, goal, 0.23, { high: 0.42, ease: (n) => n ** 1.4 });
-    const base = aim.clone().setY(0);
-    t.crack(base, { color: god.style.edge, big: 1.5 });
-    t.jolt(base, 0.17, 2);
-    // First the hammer, so that it is seen where it strikes; then the sky answers.
-    const landed = land({ stone: true, at: goal.at, held: 0.1, flare: 0.45 });
-    t.wait(0.05).then(() => t.bolt(goal.at, { wide: 0.035, seconds: 0.3 }));
-    // The weight of the hammer goes on a little.
-    limb(t, god, "follow", 0.2, { keep: true, how: easeOut });
-    t.pose(god, { bx: dir.x * 0.26, bz: dir.z * 0.26 }, 0.16);
-    await landed;
-    cut();
-    await t.wait(0.16);
-    home(t, god, 0.42, 0.34);
-  },
-  /** Odin draws Gungnir back beside his hip, steps in, and thrusts. */
-  async odin(t, god, { hex, dir, aim, land }) {
-    t.face(god, dir, 0.2, 0.94);
-    limb(t, god, "wind", 0.3);
-    await t.pose(god, { x: -dir.x * 0.16, z: -dir.z * 0.16, bx: -dir.x * 0.1, bz: -dir.z * 0.1, squash: 0.03 }, 0.3);
-    await t.wait(0.06);
-    const pose = { bx: dir.x * 0.12, bz: dir.z * 0.12 };
-    const goal = reach(t, god, { hex, dir, aim, pose, high: 1.05, deep: 0.07 });
-    t.sound("thrust");
-    const cut = trail(t, god, { wide: 0.08, long: 9, glow: 1 });
-    t.pose(god, { ...pose, squash: 0 }, 0.13);
-    limb(t, god, goal.turns, 0.14, { how: easeIn });
-    await carry(t, god, goal, 0.14, { high: 0.05, ease: easeIn });
-    const landed = land({ at: goal.at, held: 0.1, flare: 0.45 });
-    // On through with the shoulder, and out again.
-    carry(t, god, { x: goal.x + dir.x * 0.1, z: goal.z + dir.z * 0.1 }, 0.14, { ease: easeOut });
-    await landed;
-    await t.wait(0.14);
-    cut();
-    if (god.fallen) return home(t, god, 0.2, 0);
-    limb(t, god, "wind", 0.18, { how: easeOut });
-    await carry(t, god, { x: goal.x - dir.x * 0.34, z: goal.z - dir.z * 0.34 }, 0.16, { ease: easeOut });
-    home(t, god, 0.4, 0.06);
-  },
-};
 export async function strike(t, god, how) {
   god.planted = {};
   t.lean(god.node.position.clone().lerp(how.aim, 0.6), { near: 0.3, pull: 3.4 });
-  await BLOWS[god.id](t, god, how);
+  await BLOWS[god.id].default(t, god, how);
+}
+
+/** Where a shot meets the enemy, `deep` in it, and the level way there. */
+export function touchOf(t, { hex, aim, from, deep = 0 }) {
+  const enemy = solidOn(t, hex);
+  const touch = aim.clone();
+  if (enemy?.limbs !== undefined) touch.y = enemy.node.position.y + enemy.lift + 1.1;
+  const flat = touch.clone().sub(from).setY(0).normalize();
+  const skin = enemy ? skinAlong(t.skinOf(enemy), touch, flat, 0.07) : null;
+  return { touch: touch.addScaledVector(flat, (skin ?? 0) + deep), flat };
+}
+
+/**
+ * Draws and lets go of a shot that is not the weapon itself: an arrow, a bolt.
+ * Answers where it starts, where it meets the enemy, and how to come to rest.
+ */
+export async function cast(t, god, { hex, dir, aim, ready }) {
+  const { limbs } = god;
+  const [point, name] = limbs.rig.muzzle ?? [limbs.rig.tip, limbs.rig.hits];
+  const start = () => t.pointOf(god, limbs.where(point, name));
+  const mine = (god.planted = {});
+  t.face(god, dir, 0.2, 0.94);
+  t.pose(god, { bx: -dir.x * 0.08, bz: -dir.z * 0.08, squash: 0.03 }, 0.28);
+  await Promise.all([limb(t, god, "draw", 0.3), ready(start)]);
+  t.pose(god, { bx: dir.x * 0.1, bz: dir.z * 0.1, squash: 0 }, 0.1);
+  await limb(t, god, "loose", 0.1, { how: easeIn });
+  const from = start();
+  return {
+    from, ...touchOf(t, { hex, aim, from }),
+    rest() {
+      t.pose(god, { bx: 0, bz: 0 }, 0.4);
+      limb(t, god, "rest", 0.5);
+      t.wait(0.1).then(() => lift(t, god, mine));
+    },
+  };
 }
 
 /** Which way something points at the end of its flight (see `missile`). */
@@ -169,27 +154,23 @@ function landing(from, to, arc) {
 export async function hurl(t, god, { hex, dir, aim, shot, special, ready, arrive, land }) {
   const { limbs, style } = god;
   const { tip, middle } = limbs.rig;
+  const where = (turns) => limbs.where(middle, "weapon", turns);
   const long = vec(...tip).distanceTo(vec(...middle)) * god.size;
   const mine = (god.planted = {});
   t.face(god, dir, 0.2, 0.94);
   t.pose(god, { x: -dir.x * 0.1, z: -dir.z * 0.1, bx: -dir.x * 0.12, bz: -dir.z * 0.12, squash: 0.04 }, 0.28);
   const drawn = limb(t, god, "draw", 0.3);
-  await Promise.all([drawn, ready(() => t.pointOf(god, limbs.where(middle)))]);
+  await Promise.all([drawn, ready(() => t.pointOf(god, where()))]);
   t.pose(god, { x: dir.x * 0.14, z: dir.z * 0.14, bx: dir.x * 0.2, bz: dir.z * 0.2, squash: 0 }, 0.14);
   await limb(t, god, "loose", 0.13, { how: easeIn });
-  const from = t.pointOf(god, limbs.where(middle));
+  const from = t.pointOf(god, where());
   const thing = t.weaponOf(god);
   const color = shot.color ?? style.color;
   limbs.arm(false);
   t.sound("shoot", { key: shot.tumble ? "throw" : "spear", at: from });
   // It stops where its point meets the enemy, as steep as it comes down.
   const arc = shot.arc ?? 0.5;
-  const enemy = solidOn(t, hex);
-  const goal = aim.clone();
-  if (enemy?.limbs !== undefined) goal.y = enemy.node.position.y + enemy.lift + 1.1;
-  const flat = goal.clone().sub(from).setY(0).normalize();
-  const skin = enemy ? skinAlong(t.skinOf(enemy), goal, flat, 0.07) : null;
-  const touch = goal.clone().addScaledVector(flat, (skin ?? 0) + (shot.tumble ? 0 : 0.05));
+  const { touch, flat } = touchOf(t, { hex, aim, from, deep: shot.tumble ? 0 : 0.05 });
   const end = touch.clone();
   for (let i = 0; i < 4; i++) end.copy(touch).addScaledVector(shot.tumble ? flat : landing(from, end, arc), shot.tumble ? -0.12 : -long);
   let turned = 0;
@@ -213,7 +194,7 @@ export async function hurl(t, god, { hex, dir, aim, shot, special, ready, arrive
       limb(t, god, "call", 0.3);
       await t.wait(0.16);
       gone();
-      const hand = () => t.pointOf(god, limbs.where(middle, "weapon", limbs.stances.call), { x: 0, z: 0, bx: 0, bz: 0 });
+      const hand = () => t.pointOf(god, where(limbs.stances.call), { x: 0, z: 0, bx: 0, bz: 0 });
       await t.missile(thing.position.clone(), hand(), { ...flight, arc: 1.2, trail: 1, fast: 1.1 });
       spent(thing);
       limbs.arm(true);
@@ -234,7 +215,7 @@ export async function hurl(t, god, { hex, dir, aim, shot, special, ready, arrive
       for (const spot of spots) t.spark(spot, vec(spread() * 0.4, 0.7, spread() * 0.4), { color, life: 0.7, big: 0.1 });
       gone();
       spent(thing);
-      if (!god.fallen) t.gather(t.pointOf(god, limbs.where(middle)), { count: 30, color, seconds: 0.26, big: 0.08 });
+      if (!god.fallen) t.gather(t.pointOf(god, where()), { count: 30, color, seconds: 0.26, big: 0.08 });
       await t.wait(0.26);
       limbs.arm(true);
       if (god.fallen) return lift(t, god, mine);

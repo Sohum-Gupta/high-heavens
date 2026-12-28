@@ -7,6 +7,7 @@ import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { BUILDINGS, FIGURES } from "../figures/list.js";
 import { CARDS } from "../../game/cards.js";
 import { createLimbs } from "./limbs.js";
+import { RIGS } from "./rigs.js";
 import { FOOT, groundOf } from "./rocks.js";
 
 MeshoptDecoder.useWorkers?.(2);
@@ -189,10 +190,25 @@ export const workFor = (it) => (scene = it);
 /** Over a line from somebody else's computer the light copies come first. */
 const FAR = !["localhost", "127.0.0.1", "[::1]"].includes(globalThis.location?.hostname);
 
-/** Fetches a model and its painting; the light copies are in figures/small/. */
-async function fetchShape(id, small) {
-  const path = `figures/${small ? "small/" : ""}${id}`;
-  const [{ scene: model }, image] = await Promise.all([loader.loadAsync(`${path}.glb`), pictures.loadAsync(`${path}.webp`)]);
+/**
+ * There are two sets of figures: the still ones, each one solid piece, and in
+ * figures/moving/ those of the gods whose bodies can move. Either can be shown.
+ */
+let moving = true;
+export const setMoving = (yes) => (moving = yes);
+const MOVING = "moving/";
+/** The model that a god has now: its id, or "moving/id". */
+const modelOf = (id) => (moving && RIGS[id] ? MOVING + id : id);
+const idOf = (name) => name.replace(MOVING, "");
+
+/** Fetches a model and its painting; the light copies are in a folder small/. */
+async function fetchShape(name, small) {
+  const id = idOf(name);
+  const light = small ? "small/" : "";
+  const folder = name === id ? "" : MOVING;
+  // Both sets have the same painting, unless a moving god brought its own.
+  const painted = folder && RIGS[id].painted ? folder : "";
+  const [{ scene: model }, image] = await Promise.all([loader.loadAsync(`figures/${folder}${light}${id}.glb`), pictures.loadAsync(`figures/${painted}${light}${id}.webp`)]);
   const map = new THREE.Texture(image);
   Object.assign(map, { colorSpace: THREE.SRGBColorSpace, anisotropy: 8, flipY: false, needsUpdate: true });
   // The graphics card has it then; the unpacked picture would only fill the memory.
@@ -204,8 +220,8 @@ async function fetchShape(id, small) {
   return { geometry: mesh.geometry, matrix: mesh.matrixWorld.clone(), map, small };
 }
 
-/** Who wears the shape of a god: they change when the full one comes. */
-const worn = new Map(); // id -> Set of functions
+/** Who wears the shape of a model: they change when the full one comes. */
+const worn = new Map(); // name of the model -> Set of functions
 const shapes = new Map();
 /** The shape and the painting of a god, loaded once. */
 function shapeOf(id) {
@@ -318,23 +334,24 @@ export function createFigure(id, pantheon) {
     }
   };
   const look = (figure.userData.look = lookOf());
-  const limbs = (figure.userData.limbs = createLimbs(id));
+  const model = modelOf(id);
+  const limbs = (figure.userData.limbs = model === id ? null : createLimbs(id));
   const ground = groundOf(id, pantheon);
   for (const part of ground) enchant(part.material, look);
   add(foot, ground);
   const statue = async () => {
-    const shape = await shapeOf(id);
+    const shape = await shapeOf(model);
     // Hermes' raised arms count in his height.
     const mesh = new THREE.Mesh(shape.geometry, enchant(paint(shape.map, 0.11, GLOW[id]), look, true, limbs));
-    wear(id, mesh, shape, { size: id === "hermes" ? 1.2 : 1, foot: STAND, limbs });
+    wear(model, mesh, shape, { size: id === "hermes" ? 1.2 : 1, foot: STAND, limbs });
     if (limbs) {
       // Its shadow strikes with it.
       mesh.customDepthMaterial = enchant(new THREE.MeshDepthMaterial(), look, true, limbs);
       mesh.material.addEventListener("dispose", () => mesh.customDepthMaterial.dispose());
     }
     figure.userData.statue = mesh;
-    if (!ready.has(id)) await scene.prepare(mesh);
-    ready.add(id);
+    if (!ready.has(model)) await scene.prepare(mesh);
+    ready.add(model);
     return mesh;
   };
   figure.userData.ready = (FIGURES.includes(id) ? statue() : Promise.reject())
@@ -364,8 +381,9 @@ async function nextBetter() {
  * there, those in use get their full shape.
  */
 export async function loadFigures(ids, { soon = false } = {}) {
-  if (soon) for (const id of ids) asked.add(id);
-  const wanted = ids.filter((id) => FIGURES.includes(id) && !shapes.has(id));
+  const names = ids.filter((id) => FIGURES.includes(id)).map(modelOf);
+  if (soon) for (const name of names) asked.add(name);
+  const wanted = names.filter((name) => !shapes.has(name));
   waiting = [...wanted, ...waiting.filter((id) => !wanted.includes(id))];
   if (lanes >= 2) return;
   lanes += 1;
@@ -391,7 +409,7 @@ function getReady(id) {
   let figure;
   scene
     .heat(async () => {
-      figure = createFigure(id, CARDS[id].pantheon);
+      figure = createFigure(idOf(id), CARDS[idOf(id)].pantheon);
       await figure.userData.ready;
       return figure;
     })

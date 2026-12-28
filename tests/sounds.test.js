@@ -11,7 +11,7 @@ const code = [
   "app.js",
   "table/stage.js",
   "map/acts.js",
-  ...readdirSync(at("table/moves")).map((file) => `table/moves/${file}`),
+  ...["table/moves", "table/moves/blows"].flatMap((folder) => readdirSync(at(folder)).filter((file) => file.endsWith(".js")).map((file) => `${folder}/${file}`)),
 ].map((file) => readFileSync(at(file), "utf8")).join("\n");
 /** Moments that make no sound of their own: what follows them does. */
 const SILENT = ["ability", "cast", "shoot"]; // a shot always comes with its kind

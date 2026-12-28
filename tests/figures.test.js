@@ -19,12 +19,23 @@ test("the bones of the models are those of web/table/rigs.js", () => {
     const tool = readFileSync(new URL(`../tools/figures/rig/${id}.py`, import.meta.url), "utf8");
     const order = tool.match(/\nB = \[([^\]]*)\]/)[1].match(/\w+/g).map((name) => (["hammer", "spear"].includes(name) ? "weapon" : name));
     assert.deepEqual(names, order, id);
+    assert.match(readFileSync(new URL(`../web/table/moves/blows/${id}.js`, import.meta.url), "utf8"), /export default async function/, `${id} has a blow`);
+    assert.ok(names.includes(rig.hits ?? "weapon"), `${id} hits with a bone it has`);
+    if (rig.throws) assert.ok(names.includes("weapon") && rig.middle, `${id} throws a weapon it has`);
     for (const [stance, turns] of Object.entries(rig))
       if (typeof turns === "object" && !Array.isArray(turns)) for (const name of Object.keys(turns)) assert.ok(names.includes(name), `${id} ${stance} ${name}`);
-    for (const folder of ["", "small/"]) {
+    for (const folder of ["moving/", "moving/small/"]) {
       const model = readFileSync(new URL(`../web/figures/${folder}${id}.glb`, import.meta.url));
       const { meshes } = JSON.parse(model.subarray(20, 20 + model.readUInt32LE(12)));
       for (const { attributes } of meshes[0].primitives) assert.ok("JOINTS_0" in attributes && "WEIGHTS_0" in attributes, `${folder}${id} has bones`);
     }
+  }
+});
+
+test("the still figures have no bones", () => {
+  for (const id of FIGURES) {
+    const model = readFileSync(new URL(`../web/figures/${id}.glb`, import.meta.url));
+    const { meshes } = JSON.parse(model.subarray(20, 20 + model.readUInt32LE(12)));
+    for (const { attributes } of meshes[0].primitives) assert.ok(!("JOINTS_0" in attributes), id);
   }
 });

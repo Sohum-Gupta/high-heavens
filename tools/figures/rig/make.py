@@ -1,5 +1,6 @@
-"""Puts bones into a figure: python3 make.py thor ORIGINAL.glb
-ORIGINAL is the figure without bones, as collect.js takes it. Writes web/figures/ID.glb.
+"""Puts bones into a figure: python3 make.py thor
+Takes the still figure web/figures/ID.glb and writes web/figures/moving/ID.glb. A painting
+of its own can lie beside it as moving/ID.webp (then its rig says `painted`).
 Run small.py afterwards for the light copy. Needs numpy, scipy, Pillow, and npx (gltfpack).
 Also writes ID-parts.glb to the temporary folder, where each part has its own colour."""
 
@@ -10,15 +11,15 @@ import subprocess
 import sys
 import tempfile
 import numpy as np
+import glb
+import rig
 
-god, original = sys.argv[1:3]
+god = sys.argv[1]
 work = tempfile.gettempdir()
 plain, parts, boned = (f"{work}/{god}-{k}.glb" for k in ("plain", "parts", "boned"))
 pack = lambda a, b, *how: subprocess.run(["npx", "--yes", "gltfpack@1", "-i", a, "-o", b, *how], check=True, capture_output=True)
-pack(original, plain, "-noq", "-kn", "-kv")
-sys.argv[2] = plain
-import glb
-import rig
+pack(f"{rig.WEB}/{god}.glb", plain, "-noq", "-kn", "-kv")
+sys.argv[2:] = [plain]
 
 s = importlib.import_module(god)
 m, v, ix, f, F0, vn = s.m, s.v, s.ix, s.f, s.F0, s.vn
@@ -31,4 +32,4 @@ colors = np.array([colorsys.hsv_to_rgb((i * 0.382) % 1, 0.75 if i % 2 else 0.45,
 glb.save(parts, *glb.write(None, m["P"], m["N"], m["U"], np.concatenate([colors[label][ix], np.zeros((len(ix), 1))], 1), F0))
 out, F, J, W = rig.build(m, f, F0, ix, v, label, s.B, s.I, s.piece_of, s.soft, s.tint, s.extra, rig.paint_of(m, god), getattr(s, "trim", None))
 glb.save(boned, *glb.write(None, *out, F, extra=dict(JOINTS_0=(J, 5121), WEIGHTS_0=(W, 5121))))
-pack(boned, f"{rig.WEB}/{god}.glb", "-cc", "-kn", "-kv", "-vp", "13", "-vn", "9", "-vtf")
+pack(boned, f"{rig.WEB}/moving/{god}.glb", "-cc", "-kn", "-kv", "-vp", "13", "-vn", "9", "-vtf")
