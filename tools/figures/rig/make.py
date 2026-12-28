@@ -27,6 +27,8 @@ label = rig.smooth_labels(f, rig.segment(v, f, vn, s.seeds), len(s.B))
 if hasattr(s, "fix"):
     label = s.fix(label)
 label = rig.tidy(f, label, s.piece_of)
+if hasattr(s, "apart"):
+    f, F0 = rig.part(f, F0, label, [(s.I[a], s.I[b]) for a, b in s.apart])
 print({b: int((label == i).sum()) for i, b in enumerate(s.B)})
 colors = np.array([colorsys.hsv_to_rgb((i * 0.382) % 1, 0.75 if i % 2 else 0.45, 1 if i % 3 else 0.75) for i in range(len(s.B))])
 glb.save(parts, *glb.write(None, m["P"], m["N"], m["U"], np.concatenate([colors[label][ix], np.zeros((len(ix), 1))], 1), F0))

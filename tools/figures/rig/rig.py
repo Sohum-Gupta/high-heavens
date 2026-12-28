@@ -104,6 +104,47 @@ def tidy(f, lab, piece_of, least=250):
     return lab
 
 
+def part(f, F0, lab, pairs):
+    """Opens the skin where two parts of one piece only touch (`apart` in the file of the
+    god), like a hand on a hip. The holes are closed like all others."""
+    bad = np.zeros(len(f), bool)
+    for a, b in pairs:
+        bad |= (lab[f] == a).any(1) & (lab[f] == b).any(1)
+    print("  apart", bad.sum())
+    return f[~bad], F0[~bad]
+
+
+def limb_of(name):
+    """Which limb a bone belongs to; the trunk is ""."""
+    for kind, limb in (("upper", "arm"), ("lower", "arm"), ("thigh", "leg"), ("shin", "leg")):
+        if name.startswith(kind):
+            return limb + name[len(kind):]
+    return "cape" + name[5:] if name[:4] == "cape" else ""
+
+
+def by_limb(loop, limb):
+    """Cuts the rim of a hole into one rim for each limb and one for the trunk, so that no
+    skin is spanned from an arm to a leg. Neighbours share the corners where they meet."""
+    loop = list(loop)
+    rims = []
+    while True:
+        n = len(loop)
+        ends = [k for k in range(n) if limb[loop[k]] != limb[loop[k - 1]]]
+        runs = [(a, (b - a) % n) for a, b in zip(ends, ends[1:] + ends[:1]) if limb[loop[a]]]
+        if len(ends) < 2 or not runs:
+            break
+        a, size = min(runs, key=lambda r: r[1])
+        run = [loop[(a + k) % n] for k in range(-1, size + 1)]
+        if len(set(run)) > 2:
+            rims.append(list(dict.fromkeys(run)))
+        loop = [loop[(a + size + k) % n] for k in range(n - size)]
+        if len(loop) < 3:
+            break
+    if len(set(loop)) > 2:
+        rims.append(list(dict.fromkeys(loop)))
+    return rims
+
+
 def loops(f):
     """Borders of a mesh with consistent faces, as closed rings of corners."""
     e = edges(f)
@@ -269,8 +310,9 @@ def build(m, f, F0, ix, v, lab, B, I, piece_of, soft, tint=None, extra=None, E=N
     cfw = []
     first = np.zeros(len(wv), int)
     first[c2w] = np.arange(len(uk))
+    limb = np.array([limb_of(b) for b in B])[wl]
     for p in range(piece_of.max() + 1):
-        for l in loops(wf[fp == p]):
+        for l in (rim for hole in loops(wf[fp == p]) for rim in by_limb(hole, limb)):
             l = np.array(l)
             q = wv[l]
             c = q.mean(0)
