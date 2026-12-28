@@ -20,7 +20,9 @@ import {
 import { networkInterfaces } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { createInterface } from "node:readline";
 import { createApp } from "../server/app.js";
+import { cloudLink, cloudState } from "./cloud.js";
 
 const VERSION = "2026.12.2";
 const SUMS = {
@@ -40,13 +42,14 @@ const dir =
 mkdirSync(join(dir, "tmp"), { recursive: true });
 
 // The app closes our input when it goes away, however that happens.
-if (inApp) process.stdin.on("end", stop).on("error", stop).resume();
+if (inApp) process.stdin.on("end", stop).on("error", stop);
 
 let port = null;
 let tunnel = null;
 let address = null;
 let opening = !atHome;
 let closing = false;
+let cloud = null; // scripts/cloud.js, while it works
 
 // ------------------------------------------------------------------ Tunnel
 
@@ -238,6 +241,7 @@ async function stop() {
   if (closing) return;
   closing = true;
   tunnel?.kill();
+  cloud?.kill();
   await app.close();
   process.exit(0);
 }
@@ -295,9 +299,43 @@ async function watch() {
  * The Mac app runs this program and reads its output. Plain lines are for
  * people, shown when something stops the game. Lines with an @ are news for the
  * app: @ready <address>, @guests yes|no, and @note <text>, for the title bar.
+ *
+ * About the game on Cloudflare the app hears "@cloud up <link>" or "@cloud down",
+ * at the start and after each change, and in between "@cloud say <text>" and
+ * "@cloud failed <text>". It asks with lines of its own: "cloud up", "cloud down",
+ * "cloud delete" and "cloud stop".
  */
 function talkToApp() {
   console.log(`@ready ${local()}`);
+  const tellCloud = () => {
+    const state = cloudState();
+    console.log(state.up ? `@cloud up ${cloudLink(state)}` : "@cloud down");
+  };
+  tellCloud();
+  createInterface({ input: process.stdin }).on("line", (line) => {
+    const [about, what] = line.split(" ");
+    if (about !== "cloud") return;
+    if (what === "stop") return cloud?.kill();
+    if (cloud || !["up", "down", "delete"].includes(what)) return;
+    const mine = (cloud = spawn(
+      process.execPath,
+      [fileURLToPath(new URL("cloud.js", import.meta.url)), what],
+      { env: { ...process.env, DATA_DIR: dir }, stdio: ["ignore", "pipe", "pipe"] },
+    ));
+    let problem = "";
+    // What it says at its end is for people in Terminal, on several lines.
+    createInterface({ input: mine.stdout }).on("line", (text) => {
+      if (text.endsWith("...") || text.startsWith("Your browser")) console.log(`@cloud say ${text}`);
+    });
+    mine.stderr.on("data", (part) => (problem += part));
+    mine.on("close", (status, signal) => {
+      cloud = null;
+      if (closing) return;
+      if (status !== 0)
+        console.log(`@cloud failed ${signal ? "" : problem.trim().replace(/\s+/g, " ")}`);
+      tellCloud();
+    });
+  });
 
   let seen = -Infinity;
   let before = "no";
