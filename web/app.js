@@ -40,8 +40,14 @@ const GRAPHICS = {
   full: { name: "full", words: "Always the finest picture, even if it stutters" },
   simple: { name: "simple", words: "Less sharp and without glow. Cooler, quieter, saves battery" },
 };
-const settings = { graphics: "auto" };
+/** The figures: those whose bodies can move, or those that are one solid piece. */
+const BODIES = {
+  moving: { name: "moving", words: "Gods swing their arms and their weapons" },
+  still: { name: "still", words: "Gods stand like statues on a board" },
+};
+const settings = { graphics: "auto", bodies: "moving" };
 try {
+  if (localStorage.getItem("high-heavens-bodies") === "still") settings.bodies = "still";
   const kept = localStorage.getItem("high-heavens-graphics");
   if (GRAPHICS[kept]) settings.graphics = kept;
 } catch {
@@ -62,6 +68,7 @@ const { scene, stage } = solid
   // While the map is open, the table catches up without a sound.
   ? { scene: solid, stage: createStage(solid, { sound: (...what) => ui.flat || heardNow(...what), say: (at, ...what) => ui.flat || float(onPage(at), ...what) }) }
   : flatOnly();
+if (settings.bodies === "still") stage.setBodies?.(false);
 hearFrom(scene.camera);
 /** What is skipped makes no sound. */
 const heardNow = (...what) => tempo.skipping || sound(...what);
@@ -1101,7 +1108,8 @@ function drawFront() {
       <button data-do="speed">Speed of moves: ${tempo.words}</button>
       ${isShared(state) ? `<button data-do="cover">Hide hands between turns: ${covers() ? "yes" : "no"}</button>` : ""}
       <button data-do="sound">Music and effects</button>
-      ${solid ? `<button data-do="graphics">Graphics: ${GRAPHICS[settings.graphics].name}<small>${GRAPHICS[settings.graphics].words}</small></button>` : ""}
+      ${solid ? `<button data-do="graphics">Graphics: ${GRAPHICS[settings.graphics].name}<small>${GRAPHICS[settings.graphics].words}</small></button>
+      <button data-do="bodies">Figures: ${BODIES[settings.bodies].name}<small>${BODIES[settings.bodies].words}</small></button>` : ""}
       ${v.result || v.lesson || state.me === null ? "" : '<button class="grave" data-do="giveUp">Give up this game</button>'}
       <button data-do="leave">Leave the table</button>`, "", "choices");
   else if (sheet === "keys")
@@ -1212,6 +1220,16 @@ const commands = {
     solid.setGraphics(settings.graphics);
     try {
       localStorage.setItem("high-heavens-graphics", settings.graphics);
+    } catch {
+      // Then it holds until the page is closed.
+    }
+    draw();
+  },
+  bodies() {
+    settings.bodies = settings.bodies === "moving" ? "still" : "moving";
+    stage.setBodies(settings.bodies === "moving");
+    try {
+      localStorage.setItem("high-heavens-bodies", settings.bodies);
     } catch {
       // Then it holds until the page is closed.
     }

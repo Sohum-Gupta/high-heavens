@@ -8,11 +8,13 @@
 <script type="module">
   // Shows single figures, for looking at them: figures.html?thor,athena&turn=0,1.57,3.14
   // and those that have limbs in a stance: figures.html?thor&turn=0,1.57&stance=strike
+  // The figures that are one solid piece: figures.html?thor&turn=0&stance=still
   import * as THREE from "three";
-  import { createBuilding, createFigure } from "./table/figures.js";
+  import { createBuilding, createFigure, setMoving } from "./table/figures.js";
   import { CARDS } from "../game/cards.js";
   import { paintSky } from "./table/noise.js";
   const [asked, stance = "rest"] = location.search.slice(1).split("&stance=");
+  if (stance === "still") setMoving(false);
   const [ids, turns = "0,1.57,3.14"] = asked.split("&turn=");
   const renderer = new THREE.WebGLRenderer({ canvas: document.querySelector("canvas"), antialias: true });
   renderer.setSize(innerWidth, innerHeight); renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.shadowMap.enabled = true;

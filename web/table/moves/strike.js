@@ -1,7 +1,8 @@
 // Attacks: a blow from next to the enemy, or something thrown from afar.
 import { easeIn, easeOut, smooth, spread, vec } from "../effects.js";
 import { shade } from "./arrivals.js";
-import { hasBody, hurl, strike } from "./bodies.js";
+import { BLOWS as BODIES } from "./blows.js";
+import { cast, hasBody, hurl, strike } from "./bodies.js";
 
 const UP = vec(0, 1, 0);
 
@@ -290,7 +291,7 @@ function ringOut(t, at, dir, color) {
 // --- from afar ---------------------------------------------------------------------------
 async function shoot(t, god, { dir, aim, event, land }) {
   const { style } = god;
-  const from = god.node.position.clone().setY(god.node.position.y + god.lift + 1.2).addScaledVector(dir, 0.3);
+  let from = god.node.position.clone().setY(god.node.position.y + god.lift + 1.2).addScaledVector(dir, 0.3);
   const special = event.shot;
   const shot = (special && style.shot.special) || style.shot;
   const { color = style.color, big = 1 } = shot;
@@ -315,26 +316,34 @@ async function shoot(t, god, { dir, aim, event, land }) {
     t.gather(at, { count: 46, color, seconds: 0.32, big: 0.09 });
     if (style.shot.storm || god.id === "magni") t.bolt(at, { color, wide: 0.035, seconds: 0.3 });
   };
-  if (hasBody(god))
-    return hurl(t, god, {
-      hex: event.hex, dir, aim, shot, special, arrive, land,
-      async ready(hand) {
-        if (!special) return void t.sound("draw");
-        await t.wait(0.24);
-        charge(hand());
-        await t.wait(0.34);
-      },
-    });
-  // Aim, draw, let go.
-  t.pose(god, { bx: -dir.x * 0.26, bz: -dir.z * 0.26, twist: 0.7, squash: 0.04 }, special ? 0.3 : 0.16);
-  if (special) {
-    charge(from);
+  const body = hasBody(god);
+  /** What a body does while it aims. */
+  const ready = async (hand) => {
+    if (!special) return void t.sound("draw");
+    await t.wait(0.24);
+    charge(hand());
     await t.wait(0.34);
+  };
+  const how = { hex: event.hex, dir, aim, shot, special, arrive, land, ready };
+  if (body && BODIES[god.id].shoot) return BODIES[god.id].shoot(t, god, how);
+  if (body && god.limbs.rig.throws) return hurl(t, god, how);
+  if (body) {
+    const drawn = await cast(t, god, how);
+    from = drawn.from;
+    aim = drawn.touch;
+    t.wait(0.25).then(drawn.rest);
   } else {
-    t.sound("draw");
-    await t.wait(0.15);
+    // Aim, draw, let go.
+    t.pose(god, { bx: -dir.x * 0.26, bz: -dir.z * 0.26, twist: 0.7, squash: 0.04 }, special ? 0.3 : 0.16);
+    if (special) {
+      charge(from);
+      await t.wait(0.34);
+    } else {
+      t.sound("draw");
+      await t.wait(0.15);
+    }
+    t.pose(god, { bx: dir.x * 0.34, bz: dir.z * 0.34, twist: -0.5 }, 0.09).then(() => t.rest(god, 0.45));
   }
-  t.pose(god, { bx: dir.x * 0.34, bz: dir.z * 0.34, twist: -0.5 }, 0.09).then(() => t.rest(god, 0.45));
 
   if (shot === "bolt") {
     t.sound("shoot", { key: "bolt" });
@@ -411,7 +420,7 @@ export async function attack(t, event, { take }) {
     done = Promise.all([done, t.hits(mine, { from: i ? t.placeOf(event.also) : there, dir, color, struck: true })]);
     return t.wait(0.05);
   };
-  if (melee && !also && hasBody(god)) await strike(t, god, { hex: event.hex, dir, aim, land });
+  if (melee && hasBody(god) && (!also || god.limbs.rig.both)) await strike(t, god, { hex: event.hex, dir, aim, also, land });
   else if (melee) await (BLOWS[also ? "blade" : style.strike] ?? BLOWS.slash)(t, god, { dir, far, aim, also, land });
   else await shoot(t, god, { dir, aim, event, land });
   await done;

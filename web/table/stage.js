@@ -7,7 +7,7 @@ import { BASES, HEXES, NEIGHBOURS } from "../../game/board.js";
 import { CARDS } from "../../game/cards.js";
 import { COLORS, createBoard, placeOf } from "./board.js";
 import { createEffects, smooth, vec } from "./effects.js";
-import { STAND, TALL, createFigure, life, weaponOf, workFor } from "./figures.js";
+import { STAND, TALL, createFigure, life, setMoving, weaponOf, workFor } from "./figures.js";
 import { createGround } from "./ground.js";
 import { abilities } from "./moves/abilities.js";
 import { drawings } from "./moves/arrivals.js";
@@ -478,8 +478,11 @@ export function createStage(scene3d, { sound = () => {}, say = () => {} } = {}) 
     for (const event of later) await t.act(event, { avenging: true });
   }
 
+  let redress = false; // the gods get other figures as soon as nothing moves
   /** Puts everything where the view has it, without a word. */
   function settle(view) {
+    if (redress) for (const god of [...gods.values()]) removeGod(god);
+    redress = false;
     for (const god of doubles) removeGod(god);
     for (const god of [...gods.values()]) if (!view.gods[god.id]) removeGod(god);
     for (const now of Object.values(view.gods)) {
@@ -622,6 +625,12 @@ export function createStage(scene3d, { sound = () => {}, say = () => {} } = {}) 
       return this.show(view);
     },
     isBusy: () => busy,
+    /** Shows the figures whose bodies can move, or the still ones. */
+    setBodies(yes) {
+      setMoving(yes);
+      redress = true;
+      if (shown && !busy) settle(shown);
+    },
     /** Calls back after every acted line, and with null once all is still. */
     onEvent: (ear) => ears.add(ear),
     onEventStart: (ear) => starts.add(ear),

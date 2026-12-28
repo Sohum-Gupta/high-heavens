@@ -374,7 +374,7 @@ nav button { width: 44px; height: 42px; display: grid; place-items: center; colo
 .keys { display: grid; gap: 7px; text-align: left; } .keys li { display: grid; grid-template-columns: 74px 1fr; gap: 14px; align-items: center; }
 .keys kbd { font: 700 14px/1 Alegreya; text-align: center; padding: 6px 4px; color: var(--gold); background: #10162df0; box-shadow: inset 0 0 0 1px var(--line); }
 /* The menu of the game */
-@media (min-width: 641px) { .sheet.choices { width: min(100%, 620px); } .sheet.choices .buttons { grid-template-columns: 1fr 1fr; } .sheet.choices .buttons { grid-auto-flow: dense; } .sheet.choices :is(.main, [data-do="graphics"]) { grid-column: 1 / -1; } }
+@media (min-width: 641px) { .sheet.choices { width: min(100%, 620px); } .sheet.choices .buttons { grid-template-columns: 1fr 1fr; } .sheet.choices .buttons { grid-auto-flow: dense; } .sheet.choices :is(.main, [data-do="graphics"], [data-do="bodies"]) { grid-column: 1 / -1; } }
 
 #front.still :is(.sheet, .crest) { animation: none; }
 .sheet .buttons small { display: block; margin-top: 4px; font: 500 14px/1.15 Alegreya; letter-spacing: 0; opacity: 0.85; text-wrap: balance; }

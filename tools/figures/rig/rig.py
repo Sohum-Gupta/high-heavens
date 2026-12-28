@@ -207,7 +207,8 @@ def paint_of(m, name):
     """What colour every corner really shows."""
     from PIL import Image
 
-    im = np.asarray(Image.open(f"{WEB}/{name}.webp").convert("RGB")).astype(float) / 255
+    own = f"{WEB}/moving/{name}.webp"
+    im = np.asarray(Image.open(own if os.path.exists(own) else f"{WEB}/{name}.webp").convert("RGB")).astype(float) / 255
     h, w, _ = im.shape
     u = m["U"]
     t = im[np.clip((u[:, 1] * h).astype(int), 0, h - 1), np.clip((u[:, 0] * w).astype(int), 0, w - 1)]
