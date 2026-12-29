@@ -57,4 +57,5 @@ def tint(P, N, C, J, E):
 
 
 at = lambda k: POMMEL + (TIP - POMMEL) * k
-extra = [rod(at(0.02), at(0.3), 0.03, (0.1, 0.1, 0.11), I["weapon"])]
+DOWN = np.array((0, -0.032, 0))
+extra = [rod(at(0.13) + DOWN * 0.7, at(0.36) + DOWN, 0.026, (0.1, 0.1, 0.11), I["weapon"])]
