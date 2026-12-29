@@ -12,7 +12,7 @@ export const KEYS = [
   ["G", "Choose your next god"],
   ["Esc", "Let go, or open the menu"],
   ["M", "Strategic map"],
-  ["D", "On the map: where the enemy can strike"],
+  ["D", "Where the enemy can strike next"],
   ["V", "Look from above or from your side"],
   ["C", "Bring the camera back"],
   ["S", "Silence, or sound again"],

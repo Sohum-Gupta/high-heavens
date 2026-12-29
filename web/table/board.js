@@ -242,13 +242,49 @@ export function createBoard(stage) {
     mesh.visible = false;
     mesh.renderOrder = 2;
     lit.add(mesh);
-    lights.set(id, { mesh, want: 0, now: 0 });
+    lights.set(id, { mesh, want: 0, now: 0, hint: null });
   }
   let hovered = null;
+  // Numbers that lie on the hexes, the right way up for whoever looks.
+  const digits = new Map();
+  const slab = new THREE.PlaneGeometry(0.8, 0.8).rotateX(-Math.PI / 2);
+  function inkOf(n) {
+    if (!digits.has(n)) {
+      const page = document.createElement("canvas");
+      page.width = page.height = 128;
+      const pen = page.getContext("2d");
+      Object.assign(pen, { font: "900 92px Cinzel, serif", textAlign: "center", textBaseline: "middle", lineWidth: 14, lineJoin: "round", strokeStyle: "#1a0503", fillStyle: "#ffd9cf" });
+      pen.strokeText(n, 64, 66);
+      pen.fillText(n, 64, 66);
+      const map = new THREE.CanvasTexture(page);
+      map.colorSpace = THREE.SRGBColorSpace;
+      map.anisotropy = 4;
+      digits.set(n, new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false }));
+    }
+    return digits.get(n);
+  }
+  function number(id, light, n) {
+    if (!n) return void (light.number && (light.number.visible = false));
+    if (!light.number) {
+      light.number = new THREE.Mesh(slab, inkOf(n));
+      light.number.position.copy(placeOf(id)).setY(0.03);
+      light.number.renderOrder = 3;
+      lit.add(light.number);
+    }
+    Object.assign(light.number, { visible: true, material: inkOf(n) });
+  }
+  function paint({ mark, hint, now, mesh }) {
+    const { color } = mesh.material.uniforms;
+    if (mark || hint) color.value.set(mark || hint.color);
+    else if (now < 0.05) color.value.set(0xbcd3ff);
+  }
   onTick((dt, time) => {
     if (!stage.calm) tide.time.value = time;
+    const { elements } = stage.camera.matrixWorld;
+    const turned = Math.atan2(-elements[2], elements[0]);
+    for (const { number } of lights.values()) if (number?.visible) number.rotation.y = turned;
     for (const [id, light] of lights) {
-      const want = light.want * (id === hovered ? 2 : 1) || (id === hovered ? 0.35 : 0);
+      const want = light.want * (id === hovered ? 2 : 1) || Math.max(light.hint?.power ?? 0, id === hovered ? 0.35 : 0);
       light.now += (want - light.now) * Math.min(1, dt * 14);
       light.mesh.visible = light.now > 0.01;
       const { uniforms } = light.mesh.material;
@@ -310,8 +346,16 @@ export function createBoard(stage) {
       for (const [id, light] of lights) {
         const mark = marks.get(id);
         light.want = mark ? 1 : 0;
-        if (mark) light.mesh.material.uniforms.color.value.set(mark);
-        else if (light.now < 0.05) light.mesh.material.uniforms.color.value.set(0xbcd3ff);
+        light.mark = mark;
+        paint(light);
+      }
+    },
+    /** What lies under the lights: `hints` maps hexes to a color, how strong it is, 0 to 1, and maybe a number. */
+    area(hints) {
+      for (const [id, light] of lights) {
+        light.hint = hints.get(id) ?? null;
+        paint(light);
+        number(id, light, light.hint?.n);
       }
     },
     /** The hexes that are lit. */

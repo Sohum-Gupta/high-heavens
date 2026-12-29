@@ -1,6 +1,6 @@
 // The game page: the 3D table, what lies over it (hand, sides, record), and the
 // clicks that turn into choices. It only ever knows what `state.view` tells.
-import { CENTRAL } from "../game/board.js";
+import { BASES, CENTRAL } from "../game/board.js";
 import { CARDS } from "../game/cards.js";
 
 import { stayAwake } from "./awake.js";
@@ -14,6 +14,7 @@ import { keep, recall, setOpenGame } from "./keep.js";
 import { KEYS, onKeys } from "./keys.js";
 import { createMap } from "./map/map.js";
 import { flatOnly } from "./map/flat-only.js";
+import { tally } from "./forecast.js";
 import { dangers, reachOf, threats } from "./map/reach.js";
 import { audible, closeMixer, toggleMixer } from "./mixer.js";
 import { moodOf, musicFor } from "./music.js";
@@ -99,7 +100,10 @@ const ui = {
   told: false, // it is the text of a card
   arrived: false, // the friend came while nobody looked
   flat: false, // the strategic map is open instead of the table
-  danger: false, // the map shows where the enemy can strike
+  danger: false, // the board shows where the enemy can strike
+  risk: null, // then: how many enemies can strike each hex
+  weighed: null, // the choice in the menu that the pointer is on
+  fore: null, // what the choice under the pointer would do to everybody
   calm: null, // the game as it was when the table last stood still
   mark: null, // the table as it was before the other side's last turn
   again: false, // that turn is being shown once more
@@ -278,8 +282,13 @@ function point(hex) {
   if (hex === ui.hover) return;
   ui.hover = hex;
   drawTip();
-  drawArea();
+  drawFore();
+  // On the table it waits a moment, or it would flash wherever the pointer passes.
+  clearTimeout(area);
+  if (ui.flat) drawArea();
+  else area = setTimeout(drawArea, 140);
 }
+let area = 0;
 canvas.addEventListener("dblclick", () => !ui.chosen && scene.look());
 
 /** Where a point of the world is on the page. */
@@ -357,9 +366,12 @@ function drawTags() {
       const count = (kind) => (god[kind] ? `<span class="${kind}">${icon(kind)}${god[kind]}</span>` : "");
       const trap = view()?.ground[god.hex]?.trap ?? 0;
       const held = god.disabled !== null || trap;
+      const fore = ui.fore?.gods.get(god.id);
+      const risk = ui.still && !god.fallen && view()?.gods[god.id]?.seat === watchedSeat(view()) && ui.risk?.get(god.hex);
+      const signs = `${risk ? `<span class="risk">${sign("danger")}${risk}</span>` : ""}${fore ? `<em class="${fore.n > 0 ? "up" : ""}">${fore.falls ? "falls" : `${fore.n > 0 ? "+" : "\u2212"}${Math.abs(fore.n)}`}</em>` : ""}`;
       const html = god.fallen
         ? `<b>${name(god.id)}</b><span class="down">fallen</span>`
-        : `${god.health ? `<span class="health">${icon("health")}<i>${god.health}</i></span>` : ""}<b>${name(god.id)}</b>${count("armor")}${count("attack")}${count("poison")}${held ? `<span class="disabled">${icon("disabled")}${trap || ""}</span>` : ""}`;
+        : `${god.health ? `<span class="health">${icon("health")}<i>${god.health}</i></span>` : ""}<b>${name(god.id)}</b>${count("armor")}${count("attack")}${count("poison")}${held ? `<span class="disabled">${icon("disabled")}${trap || ""}</span>` : ""}${signs}`;
       if (plate.dataset.html !== html) {
         plate.dataset.html = html;
         plate.innerHTML = html;
@@ -609,18 +621,64 @@ scene.onTick(() => {
   pace.pictures = 0;
   if (pace.told) say("The table moves slowly here. The strategic map (M) is much lighter.");
 });
-/** On the map: how far the chosen god or the one under the pointer reaches, and where danger waits. */
+/** How far the god under the pointer reaches, and where danger waits. */
 function drawArea() {
   const v = view();
-  if (!ui.flat || !v) return;
-  const danger = ui.danger ? dangers(v, watchedSeat(v)) : null;
+  if (!v) return;
+  const danger = ui.danger && !v.result ? dangers(v, watchedSeat(v)) : null;
+  ui.risk = danger;
   const seen = lookedInto();
-  map.area({ ...(seen && reachOf(v, seen)), danger });
+  const reach = seen && reachOf(v, seen);
+  if (ui.flat) return map.area({ ...reach, danger });
+  const hints = new Map();
+  const bare = (hex) => !BASES.includes(hex) && !Object.values(v.gods).some((g) => g.hex === hex) && !Object.values(v.ground[hex] ?? {}).some(Boolean);
+  if (danger) for (const [hex, n] of danger) hints.set(hex, { color: 0xe0200c, power: Math.min(0.62, 0.12 + n * 0.12), n: bare(hex) ? n : 0 });
+  if (reach) {
+    const add = (hexes, color, power) => [...hexes].forEach((hex) => hints.set(hex, { ...hints.get(hex), color, power }));
+    add(reach.later, 0xd8452c, 0.34);
+    add(reach.hit, LIGHT.hit, 0.8);
+    add(reach.go, LIGHT.go, 0.62);
+  }
+  stage.board.area(hints);
 }
-/** On the map: the god whose reach is shown, unless one is about to act. */
+/** The choice that a click would make or that the menu asks about, if there is only one. */
+function weighed() {
+  if (!mine() || !ui.still || !ui.chosen) return null;
+  const { ready } = choicesNow();
+  if (ui.menu) return ready.find((c) => c.id === ui.weighed) ?? (ready.length === 1 && !ui.other ? ready[0] : null);
+  if (!ui.hover || !choicesNow().next.has(ui.hover)) return null;
+  const then = offers(view(), ui.chosen, [...ui.picks, ui.hover]);
+  return then.ready.length === 1 && !then.next.size ? then.ready[0] : null;
+}
+/** Shows what that choice would do before it is made: the way there, and what everybody would lose. */
+function drawFore() {
+  const v = view();
+  const choice = v && weighed();
+  ui.fore = choice ? tally(v, choice) : null;
+  for (const seat of [0, 1]) {
+    const life = hud.querySelector(`.side[data-seat="${seat}"] .life`);
+    const n = ui.fore?.homes[seat] ?? 0;
+    life?.classList.toggle("fore", n > 0);
+    if (n <= 0 || !life) continue;
+    const { base } = v.seats[seat];
+    life.style.setProperty("--full", `${(base / 30) * 100}%`);
+    life.style.setProperty("--rest", `${(Math.max(0, base - n) / 30) * 100}%`);
+    set(life.querySelector("em"), `\u2212${Math.min(n, base)}`);
+  }
+  if (ui.flat) return;
+  const god = v?.gods[ui.chosen];
+  if (!choice || !god) return stage.aim.clear();
+  if (choice.type === "move")
+    return stage.aim.walk(god, choice.hex, { gods: new Map(Object.entries(v.gods)), ground: new Map(Object.entries(v.ground)), crushed: choice.smite.map((id) => v.gods[id].hex), tone: 0x9fd6ff });
+  const targets = choice.hits?.map((hit) => hit.target.hex) ?? (choice.type === "ability" ? [...ui.picks, ...(ui.menu ? [] : [ui.hover])] : []);
+  const others = [...new Set(targets)].filter((hex) => hex !== god.hex);
+  if (!others.length) return stage.aim.clear();
+  stage.aim.strike(god.hex, others, { far: choice.type !== "melee", tone: choice.hits ? 0xff7a52 : 0xcfa6ff });
+}
+/** The god whose reach is shown, unless one is about to act. */
 function lookedInto() {
   const { gods } = view();
-  if (!ui.flat || ui.chosen || ui.menu) return null;
+  if (ui.chosen || ui.menu || (!ui.flat && !ui.still)) return null;
   return Object.values(gods).find((g) => g.hex === ui.hover && !g.fallen)?.id ?? (gods[ui.shown]?.fallen === false ? ui.shown : null);
 }
 
@@ -631,7 +689,7 @@ function build() {
     <header>
       ${[0, 1].map((seat) => `${seat ? '<div class="middle"><div class="turn"><p></p><div class="points"></div></div><button class="supply" data-do="supply" data-tip="Chips left for both players. Click to see what each is for."></button></div>' : ""}<section class="side ${PEOPLE[seat]}" data-seat="${seat}">
         <button class="home" data-do="home" data-seat="${seat}" tabindex="-1" aria-hidden="true">${crest(PEOPLE[seat])}</button><h2><button class="home" data-do="home" data-seat="${seat}" data-tip="Look at ${HOMES[seat]}">${HOMES[seat]}</button></h2><p class="who"></p><p class="time"></p>
-        <div class="life"><i></i><b></b></div><div class="roster"></div><p class="piles"></p></section>`).join("")}
+        <div class="life"><i></i><s></s><b></b><em></em></div><div class="roster"></div><p class="piles"></p></section>`).join("")}
     </header>
     <div class="inspect"></div>
     <aside><button class="tab" data-do="drawer" aria-expanded="false" data-tip="Everything that happened so far">${sign("story")}Story<i hidden></i></button>
@@ -730,6 +788,8 @@ function draw() {
   if (decision.kind === "step") ui.chosen = decision.card;
   const now = choicesNow();
   document.body.classList.toggle("yours", mine());
+  // Nothing lies over the table while the last blow falls.
+  document.body.classList.toggle("finale", Boolean(result) && !ui.still);
 
   // The two sides.
   for (const seat of [0, 1]) {
@@ -743,9 +803,9 @@ function draw() {
   }
   const points = decision.kind === "discard" ? 0 : turn.points;
   const total = turn.number === 1 ? 2 : 3;
-  set(at(".turn p"), result ? "The war is over" : hasSide(state) && turn.seat === state.me ? "Your turn" : `${SIDES[turn.seat]} turn`);
+  set(at(".turn p"), result && ui.still ? "The war is over" : hasSide(state) && turn.seat === state.me ? "Your turn" : `${SIDES[turn.seat]} turn`);
   set(at(".points"), Array.from({ length: Math.max(total, points) }, (_, i) => `<img src="art/ui/bolt${i < points ? "" : "-spent"}.webp" alt="" class="${i < points ? "on" : ""}">`).join(""));
-  at(".turn").className = `turn ${result ? "" : PEOPLE[turn.seat]}`;
+  at(".turn").className = `turn ${result && ui.still ? "" : PEOPLE[turn.seat]}`;
   at(".points").dataset.tip = `${points} action${points === 1 ? "" : "s"} left. Moving, attacking, bringing in a god and playing a power cost one each.`;
 
   drawArmies();
@@ -787,9 +847,10 @@ function draw() {
   if (ui.flat) {
     map.light(marks);
     map.choose(ui.chosen, usable);
-    drawArea();
     drawMapButton();
   }
+  drawArea();
+  drawFore();
 
   drawInspect();
   drawMenu(now);
@@ -841,7 +902,7 @@ function drawTitle() {
 for (const type of ["focus", "blur", "visibilitychange"]) addEventListener(type, drawTitle, true);
 
 function drawAsk() {
-  const numbers = ui.flat && ui.danger && !view().result && !ui.curtain;
+  const numbers = ui.danger && !view().result && !ui.curtain;
   set(at(".ask"), teacher.words() + (teacher.quiet() ? "" : ask(choicesNow())) + (numbers ? '<p class="numbers"><b>Numbers:</b> how many enemy gods can strike there, if each walks once first</p>' : ""));
 }
 function ask(now) {
@@ -1017,7 +1078,7 @@ function doing() {
 }
 function meaning(v) {
   const foe = Object.values(v.gods).some((g) => g.hex === ui.hover && !g.fallen && g.seat !== watchedSeat(v));
-  const danger = ui.flat && ui.danger && !foe ? (threats(v, watchedSeat(v)).get(ui.hover) ?? []) : null;
+  const danger = ui.danger && !foe ? (threats(v, watchedSeat(v)).get(ui.hover) ?? []) : null;
   if (ui.chosen) return danger?.length ? about({ ...v, gods: {}, ground: {} }, ui.hover, danger) : "";
   // Over the table every god has a plate that says it already.
   const words = about(ui.flat ? v : { ...v, gods: {} }, ui.hover, danger);
@@ -1281,6 +1342,13 @@ document.addEventListener("click", (event) => {
   if (view().decision.kind === "discard" && mine()) return toss(`discard:${id}`);
   select(id);
 });
+/** The answer in a menu that somebody points at shows what it would do. */
+hud.addEventListener("pointerover", (event) => {
+  const id = event.target.closest(".menu [data-id]")?.dataset.id ?? null;
+  if (id === ui.weighed) return;
+  ui.weighed = id;
+  if (ui.menu) drawFore();
+});
 onKeys({
   /** Whether the game is there, and nothing lies over it. */
   free: () => Boolean(view()) && !front.innerHTML,
@@ -1308,7 +1376,7 @@ onKeys({
     v: () => solid && commands.look({ view: ui.flat ? lookedAt : lookedAt === "board" ? "behind" : "board" }),
     t: () => ui.state.online && talk(),
     m: () => solid && commands.map(),
-    d: () => ui.flat && commands.danger(),
+    d: () => commands.danger(),
     "?": () => open("keys"),
   },
   card: (n) => at(`.hand [data-card]:nth-child(${n})`)?.click(),

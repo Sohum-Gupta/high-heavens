@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { createGame, actorOf, play } from "../game/engine.js";
 import { viewFor } from "../game/view.js";
 import { ownerOf } from "../web/choices.js";
-import { forecast } from "../web/forecast.js";
+import { forecast, tally } from "../web/forecast.js";
 import { condition, why } from "../web/hints.js";
 import { label } from "../web/words.js";
 
@@ -34,6 +34,20 @@ test("a forecast is what happens", () => {
     const said = forecast(view, choice);
     assert.deepEqual(said, next.log.slice(s.log.length, s.log.length + said.length), choice.id);
     for (const words of label(choice, view)) assert.doesNotMatch(words, /undefined|NaN|null/);
+  });
+});
+
+test("what everybody would lose is what they lose", () => {
+  games(12, (s, view, choice, next) => {
+    if (["end", "draw", "discard", "done", "invoke"].includes(choice.type) || CHANCE.includes(choice.card) || next.result) return;
+    const { gods, homes } = tally(view, choice);
+    homes.forEach((n, seat) => assert.equal(s.seats[seat].base - next.seats[seat].base, n, choice.id));
+    for (const [id, { n, falls }] of gods) {
+      if (!next.gods[id] || !s.gods[id]) continue; // devoured, or somebody else by now
+      assert.equal(next.gods[id].health - s.gods[id].health, n, `${choice.id}: ${id}`);
+      assert.equal(falls, next.gods[id].fallen && !s.gods[id].fallen, `${choice.id}: ${id} falls`);
+    }
+    for (const [id, god] of Object.entries(next.gods)) if (s.gods[id] && god.health !== s.gods[id].health) assert.ok(gods.has(id), `${choice.id}: nobody told of ${id}`);
   });
 });
 

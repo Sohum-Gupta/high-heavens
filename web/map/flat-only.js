@@ -7,7 +7,8 @@ export function flatOnly() {
   const gone = async () => {};
   const scene = { THREE, camera: new THREE.PerspectiveCamera(), onTick: nothing, look: nothing, lean: nothing, start: gone, stop: nothing, step: nothing };
   const stage = {
-    board: { light: nothing, hover: nothing, hexAt: () => null, ground: new THREE.Object3D() },
+    board: { light: nothing, area: nothing, hover: nothing, hexAt: () => null, ground: new THREE.Object3D() },
+    aim: { walk: nothing, strike: nothing, clear: nothing },
     effects: { setSpeed: nothing },
     gods: new Map(),
     homes: () => [30, 30],

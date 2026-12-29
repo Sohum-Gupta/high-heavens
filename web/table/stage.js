@@ -6,6 +6,7 @@ import * as THREE from "three";
 import { BASES, HEXES, NEIGHBOURS } from "../../game/board.js";
 import { CARDS } from "../../game/cards.js";
 import { COLORS, createBoard, placeOf } from "./board.js";
+import { createAim } from "./aim.js";
 import { createEffects, smooth, vec } from "./effects.js";
 import { STAND, TALL, createFigure, life, setMoving, weaponOf, workFor } from "./figures.js";
 import { createGround } from "./ground.js";
@@ -656,6 +657,10 @@ export function createStage(scene3d, { sound = () => {}, say = () => {} } = {}) 
       const more = { artemis: 0.16, hermes: 0.28 }[god.id] ?? 0; // bow and staff rise above their heads
       return god.node.position.clone().add(new THREE.Vector3(0, god.fallen ? 0.55 : god.lift + 1.92 + more, 0));
     },
+    aim: createAim(scene3d, (hex) => {
+      const god = [...gods.values()].find((g) => g.hex === hex && !g.fallen);
+      return god ? god.node.position.clone().setY(god.lift + 0.95) : null;
+    }),
     /** The god whose figure or rings a ray hits first, of those that `may` be meant, or null. */
     pick(ray, may = () => true) {
       let best = null;

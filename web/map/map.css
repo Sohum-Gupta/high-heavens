@@ -55,7 +55,6 @@
 .tip .key .hit { border-color: #ff5a40; background: #ff2e1870; } .tip .key .later { border: 2px dotted #ff7a5a; background: none; }
 
 /* Its buttons */
-body:not(.flat) [data-do="danger"] { display: none; }
 [data-do="danger"][aria-pressed="true"] { color: #ff7a66; background: #ff3b2430; }
 @media (prefers-reduced-motion: reduce) { #map .lit path { fill-opacity: 0.8; } }
 /* On an upright phone the words about a god lie over the hand, not over the far end of the map. */
