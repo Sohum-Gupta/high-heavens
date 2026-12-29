@@ -162,7 +162,7 @@ export const arrivals = {
     const { color, rim } = god.style;
     const taken = new Set([...t.gods.values()].map((g) => g.id));
     // He likes to come as one of his enemies.
-    const [mask] = ["zeus", "thor", "athena", "ares", "odin"].filter((id) => !taken.has(id));
+    const mask = ["zeus", "thor", "athena", "ares", "odin"].find((id) => !taken.has(id)) ?? "zeus";
     const fake = t.addDouble(mask, 1, god.hex);
     fake.facing = god.facing;
     fake.node.visible = false;

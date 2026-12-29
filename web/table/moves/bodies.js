@@ -50,7 +50,7 @@ export function reach(t, god, { hex, dir, aim, pose, stance = "strike", high = 1
   const still = { x: 0, y: 0, z: 0, twist: 0, squash: 0, ...pose };
   const tipAt = (turns) => t.pointOf(god, limbs.where(tip, rig.hits, turns), still);
   // Lifts or lowers the blow until it is at that height.
-  let [low, up] = [-0.75, 0.75];
+  let [low, up] = [-(rig.bends ?? 0.75), rig.bends ?? 0.75];
   let turns;
   let at;
   for (let i = 0; i < 9; i++) {
@@ -142,7 +142,7 @@ export async function cast(t, god, { hex, dir, aim, ready }) {
 }
 
 /** Which way something points at the end of its flight (see `missile`). */
-function landing(from, to, arc) {
+export function landing(from, to, arc) {
   const way = arcOf(from, to, arc * Math.min(1, from.distanceTo(to) / 4));
   return to.clone().sub(way(0.96, vec())).normalize();
 }
