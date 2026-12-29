@@ -1,2 +1,42 @@
-// No bones yet: this god is one solid piece.
-export default null;
+import { bone } from "../bone.js";
+
+export default {
+  bones: [
+    bone("root", null, [-0.05, 1.5, 0]),
+    bone("chest", "root", [-0.05, 1.65, -0.02]),
+    bone("head", "chest", [-0.04, 2.5, -0.2]),
+    bone("upperR", "chest", [-0.15, 2.35, -0.42], [-0.18, -0.39, -0.15]),
+    bone("lowerR", "upperR", [-0.33, 1.96, -0.57], [-0.15, 0.09, 0.34]),
+    bone("staff", "lowerR", [-0.47, 2.06, -0.25], [-0.2, 2.6, -0.31], [0.17, 0.03, 0.08]),
+    bone("neck", "staff", [-0.4, 2.2, -0.28], [0.01, 0.22, 0.05]),
+    bone("fang", "neck", [-0.385, 2.42, -0.225], [0.17, 0.03, 0.08]),
+    bone("upperL", "chest", [0.12, 2.38, 0.05], [0.24, -0.28, 0.15]),
+    bone("lowerL", "upperL", [0.36, 2.1, 0.2], [0.49, 0.12, 0.2]),
+    // The flame in his palm, which he can throw.
+    bone("weapon", "lowerL", [0.8, 2.25, 0.38], [0, 1, 0]),
+    bone("thighR", "root", [-0.12, 1.4, 0.1], [-0.03, -0.65, 0.2]),
+    bone("shinR", "thighR", [-0.15, 0.75, 0.3], [-0.05, -0.65, 0.05]),
+    bone("thighL", "root", [0.02, 1.4, -0.1], [0.08, -0.65, -0.15]),
+    bone("shinL", "thighL", [0.1, 0.75, -0.25], [0.1, -0.65, -0.15]),
+  ],
+  feet: [[[-0.2, 0, 0.35], "shinR"], [[0.18, 0, -0.35], "shinL"]],
+  /** The mouth of the serpent. */
+  tip: [-0.215, 2.455, -0.13],
+  hits: "fang",
+  middle: [0.81, 2.5, 0.38],
+  muzzle: [[0.81, 2.5, 0.38], "weapon"],
+  wide: 0.06,
+  wind: {
+    chest: [-6, -26, 0], head: [2, 24, 0], upperR: [-0.55, -0.55, -0.6], lowerR: [-0.35, 0.45, 0.8], staff: [-0.1, 0.95, -0.3, 0, 0.3, 0.95], neck: [0, 0.8, -0.6], fang: [0.1, 0.2, 0.97],
+    upperL: [0.7, -0.5, 0.45], lowerL: [0.6, 0.2, 0.75], weapon: [0, 1, 0], thighL: [0.1, -0.95, -0.28],
+  },
+  strike: {
+    chest: [12, 30, 0], head: [-6, -22, 0], upperR: [-0.45, -0.25, 0.85], lowerR: [-0.45, 0.15, 0.88], staff: [-0.3, 0.78, 0.55, -0.4, -0.4, 0.8], neck: [-0.42, 0.25, 0.87], fang: [-0.45, -0.08, 0.88],
+    upperL: [0.75, -0.55, 0.05], lowerL: [0.85, 0.2, 0.4], weapon: [0, 1, 0], thighR: [-0.03, -0.9, 0.42], shinR: [-0.05, -0.99, -0.05], thighL: [0.08, -0.92, -0.38], shinL: [0.1, -0.9, -0.42],
+  },
+  follow: { fang: [-0.4, -0.45, 0.8], neck: [-0.42, 0.05, 0.9] },
+  draw: { chest: [-6, 28, 0], head: [0, -22, 0], upperL: [0.75, -0.45, -0.3], lowerL: [0.55, 0.6, 0.5], weapon: [0, 1, 0] },
+  loose: { chest: [12, -26, 0], head: [-6, 20, 0], upperL: [0.5, 0, 0.87], lowerL: [0.42, 0.18, 0.9], weapon: [0.35, 0.5, 0.8] },
+  hurt: { chest: [-14, 10, -4], head: [-12, 8, 5], upperL: [0.8, -0.3, 0.2], weapon: [0, 1, 0], neck: [0, 0.9, -0.4] },
+  call: { head: [4, 10, 0], upperL: [0.65, -0.5, 0.5], lowerL: [0.7, 0.35, 0.55], weapon: [0, 1, 0] },
+};

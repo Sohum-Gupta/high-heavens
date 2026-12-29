@@ -41,8 +41,38 @@ for k in ("thighR", "thighL"):
     S[k] &= ~blue
 S["lowerR"] &= ~blue
 seeds = {I[k]: s for k, s in S.items()}
+
+
+def fix(lab):
+    # The handle leans on the shoulder and the thigh, and the fist on the chest.
+    W, H, C = I["weapon"], I["handL"], I["chest"]
+    side = (y > 1.98) & (y < 2.4) & (x > 0.2)
+    lab[side & np.isin(lab, [W, H, I["head"]]) & (shaft > 0.082) & ~grey & ((lab != H) | (y > 2.03) | (x < 0.3))] = C
+    lab[side & np.isin(lab, [C, H]) & (shaft < 0.058) & (y > 2.03)] = W
+    lab[(lab == H) & (((x < 0.31) & (z < 0.0)) | (x < 0.27))] = C
+    lab[(lab == I["upperL"]) & (z > -0.105) & (y < 2.09)] = C
+    lab[(shaft < 0.075) & (y > 1.385) & (y < 1.55) & (x > 0.2)] = W
+    return lab
+
+
 piece_of = np.array([1 if b == "weapon" else 0 for b in B])
-apart = [(I[a], I[b]) for a, b in (("cape1", "thighL"), ("cape1", "thighR"), ("cloth1", "thighL"), ("cloth1", "thighR"), ("cloth1", "cape1"), ("lowerR", "cloth1"), ("lowerR", "thighR"), ("lowerR", "root"), ("handL", "chest"), ("handL", "head"), ("lowerL", "chest"), ("lowerL", "root"), ("upperR", "head"))]
+apart = [(I[a], I[b]) for a, b in (("cape1", "thighL"), ("cape1", "thighR"), ("cloth1", "thighL"), ("cloth1", "thighR"), ("cloth1", "cape1"), ("lowerR", "cloth1"), ("lowerR", "thighR"), ("lowerR", "root"), ("handL", "upperL"), ("handL", "chest"), ("handL", "head"), ("lowerL", "chest"), ("lowerL", "root"), ("upperR", "head"))]
 soft = dict(root=0.14, chest=0.14, head=0.1, upperR=0.08, lowerR=0.06, weapon=0.01, upperL=0.07, lowerL=0.05, handL=0.03, thighR=0.14, shinR=0.08, thighL=0.14, shinL=0.08, cape1=0.16, cloth1=0.16)
-tint = None
-extra = [rod((0.415, 2.07, 0.0), (0.39, 1.76, 0.02), 0.035, (0.3, 0.19, 0.12), I["weapon"])]
+
+
+def tint(P, N, C, J, E):
+    # The far side of the handle was painted like the night behind it.
+    wood = (J == I["weapon"]) & (P[:, 1] < 1.95)
+    cold = E[:, 0] < E[:, 2] * 1.15
+    mend(P, C, E, wood & (cold | (E.max(1) > 0.5)), wood & ~cold & (E.max(1) < 0.5))
+    # Skin that lay behind the cloth, and the hand that was painted on it.
+    for name in ("thighR", "thighL", "shinR", "shinL", "chest", "upperL"):
+        part = J == I[name]
+        cold = E[:, 0] < E[:, 2] * 1.2
+        mend(P, C, E, part & cold, part & ~cold & (E.max(1) > 0.4))
+    rag = np.isin(J, [I["cloth1"], I["root"]]) & (P[:, 1] < 1.35) & (P[:, 2] > 0)
+    warm = E[:, 0] > E[:, 2] * 1.05
+    mend(P, C, E, rag & warm, rag & ~warm)
+
+
+extra = [rod((0.4, 2.05, -0.002), (0.372, 1.77, 0.0), 0.027, (0.3, 0.19, 0.12), I["weapon"])]

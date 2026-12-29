@@ -1,2 +1,48 @@
-// No bones yet: this god is one solid piece.
-export default null;
+import { bone } from "../bone.js";
+
+export default {
+  bones: [
+    bone("root", null, [-0.03, 1.6, 0.05]),
+    bone("chest", "root", [-0.03, 1.72, 0.05]),
+    bone("head", "chest", [-0.05, 2.42, 0.08]),
+    bone("upperR", "chest", [-0.36, 2.2, 0], [-0.18, -0.38, -0.03]),
+    bone("lowerR", "upperR", [-0.54, 1.82, -0.03], [0.12, -0.54, 0.02]),
+    bone("upperL", "chest", [0.3, 2.2, 0], [0.12, -0.3, 0.08]),
+    bone("lowerL", "upperL", [0.42, 1.9, 0.08], [-0.05, 0.2, 0.58]),
+    bone("weapon", "lowerL", [0.365, 2.1, 0.66], [0.2, 3, 0.7]),
+    bone("thighR", "root", [-0.22, 1.3, 0.08], [-0.07, -0.7, 0.1]),
+    bone("shinR", "thighR", [-0.29, 0.62, 0.19], [-0.02, -0.6, 0]),
+    bone("thighL", "root", [0.1, 1.3, 0], [0.1, -0.7, -0.17]),
+    bone("shinL", "thighL", [0.21, 0.62, -0.17], [0.04, -0.6, -0.03]),
+    bone("cape1", "chest", [0, 2.3, -0.18]),
+    bone("cape2", "cape1", [0.05, 1.45, -0.28]),
+  ],
+  tip: [0.42, 2.99, 0.87],
+  middle: [0.325, 1.55, 0.53],
+  throws: true,
+  wide: 0.06,
+  wind: {
+    slide: 0.5,
+    chest: [-6, 40, 0], head: [2, -34, 0], upperL: [0.5, -0.2, -0.84], lowerL: [0.1, -0.3, 0.95], weapon: [-0.58, 0.03, 0.81],
+    upperR: [-0.4, -0.6, 0.7], lowerR: [0.3, 0, 0.95], thighR: [-0.05, -0.8, 0.6], shinR: [0, -0.98, -0.15],
+  },
+  strike: {
+    slide: 0.7,
+    chest: [16, -36, 0], head: [-8, 30, 0], upperL: [0.32, 0.08, 0.94], lowerL: [0.4, 0.02, 0.91], weapon: [0.57, 0.02, 0.82],
+    upperR: [-0.45, -0.87, -0.05], lowerR: [0.05, -0.85, 0.5],
+    thighL: [0.12, -0.78, 0.62], shinL: [0, -0.98, -0.15], thighR: [-0.12, -0.9, -0.4], shinR: [0, -0.9, -0.42],
+  },
+  follow: { slide: 0.7, chest: [20, -44, 0], upperL: [0.3, 0.05, 0.95], lowerL: [0.45, 0, 0.89], weapon: [0.68, 0.02, 0.73] },
+  draw: {
+    slide: -0.45,
+    chest: [-12, 44, 0], head: [4, -36, 0], upperL: [0.72, 0.35, -0.6], lowerL: [0.1, 0.92, 0.1], weapon: [-0.62, 0.12, 0.77],
+    upperR: [-0.4, -0.35, 0.85], lowerR: [0.2, 0.25, 0.95],
+  },
+  loose: {
+    slide: -0.45,
+    chest: [18, -38, 0], head: [-6, 28, 0], upperL: [0.3, 0.3, 0.9], lowerL: [0.4, 0.1, 0.91], weapon: [0.58, 0.05, 0.81],
+    upperR: [-0.45, -0.87, -0.05], lowerR: [0.05, -0.85, 0.5],
+  },
+  hurt: { chest: [-18, -12, 4], head: [-14, -10, -6], upperR: [-0.65, -0.65, 0.3], lowerR: [-0.1, -0.7, 0.7], upperL: [0.7, -0.5, 0.3], thighL: [0.1, -0.9, -0.25] },
+  call: { head: [-6, 0, 0], upperL: [0.6, 0.3, 0.6], lowerL: [0.1, 0.9, 0.3] },
+};

@@ -65,6 +65,7 @@ def fix(lab):
 
 
 piece_of = np.array([{"hammer": 2, "cape1": 1, "cape2": 1, "collar": 1}.get(b, 0) for b in B])
+apart = []
 soft = dict(
     root=0.16,
     chest=0.1,
@@ -146,6 +147,25 @@ def tint(P, N, C, J, E):
         print("  arm", names, dark.sum(), "of", arm.sum())
         C[dark, :3] = np.median(E[g][j], 1) * 0.86
         C[dark, 3] = 0
+        k = np.where(arm)[0]
+        # No torn line where the new skin meets the painted one.
+        now = np.where(C[arm, 3:] < 0.05, C[arm, :3], E[arm])
+        part = np.array([(dark[arm][n].mean(), *now[n].mean(0)) for n in cKDTree(P[arm]).query_ball_point(P[arm], 0.075)])
+        seam = (part[:, 0] > 0.04) & (part[:, 0] < 0.96)
+        C[k[seam], :3] = part[seam, 1:]
+        C[k[seam], 3] = 0
+    # Under the collar there was nothing: now there is fur, and the shade below the hair.
+    red = (E[:, 0] > E[:, 1] * 1.75) | (C[:, 3] < 0.05)
+    neck = red & (P[:, 1] > 2.3) & (P[:, 1] < 2.68) & (np.hypot(P[:, 0] - 0.02, P[:, 2] + 0.11) < 0.3) & (P[:, 2] < 0.1)
+    for names, color in ((["collar", "cape1", "chest"], (0.17, 0.105, 0.06)), (["head"], (0.16, 0.05, 0.025))):
+        k = np.where(neck & np.isin(J, [I[n] for n in names]))[0]
+        C[k, :3] = np.array(color) * (0.8 + 0.4 * np.abs(np.sin(P[k] @ np.array((61.0, 83.0, 47.0)))))[:, None]
+        C[k, 3] = 0
+    # The coat below the arm that is lifted has no skin on it.
+    k = np.where(np.isin(J, [I["chest"], I["root"]]) & (P[:, 0] < -0.12) & (P[:, 1] < 2.3) & (P[:, 1] > 1.5) & (E[:, 0] > E[:, 1] * 1.7) & (E.max(1) > 0.2))[0]
+    print("  coat", len(k))
+    C[k, :3] = E[k].max(1)[:, None] * np.array((0.72, 0.52, 0.36))
+    C[k, 3] = 0
     k = np.where(J == I["hammer"])[0]
     p = P[k]
     top = (np.stack([p[:, 2] + 0.23, p[:, 1] - 2.765], 1) @ a2) < 0.125

@@ -17,13 +17,14 @@ test("the bones of the models are those of web/table/rigs.js", () => {
     rig.bones.forEach((bone, i) => assert.ok(bone.on === null ? i === 0 : names.slice(0, i).includes(bone.on), `${id} ${bone.name} hangs on an earlier bone`));
     // The tool that gives the model its bones numbers them in this order.
     const tool = readFileSync(new URL(`../tools/figures/rig/${id}.py`, import.meta.url), "utf8");
-    const order = tool.match(/\nB = \[([^\]]*)\]/)[1].match(/\w+/g).map((name) => (["hammer", "spear"].includes(name) ? "weapon" : name));
+    const order = tool.match(/\nB = \[([^\]]*)\]/)[1].match(/\w+/g).map((name) => (["hammer", "spear", "sword"].includes(name) ? "weapon" : name));
     assert.deepEqual(names, order, id);
     assert.match(readFileSync(new URL(`../web/table/moves/blows/${id}.js`, import.meta.url), "utf8"), /export default async function/, `${id} has a blow`);
     assert.ok(names.includes(rig.hits ?? "weapon"), `${id} hits with a bone it has`);
+    if (rig.sheathed) assert.ok(names.includes(rig.sheathed), `${id} draws a weapon it has`);
     if (rig.throws) assert.ok(names.includes("weapon") && rig.middle, `${id} throws a weapon it has`);
-    for (const [stance, turns] of Object.entries(rig))
-      if (typeof turns === "object" && !Array.isArray(turns)) for (const name of Object.keys(turns)) assert.ok(names.includes(name), `${id} ${stance} ${name}`);
+    for (const [stance, turns] of Object.entries({ ...rig, more: null, string: null, ...rig.more }))
+      if (turns && typeof turns === "object" && !Array.isArray(turns)) for (const name of Object.keys(turns)) assert.ok(name === "slide" || names.includes(name), `${id} ${stance} ${name}`);
     for (const folder of ["moving/", "moving/small/"]) {
       const model = readFileSync(new URL(`../web/figures/${folder}${id}.glb`, import.meta.url));
       const { meshes } = JSON.parse(model.subarray(20, 20 + model.readUInt32LE(12)));
