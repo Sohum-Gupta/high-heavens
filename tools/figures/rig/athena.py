@@ -57,9 +57,10 @@ def tint(P, N, C, J, E):
     pale = E[:, 0] < E[:, 2] * 1.5
     mend(P, C, E, leg & pale, leg & ~pale & (E.max(1) > 0.45), 0.055)
     arm = np.isin(J, [I["upperR"], I["lowerR"]])
-    pale = (E[:, 0] < E[:, 2] * 1.5) | (E.max(1) < 0.35)
+    pale = E[:, 0] < E[:, 2] * 1.35
     mend(P, C, E, arm & pale, arm & ~pale & (E.max(1) > 0.45), 0.055)
 
 
-at = lambda y: BUTT + (TIP - BUTT) * y / 3
-extra = [rod(at(1.95), at(0.1), 0.024, (0.33, 0.2, 0.13), I["weapon"])]
+# The shaft goes on inside the fist, and behind the paint that is lost along the leg.
+HIGH, FIST, LOW = (-0.6, 1.95, -0.194), (-0.559, 1.5, -0.143), (-0.425, 0.1, 0.005)
+extra = [rod(a, b, 0.0212, (0.33, 0.2, 0.13), I["weapon"]) for a, b in ((HIGH, FIST), (FIST, LOW))]

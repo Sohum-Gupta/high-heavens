@@ -114,6 +114,8 @@ def islands(f, lab, least=60):
     """Small spots of one part in the middle of another belong to that other one."""
     from scipy.sparse.csgraph import connected_components
 
+    if SPLINTERS:
+        return lab
     e = edges(f)
     for _ in range(5):
         same = lab[e[:, 0]] == lab[e[:, 1]]
@@ -173,6 +175,8 @@ def loops(f):
         while True:
             c = nxt.get(path[-1])
             if not c:
+                if len(path) > 2:
+                    print("  lost border of", len(path))
                 break
             b = c.pop()
             if not c:
@@ -187,6 +191,26 @@ def loops(f):
                 break
 
     return [l for l in out if len(l) > 2]
+
+
+def lips(l, of):
+    """A cut that ends within a skin is one ring, down one lip and up the other. Each lip
+    gets a cap of its own, or the limb behind it would stand open."""
+    n, o = len(l), of[l]
+    where = {}
+    for i, k in enumerate(o.tolist()):
+        where.setdefault(k, []).append(i)
+    pairs = [w for w in where.values() if len(w) == 2]
+    if n < 24 or len(pairs) * 2 < n * 0.7:
+        return [l]
+    turn, much = np.unique([sum(w) % n for w in pairs], return_counts=True)
+    if much.max() < len(pairs) * 0.6:
+        return [l]
+    a = int(turn[much.argmax()]) // 2
+    b = a + n // 2
+    ring = np.r_[l, l]
+    print("  two lips of", n // 2)
+    return [ring[a : b + 1], ring[b : a + n + 1]]
 
 
 def span(q):
@@ -269,6 +293,9 @@ def paint_of(m, name):
     a = np.clip((m["C"][:, 3:] - 0.1) / 0.7, 0, 1)
     a = a * a * (3 - 2 * a)
     return m["C"][:, :3] * (1 - a) + t * a
+
+
+SPLINTERS = False  # whether a weapon is made of tiny pieces, which then stay as they are
 
 
 def color_of(m, ix, name):
@@ -398,7 +425,7 @@ def build(m, f, F0, ix, v, lab, B, I, piece_of, soft, tint=None, extra=None, E=N
     # What was a small thing of its own before the cuts is meant to be there.
     was = comps(len(v), f)[wk // 64]
     big |= (np.bincount(comps(len(v), f))[was] < 400) & (np.bincount(cc_)[cc_] >= 12)
-    keep = big[wf].all(1)
+    keep = big[wf].all(1) | (SPLINTERS & (fp > 0))
     print("  crumbs", (~keep).sum())
     wf = wf[keep]
     F0 = F0[keep]
@@ -448,7 +475,7 @@ def build(m, f, F0, ix, v, lab, B, I, piece_of, soft, tint=None, extra=None, E=N
         P2 = wv[c2w]
         # A hole that runs along an arm, the coat and a leg is closed for each by itself.
         limb = np.array([limb_of(b) for b in B])[wl]
-        rims = [np.array(rim) for l in rims for rim in by_limb(l, limb)]
+        rims = [np.array(rim) for l in rims for half in lips(l, wk // 64) for rim in by_limb(half, limb)]
         for l in rims:
             caps += 1
             base = n + sum(len(a) for a in aP)

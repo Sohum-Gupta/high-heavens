@@ -43,4 +43,4 @@ def tint(P, N, C, J, E):
 
 
 at = lambda y: np.array(TOP) + (np.array(BUTT) - TOP) * (TOP[1] - y) / (TOP[1] - BUTT[1])
-extra = [rod(at(2.14), at(1.84), 0.027, (0.36, 0.24, 0.13), I["weapon"])]
+extra = [rod(at(2.12), at(1.89), 0.022, (0.36, 0.24, 0.13), I["weapon"])]
