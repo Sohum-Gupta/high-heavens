@@ -395,6 +395,9 @@ def build(m, f, F0, ix, v, lab, B, I, piece_of, soft, tint=None, extra=None, E=N
     wp = wk % 64
     cc_ = comps(len(wk), wf)
     big = np.bincount(cc_)[cc_] >= 60
+    # What was a small thing of its own before the cuts is meant to be there.
+    was = comps(len(v), f)[wk // 64]
+    big |= (np.bincount(comps(len(v), f))[was] < 400) & (np.bincount(cc_)[cc_] >= 12)
     keep = big[wf].all(1)
     print("  crumbs", (~keep).sum())
     wf = wf[keep]
@@ -519,7 +522,7 @@ def build(m, f, F0, ix, v, lab, B, I, piece_of, soft, tint=None, extra=None, E=N
     tri = np.linalg.norm(np.cross(wv[wf[:, 1]] - wv[wf[:, 0]], wv[wf[:, 2]] - wv[wf[:, 0]]), axis=1) / 6
     np.add.at(ar, wf.ravel(), np.repeat(tri, 3))
     e = np.unique(np.sort(edges(wf), 1), axis=0)
-    s = np.array([soft[b] for b in B])[wl]
+    s = np.array([soft.get(b, 0.01) for b in B])[wl]
     t = np.minimum(s[e[:, 0]], s[e[:, 1]]) ** 2 / 2
     n_ = len(wv)
     W = coo_matrix((np.r_[t, t], (np.r_[e[:, 0], e[:, 1]], np.r_[e[:, 1], e[:, 0]])), (n_, n_)).tocsr()
@@ -561,7 +564,7 @@ def build(m, f, F0, ix, v, lab, B, I, piece_of, soft, tint=None, extra=None, E=N
         b = len(out[0])
         out = [np.concatenate([a, z]) for a, z in zip(out, (p, nr, u, c))]
         FF = np.concatenate([FF, ff + b])
-        J = np.concatenate([J, np.tile([bone, 0, 0, 0], (len(p), 1))])
+        J = np.concatenate([J, np.outer(np.broadcast_to(bone, len(p)), [1, 0, 0, 0])])
         WW = np.concatenate([WW, np.tile([1.0, 0, 0, 0], (len(p), 1))])
     q = np.floor(WW * 255 + 0.5).astype(int)
     q[:, 0] += 255 - q.sum(1)
@@ -588,6 +591,61 @@ def rod(a, b, r, color, bone, uv=(0, 0), n=14):
         np.concatenate([np.stack([j, k, j + n], 1), np.stack([k, k + n, j + n], 1)]),
         bone,
     )
+
+
+def tube(points, radii, colors, bones, n=12, uv=(0, 0)):
+    """A bent rod: rings of corners around points. Each ring has its own bone."""
+    p = np.array(points, float)
+    k = len(p)
+    way = np.gradient(p, axis=0)
+    way /= np.linalg.norm(way, axis=1, keepdims=True)
+    side = np.cross(way[0], [0.31, 0.2, 0.93])
+    P, N, C = [], [], []
+    g = np.arange(n) / n * 2 * np.pi
+    for i in range(k):
+        side = side - way[i] * (side @ way[i])
+        side /= np.linalg.norm(side)
+        nr = np.cos(g)[:, None] * side + np.sin(g)[:, None] * np.cross(way[i], side)
+        P.append(p[i] + nr * np.broadcast_to(radii, k)[i])
+        N.append(nr)
+        C.append(np.tile([*np.broadcast_to(colors, (k, 3))[i], 0.0], (n, 1)))
+    j = np.arange(n)
+    q = (j + 1) % n
+    F = [np.concatenate([np.stack([j, q, j + n], 1), np.stack([q, q + n, j + n], 1)]) + i * n for i in range(k - 1)]
+    P, N, C = np.concatenate(P), np.concatenate(N), np.concatenate(C)
+    return P, N, np.tile(uv, (len(P), 1)).astype(float), C, np.concatenate(F), np.repeat(np.broadcast_to(bones, k), n)
+
+
+def ball(at, r, color, bone, n=16):
+    """A round lump of flesh, for a joint that was never modelled."""
+    a, h = np.meshgrid(np.arange(n) / n * 2 * np.pi, np.linspace(0, np.pi, n // 2 + 1))
+    N = np.stack([np.sin(h) * np.cos(a), np.cos(h), np.sin(h) * np.sin(a)], -1).reshape(-1, 3)
+    i, j = (q.ravel() for q in np.meshgrid(np.arange(n), np.arange(n // 2)))
+    k = (i + 1) % n
+    F = np.concatenate([np.stack([j * n + i, j * n + k, j * n + n + i], 1), np.stack([j * n + k, j * n + n + k, j * n + n + i], 1)])
+    return np.array(at) + N * r, N, np.zeros((len(N), 2)), np.tile([*color, 0.0], (len(N), 1)), F, bone
+
+
+def only(v, lab, bone, near, among=None):
+    """What a bone took outside of `near` goes to the nearest of the others."""
+    from scipy.spatial import cKDTree
+
+    bad = (lab == bone) & ~near
+    ok = (lab != bone) if among is None else np.isin(lab, among)
+    if bad.any():
+        lab[bad] = lab[ok][cKDTree(v[ok]).query(v[bad])[1]]
+    return lab
+
+
+def recolor(P, C, E, bad, good, dim=0.88, k=60):
+    """Gives corners the usual colour of the good ones around them, instead of what was painted there."""
+    from scipy.spatial import cKDTree
+
+    if bad.any() and good.any():
+        j = cKDTree(P[good]).query(P[bad], k=min(k, good.sum()))[1]
+        C[bad, :3] = np.median(E[good][j], 1) * dim
+        C[bad, 3] = 0
+    print("  painted anew", bad.sum(), "after", good.sum())
 
 
 def start(path):
