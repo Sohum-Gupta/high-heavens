@@ -23,7 +23,7 @@ test("the bones of the models are those of web/table/rigs.js", () => {
     assert.ok(names.includes(rig.hits ?? "weapon"), `${id} hits with a bone it has`);
     if (rig.sheathed) assert.ok(names.includes(rig.sheathed), `${id} draws a weapon it has`);
     if (rig.throws) assert.ok(names.includes("weapon") && rig.middle, `${id} throws a weapon it has`);
-    for (const [stance, turns] of Object.entries({ ...rig, more: null, ...rig.more }))
+    for (const [stance, turns] of Object.entries({ ...rig, more: null, string: null, ...rig.more }))
       if (turns && typeof turns === "object" && !Array.isArray(turns)) for (const name of Object.keys(turns)) assert.ok(name === "slide" || names.includes(name), `${id} ${stance} ${name}`);
     for (const folder of ["moving/", "moving/small/"]) {
       const model = readFileSync(new URL(`../web/figures/${folder}${id}.glb`, import.meta.url));
