@@ -12,7 +12,7 @@ version is not made or approved by them ([credits](docs/credits.md)).
 - **[Download for Macs with an Apple chip](https://github.com/Sohum-Gupta/high-heavens/releases/download/mac-app/High-Heavens.zip)** (all since late 2020)
 - [Download for Macs with an Intel chip](https://github.com/Sohum-Gupta/high-heavens/releases/download/mac-app/High-Heavens-Intel.zip)
 
-About 105 MB, for macOS 13.5 or newer, with nothing else to install. Apple does not know this app,
+About 125 MB, for macOS 13.5 or newer, with nothing else to install. Apple does not know this app,
 so the first time macOS refuses to open it: close that message, open System Settings, Privacy &
 Security, scroll down and choose **Open Anyway**.
 
