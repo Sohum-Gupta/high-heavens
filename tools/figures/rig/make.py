@@ -28,15 +28,24 @@ m, v, ix, f, F0, vn = s.m, s.v, s.ix, s.f, s.F0, s.vn
 label = rig.smooth_labels(f, rig.segment(v, f, vn, s.seeds), len(s.B))
 if hasattr(s, "fix"):
     label = s.fix(label)
-least = getattr(s, "least", 250)
-label = rig.tidy(f, rig.islands(f, label, min(60, least)), s.piece_of, least)
+if not hasattr(s, "grown"):
+    least = getattr(s, "least", 250)
+    label = rig.tidy(f, rig.islands(f, label, min(60, least)), s.piece_of, least)
 print({b: int((label == i).sum()) for i, b in enumerate(s.B)})
 colors = np.array([colorsys.hsv_to_rgb((i * 0.382) % 1, 0.75 if i % 2 else 0.45, 1 if i % 3 else 0.75) for i in range(len(s.B))])
 on = dict(PARENT, **getattr(s, "on", {}))
 apart = getattr(s, "apart", None)
-rig.touches(v, f, label, s.B, on, s.piece_of, apart or [])
+if not hasattr(s, "grown"):
+    rig.touches(v, f, label, s.B, on, s.piece_of, apart or [])
 glb.save(parts, *glb.write(None, m["P"], m["N"], m["U"], np.concatenate([colors[label][ix], np.zeros((len(ix), 1))], 1), F0))
-more = {k: getattr(s, k, None) for k in ("tint", "extra", "trim")}
-out, F, J, W = rig.build(m, f, F0, ix, v, label, s.B, s.I, s.piece_of, s.soft, E=rig.paint_of(m, god), apart=apart, **more)
+if hasattr(s, "grown"):
+    import flesh
+
+    ok = flesh.pairs(s.B, s.grown)
+    label = flesh.crumbs(f, label, ok, getattr(s, "least", 60), [s.I[k] for k in getattr(s, "whole", ())])
+    out, F, J, W = flesh.build(m, f, F0, ix, v, label, s.B, ok, s.soft, s.tint, s.extra, rig.paint_of(m, god), getattr(s, "trim", None), limbs=getattr(s, "limbs", None))
+else:
+    more = {k: getattr(s, k, None) for k in ("tint", "extra", "trim")}
+    out, F, J, W = rig.build(m, f, F0, ix, v, label, s.B, s.I, s.piece_of, s.soft, E=rig.paint_of(m, god), apart=apart, **more)
 glb.save(boned, *glb.write(None, *out, F, extra=dict(JOINTS_0=(J, 5121), WEIGHTS_0=(W, 5121))))
 pack(boned, f"{rig.WEB}/moving/{god}.glb", "-cc", "-kn", "-kv", "-vp", "13", "-vn", "9", "-vtf")

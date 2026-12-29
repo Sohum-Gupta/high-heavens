@@ -65,6 +65,9 @@ marks sure places of every part by hand, the rest finds itself. What only touche
 (a weapon, a cape) is cut free and the holes are closed. A god's file with `apart` (pairs of
 bones whose skins only touch, or an empty list) gets smooth cuts, and caps that go on where
 the skin around them ends, in its colour; `make.py` prints which bones still touch. Then `small.py moving/ID`.
+For a body whose arms lie against it or are grown to a cloak, a god's file has `grown` instead
+(pairs of bones that are one flesh, see `rig/hodr.py`): then `rig/flesh.py` cuts wherever two
+other bones meet, rounds the inside of the limbs and gives both sides their own colour again.
 
 For the game `web/table/rigs/ID.js` has the same bones in the same order, with their joints
 and stances (`web/table/rigs.js` explains them), and `web/table/moves/blows/ID.js` how the
